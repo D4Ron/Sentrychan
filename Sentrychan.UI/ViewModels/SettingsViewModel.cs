@@ -692,6 +692,8 @@ public class SettingsViewModel : ViewModelBase
             await GetConfig(db, Sentrychan.Core.Library.NamingTemplate.PresetKey, "", ct),
             await GetConfig(db, Sentrychan.Core.Library.NamingTemplate.TemplateKey, "", ct));
         NamingPreset = LabelFromPreset(naming.Preset);
+        RenameDownloads = !string.Equals(
+            await GetConfig(db, Sentrychan.Core.Library.NamingTemplate.RenameKey, "True", ct), "False", StringComparison.OrdinalIgnoreCase);
         var storedTemplate = await GetConfig(db, Sentrychan.Core.Library.NamingTemplate.TemplateKey, "", ct);
         CustomNamingTemplate = string.IsNullOrWhiteSpace(storedTemplate)
             ? Sentrychan.Core.Library.NamingTemplate.JellyfinTemplate : storedTemplate;
@@ -813,6 +815,18 @@ public class SettingsViewModel : ViewModelBase
         }
     }
 
+    private bool _renameDownloads = true;
+    /// <summary>Off: downloads keep their release names; only the folders follow the naming.</summary>
+    public bool RenameDownloads
+    {
+        get => _renameDownloads;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _renameDownloads, value);
+            RaiseNamingExample();
+        }
+    }
+
     public bool IsCustomNaming => NamingPreset == "Custom";
 
     /// <summary>What the chosen naming produces for a sample episode — updates as the template is typed.</summary>
@@ -825,8 +839,12 @@ public class SettingsViewModel : ViewModelBase
                 && Sentrychan.Core.Library.NamingTemplate.Validate(CustomNamingTemplate) is { } error)
                 return error;
             var t = Sentrychan.Core.Library.NamingTemplate.For(preset, CustomNamingTemplate);
-            var episode = t.Render(new Sentrychan.Core.Library.EpisodeNaming("Sousou no Frieren", 2023, 1, 5, ".mkv", "Group", "1080p"));
-            var special = t.Render(new Sentrychan.Core.Library.EpisodeNaming("Sousou no Frieren", 2023, 0, 1, ".mkv", "Group", "1080p"));
+            var sample = new Sentrychan.Core.Library.EpisodeNaming("Sousou no Frieren", 2023, 1, 5, ".mkv", "Group", "1080p");
+            if (!RenameDownloads)
+                return Path.Combine(t.RenderFolder(sample), "[Group] Sousou no Frieren - 05 (1080p).mkv").Replace('\\', '/')
+                       + "   (the name it was released under)";
+            var episode = t.Render(sample);
+            var special = t.Render(sample with { Season = 0, Episode = 1 });
             return $"{episode.Replace('\\', '/')}\n{special.Replace('\\', '/')}   (a special)";
         }
     }
@@ -979,6 +997,7 @@ public class SettingsViewModel : ViewModelBase
             await SetConfig(db, "DownloadOrganizeMode", WatchFolderMode ? "Watch" : "Own", ct);
             await SetConfig(db, Sentrychan.Core.Library.NamingTemplate.PresetKey, PresetFromLabel(NamingPreset).ToString(), ct);
             await SetConfig(db, Sentrychan.Core.Library.NamingTemplate.TemplateKey, CustomNamingTemplate?.Trim() ?? string.Empty, ct);
+            await SetConfig(db, Sentrychan.Core.Library.NamingTemplate.RenameKey, RenameDownloads ? "True" : "False", ct);
 
             // Appearance
             await SetConfig(db, "SelectedTheme",       SelectedTheme,       ct);

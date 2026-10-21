@@ -36,14 +36,27 @@ public sealed partial class NamingTemplate
 
     private static readonly string[] KnownTokens = ["Title", "Year", "Season", "Episode", "Group", "Quality", "Version"];
 
+    /// <summary>AppConfig key of the "rename files" switch ("False" = off; anything else, or unset, = on).</summary>
+    public const string RenameKey = "RenameDownloads";
+
     public NamingPreset Preset { get; }
     public string Template { get; }
+
+    /// <summary>
+    /// Off: files keep the names they were released under and only the template's folders are used.
+    /// For people whose player or habits want the release names, and as a way out when the app
+    /// numbers a release wrongly.
+    /// </summary>
+    public bool RenameFiles { get; private init; } = true;
 
     private NamingTemplate(NamingPreset preset, string template)
     {
         Preset = preset;
         Template = template;
     }
+
+    public NamingTemplate WithRenaming(bool renameFiles) =>
+        renameFiles == RenameFiles ? this : new(Preset, Template) { RenameFiles = renameFiles };
 
     public static NamingTemplate Default { get; } = new(NamingPreset.JellyfinPlex, JellyfinTemplate);
 
@@ -55,8 +68,9 @@ public sealed partial class NamingTemplate
     };
 
     /// <summary>From the stored settings; anything missing or invalid means the default.</summary>
-    public static NamingTemplate FromConfig(string? preset, string? custom) =>
-        Enum.TryParse<NamingPreset>(preset, ignoreCase: true, out var p) ? For(p, custom) : Default;
+    public static NamingTemplate FromConfig(string? preset, string? custom, string? rename = null) =>
+        (Enum.TryParse<NamingPreset>(preset, ignoreCase: true, out var p) ? For(p, custom) : Default)
+            .WithRenaming(!string.Equals(rename?.Trim(), "False", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Null when the template is usable, else what's wrong with it, in words for the settings page.</summary>
     public static string? Validate(string? template)

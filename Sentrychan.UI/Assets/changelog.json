@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-10-21",
+    "title": "Downloads with several seasons at once",
+    "changes": [
+      "A download holding several seasons, another cut of the show, movies and openings/endings is now filed as a whole: each season into its own folder, movies and specials into Season 00, openings and endings into Extras, and another cut into a folder of its own. Before, they could be filed as the first season's episodes and push its real episodes out.",
+      "When two files of one download would end up with the same name, both keep the names they were released under instead of one replacing the other.",
+      "Renaming can be turned off: Settings → Library → File naming → Rename files. Files then keep their release names and still go into the show's season folders."
+    ]
+  },
+  {
     "id": "2026-10-17",
     "title": "Safer with a drive that drops out",
     "changes": [

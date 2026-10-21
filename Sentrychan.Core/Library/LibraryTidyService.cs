@@ -169,10 +169,11 @@ public sealed class LibraryTidyService
     private static async Task<NamingTemplate> ReadNamingAsync(AppDbContext db, CancellationToken ct)
     {
         var rows = await db.AppConfigs.AsNoTracking()
-            .Where(c => c.Key == NamingTemplate.PresetKey || c.Key == NamingTemplate.TemplateKey)
+            .Where(c => c.Key == NamingTemplate.PresetKey || c.Key == NamingTemplate.TemplateKey || c.Key == NamingTemplate.RenameKey)
             .ToDictionaryAsync(c => c.Key, c => c.Value, ct);
         return NamingTemplate.FromConfig(rows.GetValueOrDefault(NamingTemplate.PresetKey),
-                                         rows.GetValueOrDefault(NamingTemplate.TemplateKey));
+                                         rows.GetValueOrDefault(NamingTemplate.TemplateKey),
+                                         rows.GetValueOrDefault(NamingTemplate.RenameKey));
     }
 
     private static async Task SetAsync(AppDbContext db, string key, string value, CancellationToken ct)

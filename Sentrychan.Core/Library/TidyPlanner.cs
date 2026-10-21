@@ -15,10 +15,10 @@ public sealed class TidyPlanner
     private static readonly HashSet<string> SidecarExtensions = new(StringComparer.OrdinalIgnoreCase)
         { ".ass", ".srt", ".ssa", ".vtt", ".nfo", ".sub", ".idx", ".sup" };
 
-    private static readonly Regex SeasonFolder  = new(@"^(?:Season|Series|S)\s*0*(\d{1,2})$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex SpecialFolder = new(@"^(?:Specials?|OVAs?|SP)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    internal static readonly Regex SeasonFolder  = new(@"^(?:Season|Series|S)\s*0*(\d{1,2})$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    internal static readonly Regex SpecialFolder = new(@"^(?:Specials?|OVAs?|SP)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     // Bonus material has no episode identity; renaming it by a number it happens to carry would lie.
-    private static readonly Regex ExtrasFolder  = new(@"^(?:Extras?|Bonus|NC(?:OP|ED)?s?|Creditless|Menus?|Scans|Fonts|Trailers?|Featurettes?|PV|CM)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    internal static readonly Regex ExtrasFolder  = new(@"^(?:Extras?|Bonus|NC(?:OP|ED)?s?|Creditless|Menus?|Scans|Fonts|Trailers?|Featurettes?|PV|CM)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private readonly NamingTemplate _naming;
     private readonly Func<string, string?> _skipReason;
@@ -266,7 +266,7 @@ public sealed class TidyPlanner
     private void AddMove(TidyPlan plan, HashSet<string> claimed, string video, string showFolder, int? seriesId,
         EpisodeNaming naming, bool keepFileName, string? note = null)
     {
-        var relative = keepFileName
+        var relative = keepFileName || !_naming.RenameFiles
             ? Path.Combine(_naming.RenderFolder(naming), Path.GetFileName(video))
             : _naming.Render(naming);
         var dest = Path.GetFullPath(Path.Combine(plan.LibraryPath, relative));

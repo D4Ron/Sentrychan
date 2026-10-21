@@ -71,6 +71,7 @@ public class FileMovementPipeline : IFileMovementPipeline
 
         // Collect every video file this completion refers to. Single-file torrents
         // report the file directly; multi-file (batch) torrents report the folder.
+        var reportedPath = filePath;
         List<string> videoFiles;
         if (File.Exists(filePath))
         {
@@ -158,7 +159,7 @@ public class FileMovementPipeline : IFileMovementPipeline
         else
         {
             // Batch torrent: organize every episode inside it.
-            await FinalizeBatchAsync(job, series, videoFiles, db, ct);
+            await FinalizeBatchAsync(job, series, videoFiles, Directory.Exists(reportedPath) ? reportedPath : null, db, ct);
         }
     }
 
@@ -307,6 +308,7 @@ public class FileMovementPipeline : IFileMovementPipeline
         DownloadJob job,
         Series series,
         List<string> videoFiles,
+        string? batchRoot,
         AppDbContext db,
         CancellationToken ct)
     {
@@ -320,39 +322,55 @@ public class FileMovementPipeline : IFileMovementPipeline
 
         var naming = await LoadNamingAsync(db, ct);
         var showSeasons = await ShowSeasonsAsync(db, ct);
-        string? showFolder = null;
+        var showFolder = Path.Combine(libraryPath, Library.LibraryFiling.ShowFolder(naming, series, showSeasons));
+
+        // The whole batch is planned before anything moves: a batch can hold several seasons, another
+        // cut and extras whose numbers overlap, and filing file by file let the first one to claim a
+        // name win it (Re:Zero, Oct 2026: endings and director's-cut episodes filed as season 1's).
+        var plan = Library.BatchFiling.Plan(naming, series, showSeasons, batchRoot, videoFiles);
 
         int previousEpisode = series.LastEpisodeNumber;
         int maxEpisode      = series.LastEpisodeNumber;
-        int movedCount      = 0;
+        int movedCount      = 0, leftCount = 0;
         string lastDest     = videoFiles[0];
 
-        foreach (var file in videoFiles)
+        foreach (var item in plan)
         {
             if (ct.IsCancellationRequested) break;
+            var file = item.Source;
 
-            var fileName   = Path.GetFileNameWithoutExtension(file);
-            var episodeNum = _normalizer.ExtractEpisodeNumber(fileName);
-
-            // Per-file season detection (batches can span seasons)
-            int seasonNumber = SeasonSearch.EffectiveSeason(series.Title, series.SeasonNumber);
-            var detected = SeasonDetector.DetectSeason(fileName);
-            if (detected > 1 || SeasonDetector.HasSeasonIndicator(fileName))
-                seasonNumber = detected;
-
-            var (relative, renamed) = Library.LibraryFiling.Destination(
-                naming, series, showSeasons, Path.GetFileName(file), seasonNumber, episodeNum);
-            var destPath = Path.Combine(libraryPath, relative);
-            var destDir  = Path.GetDirectoryName(destPath)!;
-            Directory.CreateDirectory(destDir);
-            showFolder ??= Path.Combine(libraryPath, relative.Split(Path.DirectorySeparatorChar)[0]);
-
-            if (File.Exists(destPath) && destPath != file &&
-                ResolveCollision(file, destPath) != Collision.ReplaceDamaged)
+            if (item.Relative == null)
             {
-                _logger.LogInformation(
-                    "[Pipeline] Batch: '{File}' already in library, skipping", fileName);
+                leftCount++;
+                _logger.LogWarning("[Pipeline] Batch: '{File}' left in the download folder — {Why}", Path.GetFileName(file), item.Note);
                 continue;
+            }
+
+            var destPath = Path.Combine(libraryPath, item.Relative);
+            var renamed = item.Renamed;
+            var record = item.SeriesId != null;
+            Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
+
+            if (File.Exists(destPath) && destPath != file)
+            {
+                var collision = ResolveCollision(file, destPath);
+                if (collision == Collision.SameRelease) continue;
+                if (collision == Collision.KeepBoth)
+                {
+                    // A different file already has that name: this one keeps its release name beside it.
+                    var asReleased = Path.Combine(Path.GetDirectoryName(destPath)!, Path.GetFileName(file));
+                    if (!renamed || File.Exists(asReleased))
+                    {
+                        leftCount++;
+                        _logger.LogWarning(
+                            "[Pipeline] Batch: '{File}' left in the download folder — the library already has a different '{Existing}'",
+                            Path.GetFileName(file), Path.GetFileName(destPath));
+                        continue;
+                    }
+                    destPath = asReleased;
+                    renamed = false;
+                    record = false;
+                }
             }
 
             try
@@ -361,19 +379,22 @@ public class FileMovementPipeline : IFileMovementPipeline
                 movedCount++;
                 lastDest = destPath;
                 if (renamed) await Library.TidyRecords.MoveOriginAsync(db, file, destPath, ct);
+                _logger.LogInformation("[Pipeline] Batch: '{File}' → '{Dest}'{Note}",
+                    Path.GetFileName(file), Path.GetRelativePath(libraryPath, destPath), item.Note is { } n ? $" ({n})" : "");
             }
             catch (Exception ex)
             {
+                leftCount++;
                 _logger.LogWarning(ex, "[Pipeline] Batch: move failed for '{File}'", file);
                 continue;
             }
 
-            if (episodeNum.HasValue)
+            if (record && item.Episode is { } episode)
             {
                 db.DownloadJobs.Add(new DownloadJob
                 {
-                    SeriesId      = series.Id,
-                    EpisodeNumber = episodeNum.Value,
+                    SeriesId      = item.SeriesId,
+                    EpisodeNumber = episode,
                     DownloadLink  = job.DownloadLink,
                     RssTitle      = Path.GetFileName(file),
                     Backend       = job.Backend,
@@ -382,13 +403,13 @@ public class FileMovementPipeline : IFileMovementPipeline
                     CompletedAt   = DateTime.UtcNow,
                     FinalFilePath = destPath
                 });
-                if (episodeNum.Value > maxEpisode) maxEpisode = episodeNum.Value;
+                if (item.SeriesId == series.Id && episode > maxEpisode) maxEpisode = episode;
             }
         }
 
         job.Status        = JobStatus.Completed;
         job.CompletedAt   = DateTime.UtcNow;
-        job.FinalFilePath = showFolder ?? Path.Combine(libraryPath, Library.LibraryFiling.LegacyShowFolder(series.Title));
+        job.FinalFilePath = showFolder;
 
         bool episodeUpdated = maxEpisode > previousEpisode;
         if (episodeUpdated) series.LastEpisodeNumber = maxEpisode;
@@ -396,8 +417,8 @@ public class FileMovementPipeline : IFileMovementPipeline
         await db.SaveChangesAsync(ct);
 
         _logger.LogInformation(
-            "[Pipeline] Batch complete: {Title} — {Count} file(s) organized, LastEp {Old} → {New}",
-            series.Title, movedCount, previousEpisode, maxEpisode);
+            "[Pipeline] Batch complete: {Title} — {Count} file(s) organized, {Left} left in the download folder, LastEp {Old} → {New}",
+            series.Title, movedCount, leftCount, previousEpisode, maxEpisode);
 
         // One event for the whole batch — refreshes the library UI once.
         await _mediator.Publish(new NewFileArrivedEvent(
@@ -935,7 +956,8 @@ public class FileMovementPipeline : IFileMovementPipeline
     private static async Task<Library.NamingTemplate> LoadNamingAsync(AppDbContext db, CancellationToken ct) =>
         Library.NamingTemplate.FromConfig(
             await GetConfigValueAsync(db, Library.NamingTemplate.PresetKey, ct),
-            await GetConfigValueAsync(db, Library.NamingTemplate.TemplateKey, ct));
+            await GetConfigValueAsync(db, Library.NamingTemplate.TemplateKey, ct),
+            await GetConfigValueAsync(db, Library.NamingTemplate.RenameKey, ct));
 
     /// <summary>
     /// Every tracked series — the filing rules need the siblings sharing a show folder. Fills in a

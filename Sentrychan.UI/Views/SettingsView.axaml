@@ -358,6 +358,12 @@
                                         <ComboBox ItemsSource="{Binding NamingPresets}" SelectedItem="{Binding NamingPreset}"
                                                   HorizontalAlignment="Left" MinWidth="260"/>
                                     </StackPanel>
+                                    <StackPanel>
+                                        <ToggleSwitch IsChecked="{Binding RenameDownloads}"
+                                                      OnContent="Rename files" OffContent="Rename files"/>
+                                        <TextBlock Classes="hint" TextWrapping="Wrap"
+                                                   Text="Off: files keep the names they were released under. They still go into the show's season folders."/>
+                                    </StackPanel>
                                     <StackPanel IsVisible="{Binding IsCustomNaming}">
                                         <TextBlock Text="Template" Classes="label"/>
                                         <TextBox Text="{Binding CustomNamingTemplate}" FontFamily="Consolas,Menlo,monospace"/>
