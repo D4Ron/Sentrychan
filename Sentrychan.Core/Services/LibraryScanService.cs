@@ -55,6 +55,12 @@ public class LibraryScanService : ILibraryScanService
         var recreated = created ? libraryPath : null;
         if (created) _logger.LogWarning("[LibraryScan] the library folder {Path} was missing — created it again", libraryPath);
 
+        // Seasons in the folders that the library doesn't track yet join their shows first, so this
+        // pass already counts their episodes.
+        var addedSeasons = await Library.ShowLibrary.AddSeasonsFoundOnDiskAsync(db, _titleResolver, libraryPath, ct);
+        foreach (var added in addedSeasons)
+            _logger.LogInformation("[LibraryScan] Found {Title} on disk — added to its show, not followed", Vault.Privacy.Name(added.Title));
+
         var allSeries = await db.Series.AsNoTracking().ToListAsync(ct);
 
         var topLevelDirs = Directory.EnumerateDirectories(libraryPath)
@@ -122,6 +128,9 @@ public class LibraryScanService : ILibraryScanService
                     {
                         if (ct.IsCancellationRequested) break;
                         if (!VideoExtensions.Contains(Path.GetExtension(file))) continue;
+                        // Extras and another cut sit in the show's folder too; their numbers aren't episodes.
+                        if (Path.GetRelativePath(dir.FullName, Path.GetDirectoryName(file)!).Split(Path.DirectorySeparatorChar)
+                                .Any(Library.BatchFiling.IsSideFolder)) continue;
 
                         var name = Path.GetFileNameWithoutExtension(file);
                         int? ep;
@@ -179,7 +188,7 @@ public class LibraryScanService : ILibraryScanService
             results.Count(r => r.HasProgressAdvance),
             unknown.Count);
 
-        return new LibraryScanReport(results, unknown) { RecreatedLibraryFolder = recreated };
+        return new LibraryScanReport(results, unknown) { RecreatedLibraryFolder = recreated, AddedSeasons = addedSeasons.Count };
     }
 
     public async Task<string> RecreateFolderAsync(int seriesId, CancellationToken ct = default)

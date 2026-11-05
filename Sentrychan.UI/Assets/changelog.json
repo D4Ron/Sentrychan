@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-11-05b",
+    "title": "Shows with seasons inside them",
+    "changes": [
+      "Your library now has one card per show. Open it and the show's seasons are tabs at the top, with Specials and Extras beside them, like Jellyfin. Pick a season and the page is that season: its episodes, progress and settings.",
+      "The tabs list every season known to exist, not only the ones you have. Click one that isn't added yet to add it. Adding a season never starts downloads: switch monitoring on when you want to follow it.",
+      "A later season found in your downloads or your show's folder joins its show by itself, without being followed.",
+      "Searching finds a show by any of its seasons' names and ignores punctuation, so \"rezero\" finds Re:Zero, and \"re zero season 4\" opens that season. The Download Hub understands this too, and a release from Latest that says it's another season is no longer treated as the season you follow.",
+      "Downloads from another program are filed once their folder has been quiet for a few minutes, instead of files being taken out of a download still running.",
+      "Watched episodes you've deleted show as \"not on disk\" in grey. Nothing downloads them again unless you use Download All Episodes.",
+      "Removing a show's card removes all its seasons from the library, and your files stay. A season's page has its own Remove this season, Look for Episode and Download All Episodes buttons."
+    ]
+  },
+  {
     "id": "2026-11-05",
     "title": "Later seasons land in their own folders",
     "changes": [

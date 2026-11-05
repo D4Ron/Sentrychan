@@ -78,6 +78,16 @@ public class Series
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public string? AniDbCoverUrl { get; set; }
 
+    /// <summary>The show's name on its library card, set when the library is grouped. Not persisted.</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public string? ShowName { get; set; }
+
+    /// <summary>"3 seasons", "S4 new" on the show's card. Not persisted.</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public string? ShowBadge { get; set; }
+
+    public string CardTitle => string.IsNullOrEmpty(ShowName) ? Title : ShowName;
+
     // Navigation
     public List<DownloadJob> DownloadJobs { get; set; } = [];
 }

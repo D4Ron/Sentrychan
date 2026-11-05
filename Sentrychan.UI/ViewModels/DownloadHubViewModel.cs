@@ -246,11 +246,8 @@ public class DownloadHubViewModel : ViewModelBase
         try
         {
             await using var db = await _dbFactory.CreateDbContextAsync(ct);
-            var series = await db.Series
-                .AsNoTracking()
-                .Where(s => s.Title.Contains(query) || query.Contains(s.Title))
-                .OrderBy(s => Math.Abs(s.Title.Length - query.Length))
-                .FirstOrDefaultAsync(ct);
+            var rows = await db.Series.AsNoTracking().ToListAsync(ct);
+            var series = Sentrychan.Core.Library.ShowSearch.Find(rows, query);
 
             if (series != null)
             {

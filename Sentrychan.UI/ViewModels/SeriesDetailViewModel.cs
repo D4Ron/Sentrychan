@@ -16,6 +16,45 @@ using System.Threading.Tasks;
 
 namespace Sentrychan.UI.ViewModels;
 
+/// <summary>A tab on the show page: one of its seasons, or a folder of its other files.</summary>
+public sealed class SeasonTabVm : ViewModelBase
+{
+    public SeasonTabVm(ShowSeasonItem item, bool selected)
+    {
+        Item = item;
+        _isSelected = selected;
+    }
+
+    public ShowSeasonItem Item { get; }
+    public string Label => Item.Label;
+
+    /// <summary>"12/25", "4 on disk", "Not added".</summary>
+    public string Detail
+    {
+        get
+        {
+            var files = Item.FilesOnDisk == 1 ? "1 file" : $"{Item.FilesOnDisk} files";
+            if (Item.Kind != ShowSeasonKind.Season) return files;
+            if (Item.Row is { } row)
+            {
+                var progress = $"{Math.Max(0, row.LastEpisodeNumber)}/{row.TotalEpisodes?.ToString() ?? "?"}";
+                return row.MonitoringState == MonitoringState.Active ? progress : $"{progress} · not followed";
+            }
+            if (Item.FilesOnDisk > 0) return $"{files} on disk";
+            return Item.Entry?.Status == "UPCOMING" ? "Upcoming" : "Not added";
+        }
+    }
+
+    public string Tip => Item.Row == null && Item.Entry != null
+        ? "Adds this season to the show without following it. Nothing downloads until you switch monitoring on."
+        : Item.Label;
+
+    private bool _isSelected;
+    public bool IsSelected { get => _isSelected; set => this.RaiseAndSetIfChanged(ref _isSelected, value); }
+}
+
+public sealed record ShowFileVm(string Name, string FilePath, string Size);
+
 public class SeriesDetailViewModel : ViewModelBase
 {
     private readonly ISeriesService _seriesService;
@@ -173,6 +212,46 @@ public class SeriesDetailViewModel : ViewModelBase
         catch (Exception ex) { Console.WriteLine($"[SeriesDetail] numbering not saved: {ex.Message}"); }
     }
 
+    /// <summary>Opens another season of this show; set by the main window.</summary>
+    public Func<Series, Task>? OpenSeason { get; init; }
+
+    private ObservableCollection<SeasonTabVm> _seasonTabs = new();
+    /// <summary>The show's seasons and side folders, this season's tab selected.</summary>
+    public ObservableCollection<SeasonTabVm> SeasonTabs
+    {
+        get => _seasonTabs;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref _seasonTabs, value);
+            this.RaisePropertyChanged(nameof(HasSeasonTabs));
+            this.RaisePropertyChanged(nameof(HasOtherSeasons));
+        }
+    }
+    public bool HasSeasonTabs => SeasonTabs.Count > 1;
+
+    /// <summary>Removing this season leaves the show: worth offering beside the card's "remove everything".</summary>
+    public bool HasOtherSeasons => SeasonTabs.Count(t => t.Item.Row != null) > 1;
+    public string ShowTitle => LibraryShows.ShowTitle(Series.Title);
+
+    private bool _isFolderView;
+    /// <summary>A tab with files but no episodes of its own: Extras, Specials, a season the database doesn't know.</summary>
+    public bool IsFolderView
+    {
+        get => _isFolderView;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref _isFolderView, value);
+            this.RaisePropertyChanged(nameof(IsSeasonView));
+        }
+    }
+    public bool IsSeasonView => !IsFolderView;
+
+    private string _folderTitle = string.Empty;
+    public string FolderTitle { get => _folderTitle; private set => this.RaiseAndSetIfChanged(ref _folderTitle, value); }
+
+    private ObservableCollection<ShowFileVm> _folderFiles = new();
+    public ObservableCollection<ShowFileVm> FolderFiles { get => _folderFiles; private set => this.RaiseAndSetIfChanged(ref _folderFiles, value); }
+
     public int CurrentEpisode => Series.LastEpisodeNumber;
     /// <summary>" (#18)": the current episode's number counted straight through, when the show has one.</summary>
     public string CurrentAbsoluteText => _absoluteOffset is { } offset && Series.LastEpisodeNumber > 0 ? $" (#{offset + Series.LastEpisodeNumber})" : string.Empty;
@@ -316,6 +395,8 @@ public class SeriesDetailViewModel : ViewModelBase
         MarkEpisodeMissingCommand = ReactiveCommand.CreateFromTask<int>(MarkEpisodeMissingAsync);
         SetCurrentEpisodeCommand = ReactiveCommand.CreateFromTask<int>(SetCurrentEpisodeAsync);
         PlayEpisodeCommand = ReactiveCommand.CreateFromTask<int>(PlayEpisodeAsync);
+        OpenSeasonTabCommand = ReactiveCommand.CreateFromTask<SeasonTabVm>(OpenSeasonTabAsync);
+        PlayFileCommand = ReactiveCommand.CreateFromTask<ShowFileVm>(PlayFileAsync);
 
         _ = InitializeAsync(CancellationToken.None);
     }
@@ -334,12 +415,74 @@ public class SeriesDetailViewModel : ViewModelBase
             BuildFamilyLine();
             await Task.WhenAll(LoadWatchHistoryAsync(ct), LoadDownloadHistoryAsync(ct), LoadAliasesAsync(ct));
             await BuildEpisodeGridAsync(Series, DownloadHistory.ToList(), ct);
+            await LoadSeasonTabsAsync(ct);
         }
         finally
         {
             IsLoading = false;
         }
         _ = LoadOnlineDetailsAsync(ct);
+    }
+
+    private async Task LoadSeasonTabsAsync(CancellationToken ct)
+    {
+        if (Series.Id == 0) return;   // a preview of something not in the library
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync(ct);
+            var rows = await db.Series.AsNoTracking().ToListAsync(ct);
+            var library = (await db.AppConfigs.AsNoTracking().FirstOrDefaultAsync(c => c.Key == "LibraryPath", ct))?.Value;
+            var series = Series;
+            var items = await Task.Run(() => ShowLibrary.Seasons(series, rows, SeasonLayout.Resolver, library), ct);
+            SeasonTabs = new ObservableCollection<SeasonTabVm>(items.Select(i => new SeasonTabVm(i, i.Row?.Id == series.Id)));
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { Console.WriteLine($"[SeriesDetail] seasons not listed: {ex.Message}"); }
+    }
+
+    public ReactiveCommand<SeasonTabVm, Unit> OpenSeasonTabCommand { get; }
+    public ReactiveCommand<ShowFileVm, Unit> PlayFileCommand { get; }
+
+    public async Task OpenSeasonTabAsync(SeasonTabVm tab, CancellationToken ct)
+    {
+        var item = tab.Item;
+        if (item.Row is { } row)
+        {
+            if (row.Id != Series.Id) { if (OpenSeason != null) await OpenSeason(row); return; }
+            IsFolderView = false;
+            Select(tab);
+            return;
+        }
+
+        if (item is { Entry: { } entry, Season: { } season })
+        {
+            var added = ShowLibrary.NewSeason(entry, season, Series);
+            await using var db = await _dbFactory.CreateDbContextAsync(ct);
+            db.Series.Add(added);
+            await db.SaveChangesAsync(ct);
+            if (OpenSeason != null) await OpenSeason(added);
+            return;
+        }
+
+        var files = await Task.Run(() => item.Folders.SelectMany(ShowLibrary.VideosIn)
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+            .Select(f => new ShowFileVm(System.IO.Path.GetFileName(f), f, Sentrychan.Core.Vault.VaultService.FormatSize(new System.IO.FileInfo(f).Length)))
+            .ToList(), ct);
+        FolderFiles = new ObservableCollection<ShowFileVm>(files);
+        FolderTitle = item.Label;
+        IsFolderView = true;
+        Select(tab);
+    }
+
+    private void Select(SeasonTabVm tab)
+    {
+        foreach (var t in SeasonTabs) t.IsSelected = t == tab;
+    }
+
+    private async Task PlayFileAsync(ShowFileVm file, CancellationToken ct)
+    {
+        var playlist = FolderFiles.Select(f => new PlaybackItem(f.Name, FilePath: f.FilePath)).ToList();
+        await PlayerLauncher.PlayAsync(playlist, FolderFiles.IndexOf(file));
     }
 
     private async Task LoadOnlineDetailsAsync(CancellationToken ct)
@@ -528,20 +671,21 @@ public class SeriesDetailViewModel : ViewModelBase
             .Select(w => w.EpisodeNumber)
             .ToHashSetAsync(ct);
 
-        // Everything past the progress mark is looked up on disk once, not once per episode.
-        var onDisk = total > series.LastEpisodeNumber
-            ? await _fileLocator.FindVideoFilesAsync(series.Title, total, ct)
-            : new Dictionary<int, string>();
+        // Every episode is looked up on disk once, not once per episode: watched ones too, which
+        // people clear out, and the tile should say so rather than read as still there.
+        IReadOnlyDictionary<int, string> onDisk = await _fileLocator.FindVideoFilesAsync(series.Title, total, ct)
+                                                  ?? new Dictionary<int, string>();
         var jobByEpisode = jobs.GroupBy(j => j.EpisodeNumber).ToDictionary(g => g.Key, g => g.First());
 
         var tiles = new List<EpisodeStatusVm>(total);
         for (int ep = 1; ep <= total; ep++)
         {
             jobByEpisode.TryGetValue(ep, out var job);
+            var here = manuallyMarked.Contains(ep) || onDisk.ContainsKey(ep);
             var status =
-                ep <= series.LastEpisodeNumber ? EpisodeStatus.Watched
-                : manuallyMarked.Contains(ep) || onDisk.ContainsKey(ep) ? EpisodeStatus.Downloaded
-                : job != null ? EpisodeStatus.Pending
+                ep <= series.LastEpisodeNumber ? (here ? EpisodeStatus.Watched : EpisodeStatus.NotOnDisk)
+                : here ? EpisodeStatus.Downloaded
+                : job is { Status: JobStatus.Pending or JobStatus.Downloading } ? EpisodeStatus.Pending
                 : EpisodeStatus.Missing;
 
             tiles.Add(new EpisodeStatusVm

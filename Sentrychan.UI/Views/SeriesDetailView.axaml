@@ -85,6 +85,53 @@
         <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
             <Border Padding="40">
                 <StackPanel Spacing="40">
+                <!-- The show's seasons, Jellyfin-style: pick one and the page is that season. -->
+                <StackPanel Spacing="12" IsVisible="{Binding HasSeasonTabs}">
+                    <TextBlock Text="{Binding ShowTitle}" FontSize="20" FontWeight="Bold" TextWrapping="Wrap"/>
+                    <ItemsControl ItemsSource="{Binding SeasonTabs}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Margin="0,0,8,8" Padding="14,7" CornerRadius="10"
+                                        Classes.accent="{Binding IsSelected}" Classes.ghost="{Binding !IsSelected}"
+                                        ToolTip.Tip="{Binding Tip}"
+                                        Command="{Binding $parent[UserControl].DataContext.OpenSeasonTabCommand}"
+                                        CommandParameter="{Binding}">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="{Binding Label}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="{Binding Detail}" FontSize="10" Opacity="0.75" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <!-- A tab with files and no episodes of its own: Extras, Specials -->
+                <StackPanel Spacing="16" IsVisible="{Binding IsFolderView}">
+                    <TextBlock Text="{Binding FolderTitle}" FontSize="20" FontWeight="Bold"/>
+                    <ItemsControl ItemsSource="{Binding FolderFiles}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Padding="12,8" Background="#08FFFFFF" CornerRadius="4" Margin="0,0,0,4">
+                                    <Grid ColumnDefinitions="*, Auto, Auto">
+                                        <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Size}" FontSize="11" Margin="12,0" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                        <Button Grid.Column="2" Content="▶ Play" Classes="ghost" Padding="10,3" FontSize="11"
+                                                Command="{Binding $parent[UserControl].DataContext.PlayFileCommand}"
+                                                CommandParameter="{Binding}"/>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
                 <!-- Section 1: Synopsis -->
                 <StackPanel Spacing="16">
                     <TextBlock Text="Synopsis" FontSize="20" FontWeight="Bold"/>
@@ -94,8 +141,23 @@
                 </StackPanel>
 
                 <!-- Section 2: Episode Progress -->
-                <StackPanel Spacing="16">
-                    <TextBlock Text="Episode Progress" FontSize="20" FontWeight="Bold"/>
+                <StackPanel Spacing="16" IsVisible="{Binding IsSeasonView}">
+                    <Grid ColumnDefinitions="*, Auto">
+                        <TextBlock Grid.Column="0" Text="Episode Progress" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
+                        <!-- For this season: a show's card can only offer one. -->
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                            <Button Content="Look for Episode…" Classes="ghost" Padding="10,4" FontSize="11"
+                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).LookForEpisodeCommand}"
+                                    CommandParameter="{Binding Series}"/>
+                            <Button Content="Download All Episodes…" Classes="ghost" Padding="10,4" FontSize="11"
+                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).DownloadAllMissingCommand}"
+                                    CommandParameter="{Binding Series}"/>
+                            <Button Content="Remove this season" Classes="ghost" Padding="10,4" FontSize="11"
+                                    IsVisible="{Binding HasOtherSeasons}"
+                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RemoveSeasonCommand}"
+                                    CommandParameter="{Binding Series}"/>
+                        </StackPanel>
+                    </Grid>
                     
                     <!-- Separate TextBlocks: inline Run bindings show nothing in this app. -->
                     <StackPanel Orientation="Horizontal">

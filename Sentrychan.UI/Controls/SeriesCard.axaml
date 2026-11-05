@@ -53,6 +53,13 @@
                     </TextBlock>
                 </Border>
                 
+                <!-- How many seasons the show has here, or that a new one arrived -->
+                <Border CornerRadius="8" Background="#CC101018" Padding="6,3"
+                        HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6"
+                        IsVisible="{Binding ShowBadge, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <TextBlock Text="{Binding ShowBadge}" FontSize="10" FontWeight="Bold" Foreground="White"/>
+                </Border>
+
                 <!-- Poster Overlay (Visible on Hover) -->
                 <Grid Name="PosterOverlay" Opacity="0" Background="{DynamicResource CardHoverOverlayBrush}">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
@@ -92,7 +99,7 @@
             <!-- Title Area -->
             <Border Grid.Row="1" Padding="10,8" Background="Transparent">
                 <Grid ColumnDefinitions="*, Auto">
-                    <TextBlock Grid.Column="0" Text="{Binding Title}"
+                    <TextBlock Grid.Column="0" Text="{Binding CardTitle}"
                                FontSize="12.5" FontWeight="600"
                                Foreground="{DynamicResource TextPrimaryBrush}"
                                TextTrimming="CharacterEllipsis" MaxLines="1"/>

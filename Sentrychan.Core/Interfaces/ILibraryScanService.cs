@@ -21,6 +21,9 @@ public record LibraryScanReport(
     List<SeriesScanResult> Series,
     List<string> UnknownFolders)
 {
+    /// <summary>Seasons found in the folders that this scan added to their shows.</summary>
+    public int AddedSeasons { get; init; }
+
     public List<SeriesScanResult> MissingFolders =>
         Series.Where(s => !s.FolderExists).ToList();
 

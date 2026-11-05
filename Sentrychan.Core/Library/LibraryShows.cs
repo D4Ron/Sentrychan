@@ -79,6 +79,24 @@ public static class LibraryShows
               .ToList();
 
     /// <summary>
+    /// Library folders for this show, the old exact-title folder first. A cour's own older folder
+    /// ("… - Kashin-tan") still counts beside the show's ("Bleach: Sennen Kessen-hen (2022)").
+    /// </summary>
+    public static IEnumerable<string> Folders(string libraryPath, string baseTitle)
+    {
+        var legacy = LibraryFiling.LegacyShowFolder(baseTitle);
+        var keys = new[] { Key(baseTitle), ShowKey(baseTitle) };
+        return Directory.EnumerateDirectories(libraryPath)
+            .Where(d =>
+            {
+                var name = Path.GetFileName(d);
+                return !name.StartsWith('_') && !name.StartsWith('.') && FolderKeys(name).Any(keys.Contains);
+            })
+            .OrderBy(d => string.Equals(Path.GetFileName(d), legacy, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .ToList();
+    }
+
+    /// <summary>
     /// The keys a library folder may be known by: its name as is, without a trailing
     /// "(Year)", and cleaned of release tags — so "Show", "Show (2020)" and
     /// "[Group] Show [BD 1080p]" all find the show "Show".

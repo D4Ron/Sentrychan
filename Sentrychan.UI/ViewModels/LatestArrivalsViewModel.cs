@@ -637,14 +637,17 @@ public class LatestArrivalsViewModel : ViewModelBase
         {
             // Already tracked? Queue straight into the normal pipeline.
             var library = await _seriesService.GetAllAsync();
-            var lib = (malId > 0 ? library.FirstOrDefault(s => s.MalId == malId) : null)
-                   ?? library.FirstOrDefault(s => _normalizer.MatchesTitle(entry.RawTitle, s.Title));
+            var lib = malId > 0 ? library.FirstOrDefault(s => s.MalId == malId) : null;
+            var releaseEpisode = entry.Episode;
+            if (lib == null && library.FirstOrDefault(s => _normalizer.MatchesTitle(entry.RawTitle, s.Title)) is { } sameTitle)
+                // The title only found the show: "Show S4 - 01" isn't episode 1 of the tracked season 1.
+                (lib, releaseEpisode) = Sentrychan.Core.Library.ShowSearch.ForRelease(library.ToList(), sameTitle, entry.RawTitle, releaseEpisode);
 
             if (lib != null)
             {
-                var outcome = await queue.EnqueueAsync(entry.Link, lib.Id, entry.Episode ?? 0, lib.Title, entry.RawTitle);
+                var outcome = await queue.EnqueueAsync(entry.Link, lib.Id, releaseEpisode ?? 0, lib.Title, entry.RawTitle);
                 _mainWindowVm.ToastEnqueue(outcome,
-                    entry.Episode.HasValue ? $"{lib.Title} · Episode {entry.Episode}" : lib.Title);
+                    releaseEpisode.HasValue ? $"{lib.Title} · Episode {releaseEpisode}" : lib.Title);
                 return;
             }
 

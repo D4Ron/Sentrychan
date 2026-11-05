@@ -116,6 +116,32 @@ public static class LibraryFiling
         return relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries)[0];
     }
 
+    private static readonly Regex FolderYear = new(@"\((\d{4})\)\s*$", RegexOptions.Compiled);
+
+    /// <summary>
+    /// A show already has a folder: that's where its files go, even when the name it would get now
+    /// differs. Adding a show's first season gives it a year, and "Show" must not become "Show" and
+    /// "Show (2017)". Folders whose years differ are different shows of one name.
+    /// </summary>
+    public static string InExistingShowFolder(string libraryPath, string relative)
+    {
+        var parts = relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], 2);
+        if (parts.Length < 2) return relative;
+        try
+        {
+            if (Directory.Exists(Path.Combine(libraryPath, parts[0]))) return relative;
+            var keys = LibraryShows.FolderKeys(parts[0]).ToHashSet();
+            var year = FolderYear.Match(parts[0]);
+            var existing = Directory.EnumerateDirectories(libraryPath).Select(d => Path.GetFileName(d)!)
+                .Where(n => !n.StartsWith('_') && !n.StartsWith('.') && LibraryShows.FolderKeys(n).Any(keys.Contains))
+                .Where(n => !year.Success || FolderYear.Match(n) is not { Success: true } theirs || theirs.Value == year.Value)
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault();
+            return existing == null ? relative : Path.Combine(existing, parts[1]);
+        }
+        catch (IOException) { return relative; }
+    }
+
     /// <summary>The show folder the app used before naming templates: the base title, sanitised.</summary>
     public static string LegacyShowFolder(string seriesTitle) =>
         InvalidFolderChars.Replace(SeasonDetector.ExtractBaseTitle(seriesTitle), string.Empty).Trim();

@@ -179,4 +179,88 @@ public sealed class SeriesDetailSmokeTests : IDisposable
         }
         finally { Sentrychan.Core.Library.SeasonLayout.Resolver = before; }
     }
+
+    [AvaloniaFact]
+    public async Task The_show_page_has_a_tab_per_season_and_folder()
+    {
+        Application.Current!.Resources["MonitoringStateToBoolConverter"] = new MonitoringStateToBoolConverter();
+        var library = Path.Combine(_root, "Library");
+        var show = Path.Combine(library, "ReZero kara Hajimeru Isekai Seikatsu (2016)");
+        foreach (var file in new[] { @"Season 04\Show S04E01.mkv", @"Season 04\Show S04E02.mkv", @"Season 00\Memory Snow.mkv", @"Extras\NCOP.mkv", @"Extras\Break Time 01.mkv" })
+        {
+            var path = Path.Combine(show, file.Replace('\\', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, new byte[2048]);
+        }
+
+        var factory = new Factory(Path.Combine(_root, "s.db"));
+        Series series;
+        await using (var db = factory.CreateDbContext())
+        {
+            db.Database.Migrate();
+            db.AppConfigs.Add(new AppConfig { Key = "LibraryPath", Value = library });
+            series = new Series { Title = "Re:Zero kara Hajimeru Isekai Seikatsu", MalId = 31240, TotalEpisodes = 25, LastEpisodeNumber = 25, Year = 2016, AiringStatus = "Finished Airing" };
+            db.Series.Add(series);
+            await db.SaveChangesAsync();
+        }
+
+        var before = Sentrychan.Core.Library.SeasonLayout.Resolver;
+        Sentrychan.Core.Library.SeasonLayout.Resolver = new SeasonLayoutTests.Chain(
+            SeasonLayoutTests.A(31240, "Re:Zero kara Hajimeru Isekai Seikatsu", 25, 2016),
+            SeasonLayoutTests.A(39587, "Re:Zero kara Hajimeru Isekai Seikatsu 2nd Season", 13, 2020),
+            SeasonLayoutTests.A(61316, "Re:Zero kara Hajimeru Isekai Seikatsu 4th Season", 19, 2026));
+        try
+        {
+            Series? opened = null;
+            var vm = new SeriesDetailViewModel(series, Stub<ISeriesService>.Create(), Stub<IAnimeApiService>.Create(), factory,
+                Stub<ITitleAliasService>.Create(), Stub<IRssMonitorService>.Create(), new VideoFileLocator(new ConfigService(factory), new EpisodeNormalizer(), factory))
+            {
+                OpenSeason = s => { opened = s; return Task.CompletedTask; },
+            };
+            for (var i = 0; i < 300 && vm.SeasonTabs.Count == 0; i++)
+            {
+                await Task.Delay(10);
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            Assert.Equal(["Season 1", "Season 2", "Season 4", "Specials", "Extras"], vm.SeasonTabs.Select(t => t.Label));
+            Assert.Equal(["25/25", "Not added", "2 files on disk", "1 file", "2 files"], vm.SeasonTabs.Select(t => t.Detail));
+            Assert.True(vm.SeasonTabs[0].IsSelected);
+            Assert.False(vm.HasOtherSeasons);
+            // Watched, and the files are gone: says so, and nothing fetches them.
+            Assert.Equal(EpisodeStatus.NotOnDisk, vm.EpisodeGrid[0].Status);
+
+            var window = new Window { Width = 1300, Height = 1000, Content = new SeriesDetailView { DataContext = vm } };
+            window.Show();
+            for (var i = 0; i < 6; i++) Dispatcher.UIThread.RunJobs();
+            var dir = Environment.GetEnvironmentVariable("SENTRYCHAN_SCREENSHOTS");
+            if (dir is { Length: > 0 }) window.CaptureRenderedFrame()!.Save(Path.Combine(Directory.CreateDirectory(dir).FullName, "show-page.png"));
+
+            await vm.OpenSeasonTabAsync(vm.SeasonTabs[^1], CancellationToken.None);
+            for (var i = 0; i < 6; i++) Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.IsFolderView);
+            Assert.Equal(["Break Time 01.mkv", "NCOP.mkv"], vm.FolderFiles.Select(f => f.Name));
+            Assert.True(vm.SeasonTabs[^1].IsSelected);
+            if (dir is { Length: > 0 }) window.CaptureRenderedFrame()!.Save(Path.Combine(dir, "show-page-extras.png"));
+
+            // Back on the season, and a season that isn't in the library yet: added unfollowed, then opened.
+            await vm.OpenSeasonTabAsync(vm.SeasonTabs[0], CancellationToken.None);
+            Assert.False(vm.IsFolderView);
+            await vm.OpenSeasonTabAsync(vm.SeasonTabs[1], CancellationToken.None);
+            Assert.Equal(39587, opened?.MalId);
+            await using (var db = factory.CreateDbContext())
+                Assert.Equal(MonitoringState.Paused, db.Series.Single(s => s.MalId == 39587).MonitoringState);
+            window.Close();
+
+            var card = new Series { Title = "Re:Zero kara Hajimeru Isekai Seikatsu 4th Season", ShowName = "Re:Zero kara Hajimeru Isekai Seikatsu", ShowBadge = "S4 new", LastEpisodeNumber = 4, TotalEpisodes = 19, AiringStatus = "Finished Airing" };
+            var cards = new Window { Width = 180, Height = 300, Content = new Sentrychan.UI.Controls.SeriesCard { DataContext = card } };
+            cards.Show();
+            for (var i = 0; i < 6; i++) Dispatcher.UIThread.RunJobs();
+            var frame = cards.CaptureRenderedFrame();
+            Assert.NotNull(frame);
+            if (dir is { Length: > 0 }) frame!.Save(Path.Combine(dir, "show-card.png"));
+            cards.Close();
+        }
+        finally { Sentrychan.Core.Library.SeasonLayout.Resolver = before; }
+    }
 }

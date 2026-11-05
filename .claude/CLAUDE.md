@@ -214,6 +214,20 @@ checks on Windows, filter support inside the external source pack, and a visual 
 
 _Newest first. Date, phase, what's done, what's next, and anything that needs checking on Windows._
 
+- 2026-11-05 — **Shows with seasons inside them.**
+  - A show is the rows sharing `LibraryShows.ShowKey`, the key that names its folder, so a card and a folder can't
+    disagree and no migration is needed (`Library/ShowLibrary.cs`). One library card per show (`ShowGroup.Lead()`: the
+    season asked for, airing, just added, latest), with a badge ("3 seasons", "S4 new").
+  - Show page: tabs from `ShowLibrary.Seasons` (the season chain + tracked rows + the show's folders), plus Specials,
+    Extras and other folders as file lists. A tab for a season not in the library adds it, unfollowed.
+  - Filing: a file's season comes from its name or folder; a later season the database knows joins its show as a
+    `Paused` row (`NewSeason`), through the watcher, batches and hand-picked single files. The folder can name the show
+    when the files don't. Other programs' folders wait until quiet (`FolderQuietTime`).
+  - Search: `ShowSearch` — punctuation-blind, any season's name; a season in the query opens that season. The Download
+    Hub's library check and Latest's title match use it. The file locator and library scan skip side folders, whose numbers
+    aren't episodes (`BatchFiling.IsSideFolder`).
+  - **Needs checking on Windows:** the show page and cards with a big library; a real season detected end to end.
+
 - 2026-10-11 — **"What's new" after updates.** `Assets/changelog.json` + `Core/Updates/Changelog` (which notes are
   new: ids newer than AppConfig `ChangelogSeen`; a fresh install remembers the newest and shows nothing; an install
   used before the notes existed sees the latest few) + `WhatsNewDialog`, shown once at startup after the first-run

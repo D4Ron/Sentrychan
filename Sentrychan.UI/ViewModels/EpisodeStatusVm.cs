@@ -10,6 +10,7 @@ public enum EpisodeStatus
     Pending    = 1,  // DownloadJob exists but file not yet on disk
     Downloaded = 2,  // file exists on disk OR user manually marked
     Watched    = 3,  // user has set their current episode to >= this ep
+    NotOnDisk  = 4,  // watched, and its file has since been removed: nothing fetches it unless asked (Fill Gaps)
 }
 
 public class EpisodeStatusVm : ViewModelBase
@@ -55,14 +56,16 @@ public class EpisodeStatusVm : ViewModelBase
         EpisodeStatus.Watched    => "StatusGreenBrush",
         EpisodeStatus.Downloaded => "AccentBrush",
         EpisodeStatus.Pending    => "StatusAmberBrush",
+        EpisodeStatus.NotOnDisk  => "TextMutedBrush",
         _                        => "StatusRedBrush"
-    }, null, out var res) ? (IBrush)res! : Brushes.Red);
+    }, null, out var res) ? (IBrush)res! : Status == EpisodeStatus.NotOnDisk ? Brushes.Gray : Brushes.Red);
 
     public string TooltipText => Status switch
     {
         EpisodeStatus.Watched    => $"{Label}: Watched",
         EpisodeStatus.Downloaded => $"{Label}: Downloaded",
         EpisodeStatus.Pending    => $"{Label}: Downloading...",
+        EpisodeStatus.NotOnDisk  => $"{Label}: Watched, not on disk",
         _                        => $"{Label}: Missing"
     };
 }

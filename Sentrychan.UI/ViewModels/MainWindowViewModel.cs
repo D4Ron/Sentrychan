@@ -877,7 +877,7 @@ public class MainWindowViewModel : ViewModelBase,
         {
             if (!IsShowingLibrary) return string.Empty;
             bool secret = _themeService?.IsSecretMode ?? false;
-            int total = secret ? _allSeries.Count : _allSeries.Count(s => !s.IsCensored);
+            int total = Sentrychan.Core.Library.ShowLibrary.Group(secret ? _allSeries : _allSeries.Where(s => !s.IsCensored)).Count;
             if (!string.IsNullOrWhiteSpace(LibrarySearchText))
             {
                 int visible = secret
@@ -885,7 +885,7 @@ public class MainWindowViewModel : ViewModelBase,
                     : FilteredSeriesList.Count(s => !s.IsCensored);
                 return $"{visible} of {total}";
             }
-            return total == 1 ? "1 series" : $"{total} series";
+            return total == 1 ? "1 show" : $"{total} shows";
         }
     }
     public ObservableCollection<Series> ContinueWatchingList { get; } = [];
@@ -1050,6 +1050,7 @@ public class MainWindowViewModel : ViewModelBase,
     public ReactiveCommand<Series, Unit> LookForEpisodeCommand { get; }
     public ReactiveCommand<Series, Unit> DownloadAllMissingCommand { get; }
     public ReactiveCommand<Series, Unit> RemoveSeriesCommand { get; }
+    public ReactiveCommand<Series, Unit> RemoveSeasonCommand { get; }
     public ReactiveCommand<Unit, Unit> ToggleSidebarCommand { get; }
     public ReactiveCommand<Unit, Unit> PlayWelcomeCommand { get; }
     public ReactiveCommand<Unit, Unit> GoBackToLibraryCommand { get; }
@@ -1103,7 +1104,8 @@ public class MainWindowViewModel : ViewModelBase,
         DownloadPosterCommand = ReactiveCommand.CreateFromTask<Series>(DownloadPosterAsync);
         LookForEpisodeCommand = ReactiveCommand.CreateFromTask<Series>(LookForEpisodeAsync);
         DownloadAllMissingCommand = ReactiveCommand.Create<Series>(_ => { });
-        RemoveSeriesCommand = ReactiveCommand.CreateFromTask<Series>(RemoveSeriesAsync);
+        RemoveSeriesCommand = ReactiveCommand.CreateFromTask<Series>(RemoveShowAsync);
+        RemoveSeasonCommand = ReactiveCommand.CreateFromTask<Series>(RemoveSeasonAsync);
         ToggleSidebarCommand = ReactiveCommand.Create(() => { IsSidebarExpanded = !IsSidebarExpanded; });
         PlayWelcomeCommand = ReactiveCommand.Create(() => { });
         GoBackToLibraryCommand = ReactiveCommand.Create(() => SetCurrentView(AppView.Library));
@@ -1207,7 +1209,8 @@ public class MainWindowViewModel : ViewModelBase,
         DownloadPosterCommand = ReactiveCommand.CreateFromTask<Series>(DownloadPosterAsync);
         LookForEpisodeCommand = ReactiveCommand.CreateFromTask<Series>(LookForEpisodeAsync);
         DownloadAllMissingCommand = ReactiveCommand.CreateFromTask<Series>(DownloadAllEpisodesAsync);
-        RemoveSeriesCommand = ReactiveCommand.CreateFromTask<Series>(RemoveSeriesAsync);
+        RemoveSeriesCommand = ReactiveCommand.CreateFromTask<Series>(RemoveShowAsync);
+        RemoveSeasonCommand = ReactiveCommand.CreateFromTask<Series>(RemoveSeasonAsync);
         ToggleSidebarCommand = ReactiveCommand.Create(() => { IsSidebarExpanded = !IsSidebarExpanded; });
         PlayWelcomeCommand = ReactiveCommand.Create(() => { });
         GoBackToLibraryCommand = ReactiveCommand.Create(() => SetCurrentView(AppView.Library));
@@ -1412,6 +1415,14 @@ public class MainWindowViewModel : ViewModelBase,
         }
         if (report.RecreatedLibraryFolder is { } recreated)
             ShowToast("Anime folder recreated", $"It was missing, so it was created again: {recreated}");
+
+        if (report.AddedSeasons > 0)
+        {
+            await LoadSeriesAsync();
+            ShowToast("Seasons added", report.AddedSeasons == 1
+                ? "A season found in your folders was added to its show. It isn't followed for new episodes."
+                : $"{report.AddedSeasons} seasons found in your folders were added to their shows. They aren't followed for new episodes.");
+        }
 
         int advanced = await scanner.ApplyProgressAdvancesAsync(report);
         if (advanced > 0)
@@ -2016,13 +2027,6 @@ public class MainWindowViewModel : ViewModelBase,
     {
         var q = (_librarySearchText ?? string.Empty).Trim();
 
-        bool Matches(Series s)
-        {
-            if (q.Length == 0) return true;
-            return (s.Title?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
-                || (s.OriginalTitle?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false);
-        }
-
         AiringList.Clear();
         CompletedList.Clear();
         RecentList.Clear();
@@ -2030,9 +2034,15 @@ public class MainWindowViewModel : ViewModelBase,
         OtherList.Clear();
         FilteredSeriesList.Clear();
 
-        foreach (var s in _allSeries)
+        // One card per show, standing for one of its seasons. A search finds a show by any of its
+        // seasons' names; one that names a season ("re zero 4") opens the card on that season.
+        foreach (var show in Sentrychan.Core.Library.ShowLibrary.Group(_allSeries))
         {
-            if (!Matches(s)) continue;
+            int? wanted = null;
+            if (q.Length > 0 && !Sentrychan.Core.Library.ShowSearch.Matches(show, q, out wanted)) continue;
+            var s = show.Lead(wanted);
+            s.ShowName = show.Title;
+            s.ShowBadge = show.Badge;
             FilteredSeriesList.Add(s);
 
             // Exclusive buckets — each series appears in exactly one section (no
@@ -2290,6 +2300,21 @@ public class MainWindowViewModel : ViewModelBase,
             ShowToast("Download failed", $"{what} — {outcome.Reason}");
     }
 
+    /// <summary>A card stands for the whole show, so removing it removes every season. Files stay on disk.</summary>
+    private async Task RemoveShowAsync(Series series)
+    {
+        if (series == null) return;
+        var show = Sentrychan.Core.Library.ShowLibrary.Group(_allSeries).FirstOrDefault(g => g.Seasons.Any(s => s.Id == series.Id));
+        foreach (var season in show?.Seasons.ToList() ?? [series])
+            await RemoveSeriesAsync(season);
+    }
+
+    private async Task RemoveSeasonAsync(Series series)
+    {
+        await RemoveSeriesAsync(series);
+        if (IsShowingSeriesDetail) SetCurrentView(AppView.Library);
+    }
+
     private async Task RemoveSeriesAsync(Series series)
     {
         if (_seriesService == null || series == null) return;
@@ -2303,7 +2328,7 @@ public class MainWindowViewModel : ViewModelBase,
 
                 RebuildLibraryLists();
                 IsLibraryEmpty = !SeriesList.Any();
-                ShowToast("Series removed", series.Title);
+                ShowToast("Removed from the library", series.Title);
             });
         }
     }
@@ -2765,10 +2790,25 @@ public class MainWindowViewModel : ViewModelBase,
 
     public async Task OpenSeriesDetailsAsync(Series series)
     {
-        var locator = App.Services.GetRequiredService<IVideoFileLocator>();
-        SeriesDetailVm = new SeriesDetailViewModel(series, _seriesService, _apiService!, _dbContextFactory!, _titleAliasService!, _rssMonitor, locator);
+        SeriesDetailVm = NewSeriesDetail(series);
         SetCurrentView(AppView.SeriesDetail);
         await SeriesDetailVm.InitializeAsync();
+    }
+
+    private SeriesDetailViewModel NewSeriesDetail(Series series)
+    {
+        var locator = App.Services.GetRequiredService<IVideoFileLocator>();
+        return new SeriesDetailViewModel(series, _seriesService, _apiService!, _dbContextFactory!, _titleAliasService!, _rssMonitor, locator)
+        {
+            OpenSeason = OpenSeasonAsync,
+        };
+    }
+
+    /// <summary>A season tab: the library's own copy of it, so the page and the card stay in step.</summary>
+    private async Task OpenSeasonAsync(Series season)
+    {
+        if (_allSeries.All(s => s.Id != season.Id)) await LoadSeriesAsync();
+        await OpenSeriesDetailsAsync(_allSeries.FirstOrDefault(s => s.Id == season.Id) ?? season);
     }
 
     /// <summary>
@@ -2778,8 +2818,7 @@ public class MainWindowViewModel : ViewModelBase,
     private void OpenSeriesDetails(Series series)
     {
         if (App.Services == null) return;
-        var locator = App.Services.GetRequiredService<IVideoFileLocator>();
-        SeriesDetailVm = new SeriesDetailViewModel(series, _seriesService, _apiService!, _dbContextFactory!, _titleAliasService!, _rssMonitor, locator);
+        SeriesDetailVm = NewSeriesDetail(series);
         SetCurrentView(AppView.SeriesDetail);
         _ = SeriesDetailVm.InitializeAsync();
     }

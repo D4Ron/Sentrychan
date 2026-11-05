@@ -108,7 +108,7 @@ public class VideoFileLocator : IVideoFileLocator
         if (!string.IsNullOrWhiteSpace(libraryPath) && Directory.Exists(libraryPath))
         {
             var origins = await OriginsAsync(libraryPath, ct);
-            foreach (var showDir in ShowFolders(libraryPath, baseTitle))
+            foreach (var showDir in LibraryShows.Folders(libraryPath, baseTitle))
             {
                 // The season folder is already scoped to this show and season: the number is enough —
                 // the episode's own, or the one counted straight through.
@@ -119,7 +119,7 @@ public class VideoFileLocator : IVideoFileLocator
                 // Anywhere else in the show folder (a custom template, files dropped in by hand) the
                 // name has to say which season it is — or be placed on the episode by the matcher.
                 Take(Videos(showDir, origins, recursive: true,
-                            skipDir: d => SeasonFolder.Match(Path.GetFileName(d)) is { Success: true } m && int.Parse(m.Groups[1].Value) != season),
+                            skipDir: d => IsOtherFolder(showDir, d, season)),
                      name => (EpisodeOf(name) is { } n && IsSeason(name, season) ? n : (int?)null) ?? placed?.Invoke(name));
                 if (found.Count == wanted.Count) return found;
             }
@@ -138,22 +138,11 @@ public class VideoFileLocator : IVideoFileLocator
         return found;
     }
 
-    /// <summary>
-    /// Library folders for this show, the old exact-title folder first. A cour's own older folder
-    /// ("… - Kashin-tan") still counts beside the show's ("Bleach: Sennen Kessen-hen (2022)").
-    /// </summary>
-    private static IEnumerable<string> ShowFolders(string libraryPath, string baseTitle)
-    {
-        var legacy = LibraryFiling.LegacyShowFolder(baseTitle);
-        var keys = new[] { LibraryShows.Key(baseTitle), LibraryShows.ShowKey(baseTitle) };
-        return Directory.EnumerateDirectories(libraryPath)
-            .Where(d =>
-            {
-                var name = Path.GetFileName(d);
-                return !name.StartsWith('_') && !name.StartsWith('.') && LibraryShows.FolderKeys(name).Any(keys.Contains);
-            })
-            .OrderBy(d => string.Equals(Path.GetFileName(d), legacy, StringComparison.OrdinalIgnoreCase) ? 0 : 1);
-    }
+    // Inside a show folder, another season's files or bonus material can't be this episode: "Extras\ED 01"
+    // would otherwise count as episode 1, and a director's cut's "- 05" as episode 5.
+    private static bool IsOtherFolder(string showDir, string dir, int season) =>
+        Path.GetRelativePath(showDir, dir).Split(Path.DirectorySeparatorChar).Any(d =>
+            SeasonFolder.Match(d) is { Success: true } m ? int.Parse(m.Groups[1].Value) != season : BatchFiling.IsSideFolder(d));
 
     // "Show S02E05" says season 2 outright; otherwise the usual rule — an unmarked name is season 1.
     private static bool IsSeason(string name, int season)

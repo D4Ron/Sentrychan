@@ -152,9 +152,10 @@ public class FileMovementPipeline : IFileMovementPipeline
             return;
         }
 
-        // One file for a known episode. Without an episode it was picked by hand for the show, and
-        // only the file can say which season it is, so it's planned like a batch of one.
-        if (videoFiles.Count == 1 && job.EpisodeNumber > 0)
+        // One file for a known episode. Without an episode, or matched only by its title to a season
+        // it says it isn't, it was picked by hand for the show: only the file can say which season it
+        // is, so it's planned like a batch of one.
+        if (videoFiles.Count == 1 && job.EpisodeNumber > 0 && !await SaysItIsElsewhereAsync(series, filePath, db, ct))
         {
             await FinalizeAsync(job, series, filePath, db, ct);
         }
@@ -163,6 +164,35 @@ public class FileMovementPipeline : IFileMovementPipeline
             // Batch torrent: organize every episode inside it.
             await FinalizeBatchAsync(job, series, videoFiles, Directory.Exists(reportedPath) ? reportedPath : null, db, ct);
         }
+    }
+
+    private async Task<bool> SaysItIsElsewhereAsync(Series series, string file, AppDbContext db, CancellationToken ct)
+    {
+        if (_titleResolver.IsReady
+            && ReleaseMatcher.Match(_titleResolver, Path.GetFileNameWithoutExtension(file), series).Verdict == ReleaseVerdict.Yes)
+            return false;
+        return Library.BatchFiling.Plan(await LoadNamingAsync(db, ct), series, await ShowSeasonsAsync(db, ct),
+            await GetConfigValueAsync(db, "DownloadPath", ct), [file]).Single().OutsideSeries;
+    }
+
+    /// <summary>
+    /// A later season the library doesn't track yet joins its show, unfollowed, so its episodes count
+    /// as that season's. Nothing happens when the anime database doesn't know the season.
+    /// </summary>
+    private async Task<bool> AddFoundSeasonAsync(
+        Series from, int season, string file, int? episode, List<Series> showSeasons, AppDbContext db, CancellationToken ct)
+    {
+        if (!_titleResolver.IsReady) return false;
+        var entry = Library.ShowLibrary.EntryFor(_titleResolver, from, showSeasons, season, Path.GetFileNameWithoutExtension(file), episode);
+        if (entry == null || showSeasons.Any(s => s.MalId == entry.MalId)) return false;
+
+        var row = Library.ShowLibrary.NewSeason(entry, season, from);
+        db.Series.Add(row);
+        await db.SaveChangesAsync(ct);
+        showSeasons.Add(row);
+        _logger.LogInformation("[Pipeline] {Title}: found season {Season} — added to the show, not followed",
+            Vault.Privacy.Name(from.Title), season);
+        return true;
     }
 
     private async Task EnsureVaultAsync(CancellationToken ct)
@@ -331,6 +361,13 @@ public class FileMovementPipeline : IFileMovementPipeline
         // name win it (Re:Zero, Oct 2026: endings and director's-cut episodes filed as season 1's).
         var plan = Library.BatchFiling.Plan(naming, series, showSeasons, batchRoot, videoFiles);
 
+        var addedSeason = false;
+        foreach (var item in plan.Where(p => p.OtherSeason != null && p.SeriesId == null))
+            addedSeason |= await AddFoundSeasonAsync(series, item.OtherSeason!.Value, item.Source, item.NameEpisode, showSeasons, db, ct);
+        if (addedSeason) plan = Library.BatchFiling.Plan(naming, series, showSeasons, batchRoot, videoFiles);
+
+        var otherSeasonProgress = new Dictionary<int, int>();
+
         int previousEpisode = series.LastEpisodeNumber;
         int maxEpisode      = series.LastEpisodeNumber;
         int movedCount      = 0, leftCount = 0;
@@ -348,7 +385,7 @@ public class FileMovementPipeline : IFileMovementPipeline
                 continue;
             }
 
-            var destPath = Path.Combine(libraryPath, item.Relative);
+            var destPath = Path.Combine(libraryPath, Library.LibraryFiling.InExistingShowFolder(libraryPath, item.Relative));
             var renamed = item.Renamed;
             var record = item.SeriesId != null;
             Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
@@ -406,8 +443,14 @@ public class FileMovementPipeline : IFileMovementPipeline
                     FinalFilePath = destPath
                 });
                 if (item.SeriesId == series.Id && episode > maxEpisode) maxEpisode = episode;
+                else if (item.SeriesId is { } other && other != series.Id)
+                    otherSeasonProgress[other] = Math.Max(otherSeasonProgress.GetValueOrDefault(other), episode);
             }
         }
+
+        foreach (var (id, episode) in otherSeasonProgress)
+            if (showSeasons.FirstOrDefault(s => s.Id == id) is { } season && episode > season.LastEpisodeNumber)
+                season.LastEpisodeNumber = episode;
 
         job.Status        = JobStatus.Completed;
         job.CompletedAt   = DateTime.UtcNow;
@@ -515,16 +558,20 @@ public class FileMovementPipeline : IFileMovementPipeline
         var episodeNum =
             (_titleResolver.IsReady ? _titleResolver.ParseRelease(fileName).Episode : null)
             ?? _normalizer.ExtractEpisodeNumber(fileName);
-        if (episodeNum == null)
+
+        // A file in a folder of its own: the folder can name the show when the file doesn't
+        // ("Show (Season 03)\Abbreviated S03 - 05.mkv"), and may still be another program's download.
+        var downloadRoot = await GetConfigValueAsync(db, "DownloadPath", ct);
+        var downloadFolder = Library.BatchFiling.TopFolder(downloadRoot, filePath);
+        if (episodeNum == null && downloadFolder == null)
         {
             // No episode marker → almost never a tracked episode. Leave it be.
             _logger.LogDebug("[Pipeline] '{File}' has no episode marker — ignoring.", fileName);
             return;
         }
 
-        var allSeries = await db.Series
-            .Where(s => s.MonitoringState == MonitoringState.Active)
-            .ToListAsync(ct);
+        var everySeries = await db.Series.ToListAsync(ct);
+        var allSeries = everySeries.Where(s => s.MonitoringState == MonitoringState.Active).ToList();
 
         Series? matchedSeries = null;
         var matchedById = false;
@@ -543,6 +590,19 @@ public class FileMovementPipeline : IFileMovementPipeline
                 if (episode is { } e) episodeNum = e;
                 break;
             }
+
+            // A season added without following it still gets its own files: not following means
+            // nothing new is fetched for it, not that what arrives is left lying around.
+            if (matchedSeries == null)
+                foreach (var series in everySeries.Where(s => s.MonitoringState != MonitoringState.Active))
+                {
+                    var (verdict, episode) = ReleaseMatcher.Match(_titleResolver, fileName, series);
+                    if (verdict != ReleaseVerdict.Yes) continue;
+                    matchedSeries = series;
+                    matchedById = true;
+                    if (episode is { } e) episodeNum = e;
+                    break;
+                }
         }
 
         // Fallback: legacy title fuzzy match
@@ -558,6 +618,14 @@ public class FileMovementPipeline : IFileMovementPipeline
                 }
             }
         }
+
+        if (matchedSeries == null && downloadFolder != null)
+        {
+            var folderKey = Library.LibraryShows.ShowKey(Library.FolderNameCleaner.Clean(Path.GetFileName(downloadFolder)).Title);
+            matchedSeries = everySeries.FirstOrDefault(s => Library.ShowLibrary.KeyOf(s) == folderKey);
+        }
+
+        if (matchedSeries == null && episodeNum == null) return;
 
         if (matchedSeries == null)
         {
@@ -580,7 +648,7 @@ public class FileMovementPipeline : IFileMovementPipeline
                 var identified = _titleResolver.ResolveRelease(fileName);
                 if (identified != null && !string.IsNullOrWhiteSpace(identified.CanonicalTitle))
                 {
-                    await MoveToStandaloneAsync(filePath, identified, episodeNum, db, ct);
+                    await MoveToStandaloneAsync(filePath, identified, episodeNum!.Value, db, ct);
                     return;
                 }
             }
@@ -601,8 +669,19 @@ public class FileMovementPipeline : IFileMovementPipeline
         // ("Show S4 - 01" against "Show"), and its episode 1 is not the tracked season's: the
         // file itself decides, by the same rules as a batch (Re:Zero S4, Nov 2026).
         var showSeasons = await ShowSeasonsAsync(db, ct);
-        var placement = Library.BatchFiling.Plan(await LoadNamingAsync(db, ct), matchedSeries, showSeasons,
-            await GetConfigValueAsync(db, "DownloadPath", ct), [filePath], trustMatch: matchedById).Single();
+        var naming = await LoadNamingAsync(db, ct);
+        Library.BatchFile Planned() =>
+            Library.BatchFiling.Plan(naming, matchedSeries, showSeasons, downloadRoot, [filePath], trustMatch: matchedById).Single();
+
+        // A folder another program is still writing to: taking a finished file out of its torrent
+        // makes it fetch the file again (Re:Zero S4, Nov 2026). It's filed once the folder settles.
+        if (downloadFolder != null && !FolderHasSettled(downloadFolder, filePath, ct)) return;
+
+        var placement = Planned();
+        if (placement is { OtherSeason: { } otherSeason, SeriesId: null }
+            && await AddFoundSeasonAsync(matchedSeries, otherSeason, filePath, placement.NameEpisode, showSeasons, db, ct))
+            placement = Planned();
+
         if (placement.OutsideSeries)
         {
             if (placement.Episode is not { } ownEpisode || showSeasons.FirstOrDefault(s => s.Id == placement.SeriesId) is not { } sibling)
@@ -613,6 +692,8 @@ public class FileMovementPipeline : IFileMovementPipeline
             matchedSeries = sibling;
             episodeNum = ownEpisode;
         }
+
+        if (episodeNum == null) return;   // nothing says which episode, and it isn't bonus material
 
         // Find or create a DownloadJob for this match
         var jobByEpisode = await db.DownloadJobs
@@ -662,7 +743,7 @@ public class FileMovementPipeline : IFileMovementPipeline
         if (libraryPath == null || item.Relative == null) return;
 
         var file = item.Source;
-        var destPath = Path.Combine(libraryPath, item.Relative);
+        var destPath = Path.Combine(libraryPath, Library.LibraryFiling.InExistingShowFolder(libraryPath, item.Relative));
         Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
 
         if (File.Exists(destPath) && destPath != file)
@@ -671,9 +752,18 @@ public class FileMovementPipeline : IFileMovementPipeline
             if (collision == Collision.SameRelease) return;
             if (collision == Collision.KeepBoth)
             {
-                _logger.LogWarning("[Pipeline] '{File}' left in the download folder — the library already has a different '{Existing}'",
-                    Path.GetFileName(file), Path.GetFileName(destPath));
-                return;
+                // Every season's "NCOP.mkv": each keeps a folder named after what it came with.
+                var from = Library.BatchFiling.TopFolder(await GetConfigValueAsync(db, "DownloadPath", ct), file);
+                var beside = from == null ? null : Path.Combine(Path.GetDirectoryName(destPath)!,
+                    SanitizeFolderName(Library.FolderNameCleaner.Clean(Path.GetFileName(from)).Title), Path.GetFileName(file));
+                if (beside == null || File.Exists(beside))
+                {
+                    _logger.LogWarning("[Pipeline] '{File}' left in the download folder — the library already has a different '{Existing}'",
+                        Path.GetFileName(file), Path.GetFileName(destPath));
+                    return;
+                }
+                destPath = beside;
+                Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
             }
         }
 
@@ -683,12 +773,54 @@ public class FileMovementPipeline : IFileMovementPipeline
             if (item.Renamed) await Library.TidyRecords.MoveOriginAsync(db, file, destPath, ct);
             await db.SaveChangesAsync(ct);
             _logger.LogInformation("[Pipeline] {Title}: '{File}' → '{Dest}' ({Why})",
-                series.Title, Path.GetFileName(file), Path.GetRelativePath(libraryPath, destPath), item.Note);
+                Vault.Privacy.Name(series.Title), Path.GetFileName(file), Path.GetRelativePath(libraryPath, destPath), item.Note);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "[Pipeline] Move failed for '{File}'", file);
         }
+    }
+
+    /// <summary>How long a folder of someone else's download must go without a write before it counts as finished.</summary>
+    public TimeSpan FolderQuietTime { get; set; } = TimeSpan.FromMinutes(3);
+
+    private const int MaxFolderChecks = 60;
+    private readonly Dictionary<string, int> _folderChecks = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// False while the folder is still being written to, or a video in it isn't all there yet; the
+    /// file is looked at again later. After three hours of that it waits for the next start.
+    /// </summary>
+    private bool FolderHasSettled(string folder, string filePath, CancellationToken ct)
+    {
+        string? busy = null;
+        try
+        {
+            var since = DateTime.UtcNow - FolderQuietTime;
+            foreach (var path in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+            {
+                if (File.GetLastWriteTimeUtc(path) > since) { busy = "being written to"; break; }
+                if (VideoExtensions.Contains(Path.GetExtension(path)) && VideoIntegrity.LooksIncomplete(path, ct)) { busy = "not all there yet"; break; }
+            }
+        }
+        catch (IOException) { busy = "unreadable"; }
+        catch (UnauthorizedAccessException) { busy = "unreadable"; }
+
+        if (busy == null)
+        {
+            lock (_folderChecks) _folderChecks.Remove(filePath);
+            return true;
+        }
+
+        int checks;
+        lock (_folderChecks) _folderChecks[filePath] = checks = _folderChecks.GetValueOrDefault(filePath) + 1;
+        _logger.LogDebug("[Pipeline] '{Folder}' is {Why} — waiting before filing '{File}'.",
+            Path.GetFileName(folder), busy, Path.GetFileName(filePath));
+        if (checks < MaxFolderChecks)
+            _ = Task.Delay(FolderQuietTime, ct).ContinueWith(
+                async _ => await OnFileSystemEventAsync(filePath, ct),
+                TaskContinuationOptions.OnlyOnRanToCompletion);
+        return false;
     }
 
     // ── Shared finalization path ──────────────────────────────────
@@ -733,7 +865,7 @@ public class FileMovementPipeline : IFileMovementPipeline
         var (relative, renamed) = Library.LibraryFiling.Destination(
             await LoadNamingAsync(db, ct), series, await ShowSeasonsAsync(db, ct),
             Path.GetFileName(sourcePath), seasonNumber, job.EpisodeNumber > 0 ? job.EpisodeNumber : null);
-        var destPath = Path.Combine(libraryPath, relative);
+        var destPath = Path.Combine(libraryPath, Library.LibraryFiling.InExistingShowFolder(libraryPath, relative));
         var destDir  = Path.GetDirectoryName(destPath)!;
         Directory.CreateDirectory(destDir);
 

@@ -12,8 +12,10 @@ namespace Sentrychan.Core.Library;
 /// It belongs to the show but isn't the series' own episode: another season, bonus material, a movie,
 /// another cut. Filed in the show's folders; the series' progress and downloads don't count it.
 /// </param>
+/// <param name="OtherSeason">The later season it says it is, when that's why it's outside the series.</param>
+/// <param name="NameEpisode">The episode number in its name.</param>
 public sealed record BatchFile(string Source, string? Relative, bool Renamed, int? SeriesId, int? Episode, string? Note = null,
-    bool OutsideSeries = false);
+    bool OutsideSeries = false, int? OtherSeason = null, int? NameEpisode = null);
 
 /// <summary>
 /// Files a multi-file download — often several seasons, cuts and extras at once — as a whole,
@@ -37,6 +39,13 @@ public static class BatchFiling
     private static readonly Regex AlternateCut = new(@"\b(?:Director'?s\s+Cut|Extended\s+(?:Cut|Edition)|Recap)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex Brackets = new(@"\[[^\]]*\]|\([^)]*\)", RegexOptions.Compiled);
     private static readonly Regex InvalidChars = new(@"[<>:""/\\|?*\x00-\x1F]", RegexOptions.Compiled);
+
+    /// <summary>A folder in a show that isn't a season: bonus material, specials, another cut.</summary>
+    public static bool IsSideFolder(string folder)
+    {
+        var name = Clean(folder);
+        return TidyPlanner.ExtrasFolder.IsMatch(name) || TidyPlanner.SpecialFolder.IsMatch(name) || AlternateCut.IsMatch(name);
+    }
 
     /// <param name="series">The series the download was for.</param>
     /// <param name="showSeasons">Every tracked series (a file of another tracked season is filed as that one).</param>
@@ -102,19 +111,26 @@ public static class BatchFiling
             var stated = trustMatch ? null : nameSeason ?? dirSeason;
             var season = stated ?? ownSeason;
             var otherSeason = stated is { } said && said != ownSeason;
-            // A season the user tracks as its own series is filed as that series.
-            var row = stated is { } s && s != ownSeason
-                ? siblings.FirstOrDefault(r => TidySeries.From(r).EffectiveSeason == s) ?? series
-                : series;
             var episode = parsed.IsEpisodeRange ? null : parsed.Episode;
+            // A season the user tracks as its own series is filed as that series: the part it falls in,
+            // when the season has several, and numbered as that part's episode.
+            var row = otherSeason ? PartFor(siblings, season, episode) ?? series : series;
+            if (row != series && episode is { } shown && TidySeries.From(row).EpisodeOffset is > 0 and var offset) episode = shown - offset;
             var placed = LibraryFiling.Place(naming, row, showSeasons, name, season, episode, seasonStated: stated != null);
             plan.Add(new(file, placed.Relative, placed.Renamed, placed.SeriesEpisode is null ? null : row.Id, placed.SeriesEpisode,
                 otherSeason ? $"season {season} of the show"
                     : placed.SeriesEpisode is null && !placed.Renamed ? "no episode number it could be filed under" : null,
-                OutsideSeries: otherSeason));
+                OutsideSeries: otherSeason, OtherSeason: otherSeason ? season : null, NameEpisode: parsed.IsEpisodeRange ? null : parsed.Episode));
         }
 
         return ResolveClashes(plan);
+    }
+
+    private static Series? PartFor(IEnumerable<Series> siblings, int season, int? episode)
+    {
+        var parts = siblings.Where(r => TidySeries.From(r).EffectiveSeason == season)
+            .OrderBy(r => TidySeries.From(r).EpisodeOffset ?? int.MaxValue).ToList();
+        return parts.LastOrDefault(r => (TidySeries.From(r).EpisodeOffset ?? 0) < (episode ?? 1)) ?? parts.FirstOrDefault();
     }
 
     /// <summary>
@@ -152,6 +168,13 @@ public static class BatchFiling
         var left = plan.Where(f => f.Relative != null).GroupBy(f => f.Relative!, StringComparer.OrdinalIgnoreCase)
             .Where(g => g.Count() > 1).SelectMany(g => g.Skip(1)).ToHashSet();
         return plan.Select(f => left.Contains(f) ? f with { Relative = null, Note = "couldn't be given a name of its own" } : f).ToList();
+    }
+
+    /// <summary>The folder directly under <paramref name="root"/> a file sits in; null for a file in the root itself.</summary>
+    public static string? TopFolder(string? root, string file)
+    {
+        var dirs = FoldersBetween(root, file);
+        return dirs.Length == 0 ? null : Path.Combine(root!, dirs[0]);
     }
 
     private static string[] FoldersBetween(string? root, string file)
