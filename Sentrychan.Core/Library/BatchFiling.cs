@@ -8,7 +8,12 @@ namespace Sentrychan.Core.Library;
 /// <param name="Relative">Destination under the library; null = left where it is (see Note).</param>
 /// <param name="SeriesId">The tracked series it was filed as an episode of, if any.</param>
 /// <param name="Episode">Its episode in that series' own numbering, if it is one.</param>
-public sealed record BatchFile(string Source, string? Relative, bool Renamed, int? SeriesId, int? Episode, string? Note = null);
+/// <param name="OutsideSeries">
+/// It belongs to the show but isn't the series' own episode: another season, bonus material, a movie,
+/// another cut. Filed in the show's folders; the series' progress and downloads don't count it.
+/// </param>
+public sealed record BatchFile(string Source, string? Relative, bool Renamed, int? SeriesId, int? Episode, string? Note = null,
+    bool OutsideSeries = false);
 
 /// <summary>
 /// Files a multi-file download — often several seasons, cuts and extras at once — as a whole,
@@ -37,8 +42,13 @@ public static class BatchFiling
     /// <param name="showSeasons">Every tracked series (a file of another tracked season is filed as that one).</param>
     /// <param name="batchRoot">The download's own folder; the folders between it and a file describe the file.</param>
     /// <param name="files">The batch's video files.</param>
+    /// <param name="trustMatch">
+    /// The season family already placed these files in this series, so what they say about seasons
+    /// doesn't move them: a split show's "S2" can be its folder's season 1. Bonus material still is what it is.
+    /// </param>
     public static IReadOnlyList<BatchFile> Plan(
-        NamingTemplate naming, Series series, IReadOnlyList<Series> showSeasons, string? batchRoot, IEnumerable<string> files)
+        NamingTemplate naming, Series series, IReadOnlyList<Series> showSeasons, string? batchRoot, IEnumerable<string> files,
+        bool trustMatch = false)
     {
         var showKey = LibraryShows.KeyOf(TidySeries.From(series));
         var siblings = showSeasons.Where(s => s.Id != series.Id && LibraryShows.KeyOf(TidySeries.From(s)) == showKey).ToList();
@@ -56,20 +66,20 @@ public static class BatchFiling
 
             if (parsed.IsExtra || ExtraName.IsMatch(Brackets.Replace(bare, " ").Trim()) || dirs.Any(d => TidyPlanner.ExtrasFolder.IsMatch(Clean(d))))
             {
-                plan.Add(new(file, Path.Combine(showFolder, "Extras", name), false, null, null, "bonus material"));
+                plan.Add(new(file, Path.Combine(showFolder, "Extras", name), false, null, null, "bonus material", OutsideSeries: true));
                 continue;
             }
 
             if (dirs.Select(Clean).Prepend(bare).FirstOrDefault(AlternateCut.IsMatch) is { } cut)
             {
                 var label = dirs.Select(Clean).LastOrDefault(AlternateCut.IsMatch) ?? AlternateCut.Match(cut).Value;
-                plan.Add(new(file, Path.Combine(showFolder, Safe(label), name), false, null, null, "another cut of the show"));
+                plan.Add(new(file, Path.Combine(showFolder, Safe(label), name), false, null, null, "another cut of the show", OutsideSeries: true));
                 continue;
             }
 
-            if (!parsed.IsSpecial && (parsed.IsMovie || dirs.Any(d => TidyPlanner.SpecialFolder.IsMatch(Clean(d)) || SpecialWords.IsMatch(Clean(d)))))
+            if (!series.IsMovie && !parsed.IsSpecial && (parsed.IsMovie || dirs.Any(d => TidyPlanner.SpecialFolder.IsMatch(Clean(d)) || SpecialWords.IsMatch(Clean(d)))))
             {
-                plan.Add(new(file, Path.Combine(Folder(0), name), false, null, null, "a movie or special"));
+                plan.Add(new(file, Path.Combine(Folder(0), name), false, null, null, "a movie or special", OutsideSeries: true));
                 continue;
             }
 
@@ -82,15 +92,16 @@ public static class BatchFiling
                 if (m.Success) { dirSeason = int.Parse(m.Groups[1].Value); break; }
                 if (SeasonDetector.HasSeasonIndicator(c)) { dirSeason = SeasonDetector.DetectSeason(c); break; }
             }
-            if (nameSeason != null && dirSeason != null && nameSeason != dirSeason)
+            if (!trustMatch && nameSeason != null && dirSeason != null && nameSeason != dirSeason)
             {
                 plan.Add(new(file, Path.Combine(Folder(ownSeason), name), false, null, null,
                     $"its folder says season {dirSeason} but its name says season {nameSeason}"));
                 continue;
             }
 
-            var stated = nameSeason ?? dirSeason;
+            var stated = trustMatch ? null : nameSeason ?? dirSeason;
             var season = stated ?? ownSeason;
+            var otherSeason = stated is { } said && said != ownSeason;
             // A season the user tracks as its own series is filed as that series.
             var row = stated is { } s && s != ownSeason
                 ? siblings.FirstOrDefault(r => TidySeries.From(r).EffectiveSeason == s) ?? series
@@ -98,7 +109,9 @@ public static class BatchFiling
             var episode = parsed.IsEpisodeRange ? null : parsed.Episode;
             var placed = LibraryFiling.Place(naming, row, showSeasons, name, season, episode, seasonStated: stated != null);
             plan.Add(new(file, placed.Relative, placed.Renamed, placed.SeriesEpisode is null ? null : row.Id, placed.SeriesEpisode,
-                placed.SeriesEpisode is null && !placed.Renamed ? "no episode number it could be filed under" : null));
+                otherSeason ? $"season {season} of the show"
+                    : placed.SeriesEpisode is null && !placed.Renamed ? "no episode number it could be filed under" : null,
+                OutsideSeries: otherSeason));
         }
 
         return ResolveClashes(plan);

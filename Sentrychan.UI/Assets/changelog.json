@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-11-05",
+    "title": "Later seasons land in their own folders",
+    "changes": [
+      "A later season of a show you follow is now filed in that show's own season folder, even when another program downloaded it or you only follow the first season. Before, it could be filed as the first season's episodes.",
+      "Its opening, ending and bonus clips go to the show's Extras folder, and none of this changes your progress in the season you follow."
+    ]
+  },
+  {
     "id": "2026-10-21",
     "title": "Downloads with several seasons at once",
     "changes": [

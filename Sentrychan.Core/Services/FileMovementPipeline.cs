@@ -152,7 +152,9 @@ public class FileMovementPipeline : IFileMovementPipeline
             return;
         }
 
-        if (videoFiles.Count == 1)
+        // One file for a known episode. Without an episode it was picked by hand for the show, and
+        // only the file can say which season it is, so it's planned like a batch of one.
+        if (videoFiles.Count == 1 && job.EpisodeNumber > 0)
         {
             await FinalizeAsync(job, series, filePath, db, ct);
         }
@@ -525,6 +527,7 @@ public class FileMovementPipeline : IFileMovementPipeline
             .ToListAsync(ct);
 
         Series? matchedSeries = null;
+        var matchedById = false;
 
         // Resolve the file name to a canonical MAL id (offline synonym DB) and match by id — far
         // more accurate than string fuzzy-matching — cour-aware, so "Show - 48" counted straight
@@ -536,6 +539,7 @@ public class FileMovementPipeline : IFileMovementPipeline
                 var (verdict, episode) = ReleaseMatcher.Match(_titleResolver, fileName, series);
                 if (verdict != ReleaseVerdict.Yes) continue;
                 matchedSeries = series;
+                matchedById = true;
                 if (episode is { } e) episodeNum = e;
                 break;
             }
@@ -593,6 +597,23 @@ public class FileMovementPipeline : IFileMovementPipeline
             return;
         }
 
+        // The title only says which show. A later season the user doesn't track also matches it
+        // ("Show S4 - 01" against "Show"), and its episode 1 is not the tracked season's: the
+        // file itself decides, by the same rules as a batch (Re:Zero S4, Nov 2026).
+        var showSeasons = await ShowSeasonsAsync(db, ct);
+        var placement = Library.BatchFiling.Plan(await LoadNamingAsync(db, ct), matchedSeries, showSeasons,
+            await GetConfigValueAsync(db, "DownloadPath", ct), [filePath], trustMatch: matchedById).Single();
+        if (placement.OutsideSeries)
+        {
+            if (placement.Episode is not { } ownEpisode || showSeasons.FirstOrDefault(s => s.Id == placement.SeriesId) is not { } sibling)
+            {
+                await FileOutsideSeriesAsync(placement, matchedSeries, db, ct);
+                return;
+            }
+            matchedSeries = sibling;
+            episodeNum = ownEpisode;
+        }
+
         // Find or create a DownloadJob for this match
         var jobByEpisode = await db.DownloadJobs
             .FirstOrDefaultAsync(j =>
@@ -629,6 +650,45 @@ public class FileMovementPipeline : IFileMovementPipeline
         }
 
         await FinalizeAsync(jobByEpisode, matchedSeries, filePath, db, ct);
+    }
+
+    /// <summary>
+    /// Files something of a tracked show that isn't an episode of the tracked series. No download
+    /// record and no progress: "Show S4 - 03" must not read as episode 3 of the series.
+    /// </summary>
+    private async Task FileOutsideSeriesAsync(Library.BatchFile item, Series series, AppDbContext db, CancellationToken ct)
+    {
+        var libraryPath = await LibraryPathAsync(db, ct);
+        if (libraryPath == null || item.Relative == null) return;
+
+        var file = item.Source;
+        var destPath = Path.Combine(libraryPath, item.Relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
+
+        if (File.Exists(destPath) && destPath != file)
+        {
+            var collision = ResolveCollision(file, destPath);
+            if (collision == Collision.SameRelease) return;
+            if (collision == Collision.KeepBoth)
+            {
+                _logger.LogWarning("[Pipeline] '{File}' left in the download folder — the library already has a different '{Existing}'",
+                    Path.GetFileName(file), Path.GetFileName(destPath));
+                return;
+            }
+        }
+
+        try
+        {
+            File.Move(file, destPath);
+            if (item.Renamed) await Library.TidyRecords.MoveOriginAsync(db, file, destPath, ct);
+            await db.SaveChangesAsync(ct);
+            _logger.LogInformation("[Pipeline] {Title}: '{File}' → '{Dest}' ({Why})",
+                series.Title, Path.GetFileName(file), Path.GetRelativePath(libraryPath, destPath), item.Note);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[Pipeline] Move failed for '{File}'", file);
+        }
     }
 
     // ── Shared finalization path ──────────────────────────────────
