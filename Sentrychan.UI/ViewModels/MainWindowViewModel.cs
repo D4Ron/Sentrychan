@@ -2043,6 +2043,7 @@ public class MainWindowViewModel : ViewModelBase,
             var s = show.Lead(wanted);
             s.ShowName = show.Title;
             s.ShowBadge = show.Badge;
+            s.OpensOnSeason = wanted != null;
             FilteredSeriesList.Add(s);
 
             // Exclusive buckets — each series appears in exactly one section (no
@@ -2788,19 +2789,24 @@ public class MainWindowViewModel : ViewModelBase,
         SetCurrentView(AppView.WatchParty);
     }
 
+    /// <summary>From a card: the show, when it has seasons to choose from.</summary>
     public async Task OpenSeriesDetailsAsync(Series series)
     {
-        SeriesDetailVm = NewSeriesDetail(series);
+        var seasons = series.Id > 0 && !series.OpensOnSeason
+            ? Sentrychan.Core.Library.ShowLibrary.Seasons(series, _allSeries, Sentrychan.Core.Library.SeasonLayout.Resolver, null).Count
+            : 0;
+        SeriesDetailVm = NewSeriesDetail(series, openShow: seasons > 1);
         SetCurrentView(AppView.SeriesDetail);
         await SeriesDetailVm.InitializeAsync();
     }
 
-    private SeriesDetailViewModel NewSeriesDetail(Series series)
+    private SeriesDetailViewModel NewSeriesDetail(Series series, bool openShow = false)
     {
         var locator = App.Services.GetRequiredService<IVideoFileLocator>();
         return new SeriesDetailViewModel(series, _seriesService, _apiService!, _dbContextFactory!, _titleAliasService!, _rssMonitor, locator)
         {
             OpenSeason = OpenSeasonAsync,
+            OpenShowFirst = openShow,
         };
     }
 
@@ -2808,7 +2814,9 @@ public class MainWindowViewModel : ViewModelBase,
     private async Task OpenSeasonAsync(Series season)
     {
         if (_allSeries.All(s => s.Id != season.Id)) await LoadSeriesAsync();
-        await OpenSeriesDetailsAsync(_allSeries.FirstOrDefault(s => s.Id == season.Id) ?? season);
+        SeriesDetailVm = NewSeriesDetail(_allSeries.FirstOrDefault(s => s.Id == season.Id) ?? season);
+        SetCurrentView(AppView.SeriesDetail);
+        await SeriesDetailVm.InitializeAsync();
     }
 
     /// <summary>

@@ -16,36 +16,80 @@ using System.Threading.Tasks;
 
 namespace Sentrychan.UI.ViewModels;
 
-/// <summary>A tab on the show page: one of its seasons, or a folder of its other files.</summary>
-public sealed class SeasonTabVm : ViewModelBase
+public enum ShowPage { Show, Season, Folder }
+
+/// <summary>A poster on the show page, like Jellyfin's: one of its seasons, or a folder of its other files.</summary>
+public sealed class SeasonCardVm : ViewModelBase
 {
-    public SeasonTabVm(ShowSeasonItem item, bool selected)
+    private readonly string? _showPoster;
+
+    public SeasonCardVm(ShowSeasonItem item, bool selected, string? showPoster)
     {
         Item = item;
         _isSelected = selected;
+        _showPoster = showPoster;
     }
 
     public ShowSeasonItem Item { get; }
     public string Label => Item.Label;
+    public bool IsSide => Item.Kind != ShowSeasonKind.Season;
 
-    /// <summary>"12/25", "4 on disk", "Not added".</summary>
+    public string? Poster =>
+        (Item.Row?.PosterPath is { Length: > 0 } own ? own : Item.Entry?.PictureUrl) is { Length: > 0 } art ? art : _showPoster;
+
+    /// <summary>Seasons you have stand out; the ones only known of, and folders of odds and ends, recede.</summary>
+    public double PosterOpacity => IsSide ? 0.28 : Item.Row == null && Item.FilesOnDisk == 0 ? 0.42 : 1;
+
+    /// <summary>"2016 · 25 episodes", "4 files".</summary>
+    public string Sub
+    {
+        get
+        {
+            if (IsSide) return Item.FilesOnDisk == 1 ? "1 file" : $"{Item.FilesOnDisk} files";
+            var year = Item.Entry?.Year ?? Item.Row?.Year;
+            var episodes = Item.Row?.TotalEpisodes ?? Item.Entry?.Episodes;
+            return string.Join(" · ", new[]
+            {
+                year?.ToString(),
+                episodes is { } n ? (n == 1 ? "1 episode" : $"{n} episodes") : null,
+            }.Where(p => p != null));
+        }
+    }
+
+    /// <summary>Where it stands, when that isn't plain: "Not added", "Airing", "Not followed", "4 on disk".</summary>
     public string Detail
     {
         get
         {
-            var files = Item.FilesOnDisk == 1 ? "1 file" : $"{Item.FilesOnDisk} files";
-            if (Item.Kind != ShowSeasonKind.Season) return files;
+            if (IsSide) return string.Empty;
             if (Item.Row is { } row)
             {
-                var progress = $"{Math.Max(0, row.LastEpisodeNumber)}/{row.TotalEpisodes?.ToString() ?? "?"}";
-                return row.MonitoringState == MonitoringState.Active ? progress : $"{progress} · not followed";
+                if (row.MonitoringState != MonitoringState.Active) return "Not followed";
+                return Sentrychan.Core.Services.AiringStatusNormalizer.Normalize(row.AiringStatus)
+                    == Sentrychan.Core.Services.AiringStatusNormalizer.Airing ? "Airing" : string.Empty;
             }
-            if (Item.FilesOnDisk > 0) return $"{files} on disk";
+            if (Item.FilesOnDisk > 0) return $"{Item.FilesOnDisk} on disk";
             return Item.Entry?.Status == "UPCOMING" ? "Upcoming" : "Not added";
         }
     }
 
-    public string Tip => Item.Row == null && Item.Entry != null
+    public bool HasDetail => Detail.Length > 0;
+
+    private int? Left => Item.Row is { TotalEpisodes: > 0 and var total } row ? total - Math.Max(0, row.LastEpisodeNumber) : null;
+
+    /// <summary>All caught up: the check mark on the poster.</summary>
+    public bool IsFinished => Left <= 0;
+
+    /// <summary>Episodes still to go, on the poster's corner.</summary>
+    public string? LeftText => Left is > 0 and var left ? left.ToString() : null;
+    public bool HasLeft => Left > 0;
+
+    public double Progress => Item.Row is { TotalEpisodes: > 0 and var total } row ? Math.Clamp(100.0 * row.LastEpisodeNumber / total, 0, 100) : 0;
+    public bool HasProgress => Progress is > 0 and < 100;
+
+    public bool CanAdd => Item.Row == null && Item.Entry != null;
+
+    public string Tip => CanAdd
         ? "Adds this season to the show without following it. Nothing downloads until you switch monitoring on."
         : Item.Label;
 
@@ -215,9 +259,9 @@ public class SeriesDetailViewModel : ViewModelBase
     /// <summary>Opens another season of this show; set by the main window.</summary>
     public Func<Series, Task>? OpenSeason { get; init; }
 
-    private ObservableCollection<SeasonTabVm> _seasonTabs = new();
-    /// <summary>The show's seasons and side folders, this season's tab selected.</summary>
-    public ObservableCollection<SeasonTabVm> SeasonTabs
+    private ObservableCollection<SeasonCardVm> _seasonTabs = new();
+    /// <summary>The show's seasons and side folders, this season's selected.</summary>
+    public ObservableCollection<SeasonCardVm> SeasonTabs
     {
         get => _seasonTabs;
         private set
@@ -225,6 +269,8 @@ public class SeriesDetailViewModel : ViewModelBase
             this.RaiseAndSetIfChanged(ref _seasonTabs, value);
             this.RaisePropertyChanged(nameof(HasSeasonTabs));
             this.RaisePropertyChanged(nameof(HasOtherSeasons));
+            this.RaisePropertyChanged(nameof(ShowInBreadcrumb));
+            RaiseHero();
         }
     }
     public bool HasSeasonTabs => SeasonTabs.Count > 1;
@@ -233,18 +279,129 @@ public class SeriesDetailViewModel : ViewModelBase
     public bool HasOtherSeasons => SeasonTabs.Count(t => t.Item.Row != null) > 1;
     public string ShowTitle => LibraryShows.ShowTitle(Series.Title);
 
-    private bool _isFolderView;
-    /// <summary>A tab with files but no episodes of its own: Extras, Specials, a season the database doesn't know.</summary>
-    public bool IsFolderView
+    private ShowPage _page = ShowPage.Season;
+    /// <summary>The show and its seasons, one season, or a folder with files but no episodes of its own.</summary>
+    public ShowPage Page
     {
-        get => _isFolderView;
+        get => _page;
         private set
         {
-            this.RaiseAndSetIfChanged(ref _isFolderView, value);
+            this.RaiseAndSetIfChanged(ref _page, value);
+            this.RaisePropertyChanged(nameof(IsShowView));
             this.RaisePropertyChanged(nameof(IsSeasonView));
+            this.RaisePropertyChanged(nameof(IsFolderView));
+            this.RaisePropertyChanged(nameof(ShowInBreadcrumb));
+            RaiseHero();
         }
     }
-    public bool IsSeasonView => !IsFolderView;
+    public bool IsShowView => Page == ShowPage.Show;
+    public bool IsSeasonView => Page == ShowPage.Season;
+    public bool IsFolderView => Page == ShowPage.Folder;
+
+    /// <summary>Open on the show rather than this season, for a show with seasons to pick from.</summary>
+    public bool OpenShowFirst { init { if (value) _page = ShowPage.Show; } }
+
+    public bool ShowInBreadcrumb => !IsShowView && HasSeasonTabs;
+
+    private AnimeResult? _showMetadata;
+    /// <summary>The first season's details: a show's page shouldn't open on a later season's story.</summary>
+    private AnimeResult? ShowMetadata
+    {
+        get => _showMetadata;
+        set { _showMetadata = value; RaiseHero(); }
+    }
+
+    private AnimeResult? HeroDetails => IsShowView ? ShowMetadata ?? Metadata : Metadata;
+
+    private SeasonCardVm? MyCard => SeasonTabs.FirstOrDefault(t => t.Item.Row?.Id == Series.Id);
+    private string? ShowPoster => SeasonTabs.FirstOrDefault(t => !t.IsSide)?.Poster;
+
+    public string HeroTitle => Page switch
+    {
+        ShowPage.Show => ShowTitle,
+        ShowPage.Folder => FolderTitle,
+        _ => HasSeasonTabs ? MyCard?.Label ?? Series.Title : Series.Title,
+    };
+
+    /// <summary>The page's place in the breadcrumb.</summary>
+    public string PageLabel => IsShowView || !HasSeasonTabs ? (IsShowView ? ShowTitle : Series.Title) : HeroTitle;
+
+    public string? HeroEyebrow => !IsShowView && HasSeasonTabs ? ShowTitle : null;
+    public bool HasEyebrow => HeroEyebrow != null;
+    public string? HeroPoster => IsSeasonView ? (Series.PosterPath is { Length: > 0 } own ? own : ShowPoster) : ShowPoster ?? Series.PosterPath;
+    public string? HeroSynopsis => IsFolderView ? null : CleanSynopsis(HeroDetails?.Synopsis);
+
+    public bool HasFamilyLine => IsSeasonView && !string.IsNullOrEmpty(FamilyLine);
+    public bool ShowRecommendations => !IsFolderView && Recommendations.Count > 0;
+
+    private static readonly System.Text.RegularExpressions.Regex SynopsisCredit = new(
+        @"\s*(?:[\(\[](?:Source|Written by)\b|\n\s*Notes?:)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// The story alone: synopses go on to a credit ("(Source: Crunchyroll)") and notes about the
+    /// release, which the hero has no room for.
+    /// </summary>
+    public static string? CleanSynopsis(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var credit = SynopsisCredit.Match(text);
+        var story = credit is { Success: true, Index: > 0 } ? text[..credit.Index] : text;
+        return System.Text.RegularExpressions.Regex.Replace(story, @"\s*\n\s*\n\s*", "\n").Trim();
+    }
+
+    public string? BannerUrl => (HeroDetails ?? ShowMetadata)?.BannerUrl ?? ShowMetadata?.BannerUrl;
+    public bool HasBanner => BannerUrl != null;
+    public bool NoBanner => BannerUrl == null;
+
+    public IReadOnlyList<string> HeroGenres => IsFolderView ? [] : (HeroDetails?.Genres ?? []).Select(g => g.Name).Take(6).ToList();
+
+    /// <summary>"2016 – 2026 · 4 seasons · Finished · ★ 8.2", "2026 · 19 episodes · Finished".</summary>
+    public string HeroMeta
+    {
+        get
+        {
+            var parts = new List<string?>();
+            if (IsFolderView)
+                parts.Add(FolderFiles.Count == 1 ? "1 file" : $"{FolderFiles.Count} files");
+            else if (IsShowView)
+            {
+                var seasons = SeasonTabs.Where(t => !t.IsSide).ToList();
+                var years = seasons.Select(t => t.Item.Entry?.Year ?? t.Item.Row?.Year).OfType<int>().ToList();
+                if (years.Count > 0) parts.Add(years.Min() == years.Max() ? years.Min().ToString() : $"{years.Min()} – {years.Max()}");
+                var count = seasons.Select(t => t.Item.Season).Distinct().Count();
+                parts.Add(count == 1 ? "1 season" : $"{count} seasons");
+                parts.Add(seasons.Any(t => t.Detail == "Airing" || t.Item.Entry?.Status == "ONGOING") ? "Airing" : null);
+            }
+            else
+            {
+                parts.Add((Series.Year ?? Metadata?.Year)?.ToString());
+                parts.Add(Series.TotalEpisodes is { } n ? (n == 1 ? "1 episode" : $"{n} episodes") : null);
+                parts.Add(Sentrychan.Core.Services.AiringStatusNormalizer.Normalize(Series.AiringStatus) switch
+                {
+                    Sentrychan.Core.Services.AiringStatusNormalizer.Airing => "Airing",
+                    Sentrychan.Core.Services.AiringStatusNormalizer.Finished => "Finished",
+                    Sentrychan.Core.Services.AiringStatusNormalizer.NotYetAired => "Upcoming",
+                    _ => null,
+                });
+            }
+            if (!IsFolderView && HeroDetails?.Score is > 0 and var score) parts.Add($"★ {score:F1}");
+            return string.Join("  ·  ", parts.Where(p => !string.IsNullOrEmpty(p)));
+        }
+    }
+
+    /// <summary>"Season 4": where the show page's main button leads.</summary>
+    public string ContinueText => $"Go to {MyCard?.Label ?? "this season"}";
+
+    private void RaiseHero()
+    {
+        foreach (var name in new[]
+                 {
+                     nameof(HeroTitle), nameof(PageLabel), nameof(HeroEyebrow), nameof(HasEyebrow), nameof(HeroPoster), nameof(HeroSynopsis),
+                     nameof(BannerUrl), nameof(HasBanner), nameof(NoBanner), nameof(HeroGenres), nameof(HeroMeta), nameof(ContinueText),
+                     nameof(HasFamilyLine), nameof(ShowRecommendations),
+                 })
+            this.RaisePropertyChanged(name);
+    }
 
     private string _folderTitle = string.Empty;
     public string FolderTitle { get => _folderTitle; private set => this.RaiseAndSetIfChanged(ref _folderTitle, value); }
@@ -261,7 +418,11 @@ public class SeriesDetailViewModel : ViewModelBase
     public AnimeResult? Metadata
     {
         get => _metadata;
-        set => this.RaiseAndSetIfChanged(ref _metadata, value);
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _metadata, value);
+            RaiseHero();
+        }
     }
 
     public ObservableCollection<AnimeResult> Recommendations { get; } = new();
@@ -370,6 +531,7 @@ public class SeriesDetailViewModel : ViewModelBase
             db.Series.Update(Series);
             await db.SaveChangesAsync(ct);
             this.RaisePropertyChanged(nameof(Series));
+            await LoadSeasonTabsAsync(ct);
         });
 
         AddAliasCommand = ReactiveCommand.CreateFromTask<string>(async (alias, ct) => 
@@ -395,7 +557,9 @@ public class SeriesDetailViewModel : ViewModelBase
         MarkEpisodeMissingCommand = ReactiveCommand.CreateFromTask<int>(MarkEpisodeMissingAsync);
         SetCurrentEpisodeCommand = ReactiveCommand.CreateFromTask<int>(SetCurrentEpisodeAsync);
         PlayEpisodeCommand = ReactiveCommand.CreateFromTask<int>(PlayEpisodeAsync);
-        OpenSeasonTabCommand = ReactiveCommand.CreateFromTask<SeasonTabVm>(OpenSeasonTabAsync);
+        OpenSeasonTabCommand = ReactiveCommand.CreateFromTask<SeasonCardVm>(OpenSeasonTabAsync);
+        ShowOverviewCommand = ReactiveCommand.Create(() => { Page = ShowPage.Show; });
+        ContinueCommand = ReactiveCommand.Create(() => { Page = ShowPage.Season; });
         PlayFileCommand = ReactiveCommand.CreateFromTask<ShowFileVm>(PlayFileAsync);
 
         _ = InitializeAsync(CancellationToken.None);
@@ -434,22 +598,37 @@ public class SeriesDetailViewModel : ViewModelBase
             var library = (await db.AppConfigs.AsNoTracking().FirstOrDefaultAsync(c => c.Key == "LibraryPath", ct))?.Value;
             var series = Series;
             var items = await Task.Run(() => ShowLibrary.Seasons(series, rows, SeasonLayout.Resolver, library), ct);
-            SeasonTabs = new ObservableCollection<SeasonTabVm>(items.Select(i => new SeasonTabVm(i, i.Row?.Id == series.Id)));
+            var showPoster = items.Where(i => i.Kind == ShowSeasonKind.Season)
+                .Select(i => i.Row?.PosterPath is { Length: > 0 } own ? own : i.Entry?.PictureUrl).FirstOrDefault(p => !string.IsNullOrEmpty(p));
+            SeasonTabs = new ObservableCollection<SeasonCardVm>(items.Select(i => new SeasonCardVm(i, i.Row?.Id == series.Id, showPoster)));
+            if (IsShowView && !HasSeasonTabs) Page = ShowPage.Season;
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { Console.WriteLine($"[SeriesDetail] seasons not listed: {ex.Message}"); }
     }
 
-    public ReactiveCommand<SeasonTabVm, Unit> OpenSeasonTabCommand { get; }
+    /// <summary>The show's story and art come from its first season, whichever season this page was opened from.</summary>
+    private async Task LoadShowDetailsAsync(CancellationToken ct)
+    {
+        var first = SeasonTabs.FirstOrDefault(t => !t.IsSide)?.Item;
+        var malId = first?.Entry?.MalId ?? first?.Row?.MalId ?? 0;
+        if (malId <= 0 || malId == Series.MalId) { ShowMetadata = Metadata; return; }
+        await Task.Delay(400, ct);   // the API allows a few requests a second
+        ShowMetadata = await _animeApiService.GetAnimeByIdAsync(malId, ct);
+    }
+
+    public ReactiveCommand<SeasonCardVm, Unit> OpenSeasonTabCommand { get; }
+    public ReactiveCommand<Unit, Unit> ShowOverviewCommand { get; }
+    public ReactiveCommand<Unit, Unit> ContinueCommand { get; }
     public ReactiveCommand<ShowFileVm, Unit> PlayFileCommand { get; }
 
-    public async Task OpenSeasonTabAsync(SeasonTabVm tab, CancellationToken ct)
+    public async Task OpenSeasonTabAsync(SeasonCardVm tab, CancellationToken ct)
     {
         var item = tab.Item;
         if (item.Row is { } row)
         {
             if (row.Id != Series.Id) { if (OpenSeason != null) await OpenSeason(row); return; }
-            IsFolderView = false;
+            Page = ShowPage.Season;
             Select(tab);
             return;
         }
@@ -470,11 +649,11 @@ public class SeriesDetailViewModel : ViewModelBase
             .ToList(), ct);
         FolderFiles = new ObservableCollection<ShowFileVm>(files);
         FolderTitle = item.Label;
-        IsFolderView = true;
+        Page = ShowPage.Folder;
         Select(tab);
     }
 
-    private void Select(SeasonTabVm tab)
+    private void Select(SeasonCardVm tab)
     {
         foreach (var t in SeasonTabs) t.IsSelected = t == tab;
     }
@@ -491,6 +670,7 @@ public class SeriesDetailViewModel : ViewModelBase
         try
         {
             await LoadMetadataAsync(ct);
+            await LoadShowDetailsAsync(ct);
             DetailsStatus = Metadata == null ? "Neither AniList nor MyAnimeList is answering right now — details will show when one is back." : null;
             if (Metadata == null) return;
             await RefreshSeriesInfoAsync(ct);
@@ -530,6 +710,7 @@ public class SeriesDetailViewModel : ViewModelBase
         }
         FamilyLine = line;
         this.RaisePropertyChanged(nameof(FamilyLine));
+        this.RaisePropertyChanged(nameof(HasFamilyLine));
         this.RaisePropertyChanged(nameof(EpisodeOneWatermark));
         this.RaisePropertyChanged(nameof(CurrentAbsoluteText));
     }
@@ -621,6 +802,7 @@ public class SeriesDetailViewModel : ViewModelBase
         var recs = await _animeApiService.GetAnimeRecommendationsAsync(Series.MalId, ct);
         Recommendations.Clear();
         foreach (var r in recs.Take(6)) Recommendations.Add(r);
+        this.RaisePropertyChanged(nameof(ShowRecommendations));
     }
 
     public ReactiveCommand<int, System.Reactive.Unit> MarkEpisodeDownloadedCommand { get; }

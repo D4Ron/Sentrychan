@@ -24,6 +24,8 @@ public sealed class AniListMedia
     [JsonPropertyName("startDate")] public AniListDate? StartDate { get; set; }
     [JsonPropertyName("endDate")] public AniListDate? EndDate { get; set; }
     [JsonPropertyName("coverImage")] public AniListCover? CoverImage { get; set; }
+    /// <summary>Wide art for the top of a show page; not every show has one.</summary>
+    [JsonPropertyName("bannerImage")] public string? BannerImage { get; set; }
     [JsonPropertyName("description")] public string? Description { get; set; }
     [JsonPropertyName("averageScore")] public int? AverageScore { get; set; }
     [JsonPropertyName("popularity")] public int? Popularity { get; set; }

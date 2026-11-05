@@ -216,6 +216,7 @@ public sealed class SeriesDetailSmokeTests : IDisposable
                 Stub<ITitleAliasService>.Create(), Stub<IRssMonitorService>.Create(), new VideoFileLocator(new ConfigService(factory), new EpisodeNormalizer(), factory))
             {
                 OpenSeason = s => { opened = s; return Task.CompletedTask; },
+                OpenShowFirst = true,
             };
             for (var i = 0; i < 300 && vm.SeasonTabs.Count == 0; i++)
             {
@@ -224,8 +225,14 @@ public sealed class SeriesDetailSmokeTests : IDisposable
             }
 
             Assert.Equal(["Season 1", "Season 2", "Season 4", "Specials", "Extras"], vm.SeasonTabs.Select(t => t.Label));
-            Assert.Equal(["25/25", "Not added", "2 files on disk", "1 file", "2 files"], vm.SeasonTabs.Select(t => t.Detail));
+            Assert.Equal(["", "Not added", "2 on disk", "", ""], vm.SeasonTabs.Select(t => t.Detail));
+            Assert.Equal(["2016 · 25 episodes", "2020 · 13 episodes", "2026 · 19 episodes", "1 file", "2 files"], vm.SeasonTabs.Select(t => t.Sub));
             Assert.True(vm.SeasonTabs[0].IsSelected);
+            Assert.True(vm.SeasonTabs[0].IsFinished);
+            Assert.True(vm.SeasonTabs[1].CanAdd);
+            Assert.True(vm.IsShowView);
+            Assert.Equal("2016 – 2026  ·  3 seasons", vm.HeroMeta);
+            Assert.Equal("Re:Zero kara Hajimeru Isekai Seikatsu", vm.HeroTitle);
             Assert.False(vm.HasOtherSeasons);
             // Watched, and the files are gone: says so, and nothing fetches them.
             Assert.Equal(EpisodeStatus.NotOnDisk, vm.EpisodeGrid[0].Status);
@@ -236,6 +243,13 @@ public sealed class SeriesDetailSmokeTests : IDisposable
             var dir = Environment.GetEnvironmentVariable("SENTRYCHAN_SCREENSHOTS");
             if (dir is { Length: > 0 }) window.CaptureRenderedFrame()!.Save(Path.Combine(Directory.CreateDirectory(dir).FullName, "show-page.png"));
 
+            await vm.OpenSeasonTabAsync(vm.SeasonTabs[0], CancellationToken.None);
+            for (var i = 0; i < 6; i++) Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.IsSeasonView);
+            Assert.Equal("Season 1", vm.HeroTitle);
+            Assert.Equal("Re:Zero kara Hajimeru Isekai Seikatsu", vm.HeroEyebrow);
+            if (dir is { Length: > 0 }) window.CaptureRenderedFrame()!.Save(Path.Combine(dir, "show-season.png"));
+
             await vm.OpenSeasonTabAsync(vm.SeasonTabs[^1], CancellationToken.None);
             for (var i = 0; i < 6; i++) Dispatcher.UIThread.RunJobs();
             Assert.True(vm.IsFolderView);
@@ -244,6 +258,12 @@ public sealed class SeriesDetailSmokeTests : IDisposable
             if (dir is { Length: > 0 }) window.CaptureRenderedFrame()!.Save(Path.Combine(dir, "show-page-extras.png"));
 
             // Back on the season, and a season that isn't in the library yet: added unfollowed, then opened.
+            vm.ShowOverviewCommand.Execute().Subscribe();
+            for (var i = 0; i < 20 && !vm.IsShowView; i++)
+            {
+                await Task.Delay(10);
+                Dispatcher.UIThread.RunJobs();
+            }
             await vm.OpenSeasonTabAsync(vm.SeasonTabs[0], CancellationToken.None);
             Assert.False(vm.IsFolderView);
             await vm.OpenSeasonTabAsync(vm.SeasonTabs[1], CancellationToken.None);

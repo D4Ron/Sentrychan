@@ -7,246 +7,225 @@
              x:Class="Sentrychan.UI.Views.SeriesDetailView"
              x:DataType="vm:SeriesDetailViewModel"
              Background="{DynamicResource AppBackgroundBrush}">
-    
-    <Grid ColumnDefinitions="300, *">
-        <!-- Left Column: Fixed Sidebar -->
-        <Border Grid.Column="0" Background="{DynamicResource SurfaceBackgroundBrush}" 
-                BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0">
-            <ScrollViewer>
-                <Border Padding="24">
-                    <StackPanel Spacing="20">
-                    <!-- Back Button -->
-                    <Button Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).GoBackToLibraryCommand}" Classes="ghost" HorizontalAlignment="Left" Padding="8,4">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <PathIcon Data="{StaticResource ChevronRight}" Width="12" Height="12">
-                                <PathIcon.RenderTransform>
-                                    <RotateTransform Angle="180"/>
-                                </PathIcon.RenderTransform>
-                            </PathIcon>
-                            <TextBlock Text="Back to Library" FontSize="12"/>
-                        </StackPanel>
-                    </Button>
 
-                    <!-- Large Poster -->
-                    <Border CornerRadius="12" ClipToBounds="True" BoxShadow="0 8 24 0 #40000000">
-                        <ctrls:AsyncImage Url="{Binding Series.PosterPath}" Height="400" Stretch="UniformToFill"/>
-                    </Border>
+    <UserControl.Styles>
+        <!-- A season's poster lifts under the pointer, like the library's cards. -->
+        <Style Selector="Button.season">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <ContentPresenter Content="{TemplateBinding Content}" Background="Transparent"/>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.season Border#Poster">
+            <Setter Property="RenderTransform" Value="none"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.2" Easing="CubicEaseOut"/>
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.15"/>
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Button.season:pointerover Border#Poster">
+            <Setter Property="RenderTransform" Value="translateY(-4px)"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderEmphasisBrush}"/>
+        </Style>
+        <Style Selector="Button.crumb">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="2,2"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        </Style>
+        <Style Selector="Button.crumb:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
+    </UserControl.Styles>
 
-                    <!-- Title & Basic Info -->
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="{Binding Series.Title}" FontSize="24" FontWeight="Bold" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding Metadata.TitleJapanese}" FontSize="14" Foreground="{DynamicResource TextTertiaryBrush}" TextWrapping="Wrap"/>
-                        <!-- Where this season sits in its show, and its straight-through numbers. -->
-                        <TextBlock Text="{Binding FamilyLine}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
-                                   Foreground="{DynamicResource AccentLightBrush}"
-                                   IsVisible="{Binding FamilyLine, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-                    </StackPanel>
+    <Grid>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
 
-                    <!-- Monitoring Status Card -->
-                    <Border Background="{DynamicResource CardBackgroundBrush}" Padding="16" CornerRadius="8" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
-                        <StackPanel Spacing="12">
-                            <TextBlock Text="MONITORING STATUS" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
-                            <Grid ColumnDefinitions="*, Auto">
-                                <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="{Binding Series.MonitoringState}" FontWeight="SemiBold" FontSize="14"/>
-                                    <TextBlock Text="Automatic RSS Tracking" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                <!-- ══ Hero: wide art fading into the page, poster and details over it ══ -->
+                <Panel>
+                    <!-- The art fades by a mask, not a dark overlay, so it suits the light themes too. -->
+                    <Panel Height="400" VerticalAlignment="Top" ClipToBounds="True" Opacity="0.5" IsHitTestVisible="False">
+                        <Panel.OpacityMask>
+                            <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                                <GradientStop Color="#FF000000" Offset="0"/>
+                                <GradientStop Color="#99000000" Offset="0.55"/>
+                                <GradientStop Color="#00000000" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Panel.OpacityMask>
+                        <ctrls:AsyncImage Url="{Binding BannerUrl}" Stretch="UniformToFill" DecodeWidth="1900" IsVisible="{Binding HasBanner}"/>
+                        <!-- No banner: the poster, blown up and soft enough to pass for one. -->
+                        <ctrls:AsyncImage Url="{Binding HeroPoster}" Stretch="UniformToFill" DecodeWidth="480" IsVisible="{Binding NoBanner}" Margin="-60">
+                            <ctrls:AsyncImage.Effect>
+                                <BlurEffect Radius="36"/>
+                            </ctrls:AsyncImage.Effect>
+                        </ctrls:AsyncImage>
+                    </Panel>
+
+                    <StackPanel Margin="40,18,40,0" Spacing="28">
+                        <!-- Where you are: Library › Show › Season -->
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button Classes="crumb" Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).GoBackToLibraryCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <PathIcon Data="{StaticResource ChevronRight}" Width="10" Height="10">
+                                        <PathIcon.RenderTransform>
+                                            <RotateTransform Angle="180"/>
+                                        </PathIcon.RenderTransform>
+                                    </PathIcon>
+                                    <TextBlock Text="Library"/>
                                 </StackPanel>
-                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding Series.MonitoringState, Converter={StaticResource MonitoringStateToBoolConverter}, Mode=OneWay}" 
-                                              Command="{Binding ToggleMonitoringCommand}"/>
-                            </Grid>
+                            </Button>
+                            <TextBlock Text="›" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                            <Button Classes="crumb" Content="{Binding ShowTitle}" Command="{Binding ShowOverviewCommand}" IsVisible="{Binding ShowInBreadcrumb}"/>
+                            <TextBlock Text="›" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextTertiaryBrush}" IsVisible="{Binding ShowInBreadcrumb}"/>
+                            <TextBlock Text="{Binding PageLabel}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}"/>
                         </StackPanel>
-                    </Border>
 
-                    <!-- Metadata Highlights -->
-                    <Grid RowDefinitions="Auto, Auto, Auto" ColumnDefinitions="*, *" Margin="0,10">
-                        <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,12">
-                            <TextBlock Text="SCORE" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
-                            <TextBlock Text="{Binding Metadata.Score, StringFormat='{}{0:F2}'}" FontSize="16" FontWeight="SemiBold"/>
-                        </StackPanel>
-                        <StackPanel Grid.Row="0" Grid.Column="1" Margin="0,0,0,12">
-                            <TextBlock Text="RATING" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
-                            <TextBlock Text="{Binding Metadata.Rating}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                        </StackPanel>
-                        <StackPanel Grid.Row="1" Grid.Column="0">
-                            <TextBlock Text="SEASON" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
-                            <TextBlock Text="{Binding Metadata.Season}" FontSize="14" FontWeight="SemiBold"/>
-                        </StackPanel>
-                        <StackPanel Grid.Row="1" Grid.Column="1">
-                            <TextBlock Text="YEAR" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
-                            <TextBlock Text="{Binding Metadata.Year}" FontSize="14" FontWeight="SemiBold"/>
-                        </StackPanel>
-                    </Grid>
+                        <Grid ColumnDefinitions="Auto, *">
+                            <Border Grid.Column="0" Width="214" Height="304" CornerRadius="10" ClipToBounds="True"
+                                    Background="{DynamicResource CardBackgroundBrush}" BoxShadow="0 10 30 0 #60000000" VerticalAlignment="Top">
+                                <ctrls:AsyncImage Url="{Binding HeroPoster}" Stretch="UniformToFill"/>
+                            </Border>
+
+                            <StackPanel Grid.Column="1" Margin="32,6,0,0" Spacing="10" VerticalAlignment="Top">
+                                <TextBlock Text="{Binding HeroEyebrow}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource AccentLightBrush}" IsVisible="{Binding HasEyebrow}"/>
+                                <TextBlock Text="{Binding HeroTitle}" FontSize="34" FontWeight="Bold" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding HeroMeta}" FontSize="13" FontWeight="SemiBold" Opacity="0.85" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding FamilyLine}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource AccentLightBrush}"
+                                           IsVisible="{Binding HasFamilyLine}"/>
+
+                                <ItemsControl ItemsSource="{Binding HeroGenres}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource CardHoverBackgroundBrush}" CornerRadius="10" Padding="10,3" Margin="0,0,6,6">
+                                                <TextBlock Text="{Binding}" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock Text="{Binding HeroSynopsis}" TextWrapping="Wrap" LineHeight="22" FontSize="13.5" MaxLines="6" MaxWidth="820"
+                                           HorizontalAlignment="Left" TextTrimming="WordEllipsis" Opacity="0.88" Foreground="{DynamicResource TextPrimaryBrush}"
+                                           ToolTip.Tip="{Binding HeroSynopsis}"/>
+                                <TextBlock Text="{Binding DetailsStatus}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextTertiaryBrush}"
+                                           IsVisible="{Binding DetailsStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+
+                                <!-- The show's way in, and a season's own actions: a card can only offer one season. -->
+                                <Button Content="{Binding ContinueText}" Classes="accent" Margin="0,8,0,0" HorizontalAlignment="Left" Padding="18,8"
+                                        Command="{Binding ContinueCommand}" IsVisible="{Binding IsShowView}"/>
+                                <WrapPanel Margin="0,8,0,0" IsVisible="{Binding IsSeasonView}">
+                                    <ToggleSwitch IsChecked="{Binding Series.MonitoringState, Converter={StaticResource MonitoringStateToBoolConverter}, Mode=OneWay}"
+                                                  Command="{Binding ToggleMonitoringCommand}" OnContent="Following" OffContent="Not followed"
+                                                  ToolTip.Tip="Following checks for new episodes of this season" Margin="0,0,16,8" VerticalAlignment="Center"/>
+                                    <Button Content="Look for Episode…" Classes="ghost" Padding="12,6" Margin="0,0,8,8"
+                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).LookForEpisodeCommand}"
+                                            CommandParameter="{Binding Series}"/>
+                                    <Button Content="Download All Episodes…" Classes="ghost" Padding="12,6" Margin="0,0,8,8"
+                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).DownloadAllMissingCommand}"
+                                            CommandParameter="{Binding Series}"/>
+                                    <Button Content="Remove this season" Classes="ghost" Padding="12,6" Margin="0,0,8,8"
+                                            IsVisible="{Binding HasOtherSeasons}"
+                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RemoveSeasonCommand}"
+                                            CommandParameter="{Binding Series}"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Grid>
                     </StackPanel>
-                </Border>
-            </ScrollViewer>
-        </Border>
+                </Panel>
 
-        <!-- Right Column: Scrollable Content -->
-        <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
-            <Border Padding="40">
-                <StackPanel Spacing="40">
-                <!-- The show's seasons, Jellyfin-style: pick one and the page is that season. -->
-                <StackPanel Spacing="12" IsVisible="{Binding HasSeasonTabs}">
-                    <TextBlock Text="{Binding ShowTitle}" FontSize="20" FontWeight="Bold" TextWrapping="Wrap"/>
-                    <ItemsControl ItemsSource="{Binding SeasonTabs}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel/>
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Margin="0,0,8,8" Padding="14,7" CornerRadius="10"
-                                        Classes.accent="{Binding IsSelected}" Classes.ghost="{Binding !IsSelected}"
-                                        ToolTip.Tip="{Binding Tip}"
-                                        Command="{Binding $parent[UserControl].DataContext.OpenSeasonTabCommand}"
-                                        CommandParameter="{Binding}">
-                                    <StackPanel Spacing="1">
-                                        <TextBlock Text="{Binding Label}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="{Binding Detail}" FontSize="10" Opacity="0.75" HorizontalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
+                <StackPanel Margin="40,32,40,40" Spacing="36">
 
-                <!-- A tab with files and no episodes of its own: Extras, Specials -->
-                <StackPanel Spacing="16" IsVisible="{Binding IsFolderView}">
-                    <TextBlock Text="{Binding FolderTitle}" FontSize="20" FontWeight="Bold"/>
-                    <ItemsControl ItemsSource="{Binding FolderFiles}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Padding="12,8" Background="#08FFFFFF" CornerRadius="4" Margin="0,0,0,4">
-                                    <Grid ColumnDefinitions="*, Auto, Auto">
-                                        <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="1" Text="{Binding Size}" FontSize="11" Margin="12,0" VerticalAlignment="Center"
-                                                   Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                        <Button Grid.Column="2" Content="▶ Play" Classes="ghost" Padding="10,3" FontSize="11"
-                                                Command="{Binding $parent[UserControl].DataContext.PlayFileCommand}"
-                                                CommandParameter="{Binding}"/>
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-
-                <!-- Section 1: Synopsis -->
-                <StackPanel Spacing="16">
-                    <TextBlock Text="Synopsis" FontSize="20" FontWeight="Bold"/>
-                    <TextBlock Text="{Binding Metadata.Synopsis}" TextWrapping="Wrap" LineHeight="24" FontSize="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                    <TextBlock Text="{Binding DetailsStatus}" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource TextTertiaryBrush}"
-                               IsVisible="{Binding DetailsStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-                </StackPanel>
-
-                <!-- Section 2: Episode Progress -->
-                <StackPanel Spacing="16" IsVisible="{Binding IsSeasonView}">
-                    <Grid ColumnDefinitions="*, Auto">
-                        <TextBlock Grid.Column="0" Text="Episode Progress" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
-                        <!-- For this season: a show's card can only offer one. -->
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                            <Button Content="Look for Episode…" Classes="ghost" Padding="10,4" FontSize="11"
-                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).LookForEpisodeCommand}"
-                                    CommandParameter="{Binding Series}"/>
-                            <Button Content="Download All Episodes…" Classes="ghost" Padding="10,4" FontSize="11"
-                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).DownloadAllMissingCommand}"
-                                    CommandParameter="{Binding Series}"/>
-                            <Button Content="Remove this season" Classes="ghost" Padding="10,4" FontSize="11"
-                                    IsVisible="{Binding HasOtherSeasons}"
-                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RemoveSeasonCommand}"
-                                    CommandParameter="{Binding Series}"/>
-                        </StackPanel>
-                    </Grid>
-                    
-                    <!-- Separate TextBlocks: inline Run bindings show nothing in this app. -->
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="Currently at episode " FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                        <TextBlock Text="{Binding CurrentEpisode}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentLightBrush}"/>
-                        <TextBlock Text="{Binding CurrentAbsoluteText}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                        <TextBlock Text=" of " FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                        <TextBlock Text="{Binding TotalEpisodesDisplay}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                        <TextBlock Text="  —  click a tile to set your progress, right-click to play" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
-                    </StackPanel>
-
-                    <ItemsControl ItemsSource="{Binding EpisodeGrid}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Width="44" Height="44"
-                                        Padding="0" Margin="0 0 4 4"
-                                        Cursor="Hand"
-                                        Background="{Binding StatusBrush}"
-                                        ToolTip.Tip="{Binding TooltipText}"
-                                        BorderBrush="White"
-                                        BorderThickness="{Binding IsCurrentEpisode, Converter={StaticResource BoolToThicknessConverter}}"
-                                        Command="{Binding $parent[UserControl].DataContext.SetCurrentEpisodeCommand}"
-                                        CommandParameter="{Binding EpisodeNumber}">
-                                    <Button.Template>
-                                        <ControlTemplate>
-                                            <Border Background="{TemplateBinding Background}"
-                                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                                    BorderThickness="{TemplateBinding BorderThickness}"
-                                                    CornerRadius="4">
+                    <!-- ══ The show: its seasons as posters ══ -->
+                    <StackPanel Spacing="16" IsVisible="{Binding IsShowView}">
+                        <TextBlock Text="Seasons" FontSize="20" FontWeight="Bold"/>
+                        <ItemsControl ItemsSource="{Binding SeasonTabs}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Classes="season" Margin="0,0,18,20" VerticalAlignment="Top" ToolTip.Tip="{Binding Tip}"
+                                            Command="{Binding $parent[UserControl].DataContext.OpenSeasonTabCommand}"
+                                            CommandParameter="{Binding}">
+                                        <StackPanel Width="156" Spacing="2">
+                                            <Border Name="Poster" Height="222" CornerRadius="8" ClipToBounds="True" Margin="0,0,0,8"
+                                                    Background="{DynamicResource CardBackgroundBrush}"
+                                                    BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
                                                 <Panel>
-                                                    <ContentPresenter Content="{TemplateBinding Content}"
-                                                                      HorizontalContentAlignment="Center"
-                                                                      VerticalContentAlignment="Center" />
-                                                    <Border IsVisible="{Binding IsCurrentEpisode}"
-                                                            BorderBrush="White" BorderThickness="1" Margin="2" CornerRadius="2" Opacity="0.5" />
+                                                    <ctrls:AsyncImage Url="{Binding Poster}" Stretch="UniformToFill" DecodeWidth="320" Opacity="{Binding PosterOpacity}"/>
+
+                                                    <!-- A folder has no poster of its own: its name stands in for one. -->
+                                                    <TextBlock Text="{Binding Label}" IsVisible="{Binding IsSide}" FontSize="16" FontWeight="Bold" TextWrapping="Wrap"
+                                                               TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+
+                                                    <!-- Not in the library yet -->
+                                                    <Border IsVisible="{Binding CanAdd}" Width="38" Height="38" CornerRadius="19" Background="#99000000"
+                                                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <TextBlock Text="+" FontSize="22" FontWeight="SemiBold" Foreground="White"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+
+                                                    <!-- Jellyfin's corner mark: done, or how many are left -->
+                                                    <Border IsVisible="{Binding IsFinished}" Width="24" Height="24" CornerRadius="12" Margin="6"
+                                                            Background="{DynamicResource StatusGreenBrush}" HorizontalAlignment="Right" VerticalAlignment="Top">
+                                                        <TextBlock Text="✓" FontSize="13" FontWeight="Bold" Foreground="White"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <Border IsVisible="{Binding HasLeft}" MinWidth="24" Height="24" CornerRadius="12" Margin="6" Padding="6,0"
+                                                            Background="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Top">
+                                                        <TextBlock Text="{Binding LeftText}" FontSize="11" FontWeight="Bold" Foreground="White"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+
+                                                    <ProgressBar IsVisible="{Binding HasProgress}" Value="{Binding Progress}" Minimum="0" Maximum="100"
+                                                                 Height="4" MinHeight="4" VerticalAlignment="Bottom" CornerRadius="0"
+                                                                 Background="#66000000" Foreground="{DynamicResource AccentBrush}"/>
                                                 </Panel>
                                             </Border>
-                                        </ControlTemplate>
-                                    </Button.Template>
-                                    <Button.ContextMenu>
-                                        <ContextMenu>
-                                            <MenuItem Header="▶ Play"
-                                                      Command="{Binding $parent[UserControl].DataContext.PlayEpisodeCommand}"
-                                                      CommandParameter="{Binding EpisodeNumber}" />
-                                            <Separator />
-                                            <MenuItem Header="Mark as Downloaded"
-                                                      Command="{Binding $parent[UserControl].DataContext.MarkEpisodeDownloadedCommand}"
-                                                      CommandParameter="{Binding EpisodeNumber}" />
-                                            <MenuItem Header="Mark as Missing"
-                                                      Command="{Binding $parent[UserControl].DataContext.MarkEpisodeMissingCommand}"
-                                                      CommandParameter="{Binding EpisodeNumber}" />
-                                        </ContextMenu>
-                                    </Button.ContextMenu>
-                                    
-                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding EpisodeNumber}"
-                                                   FontSize="10" FontWeight="Bold"
-                                                   Foreground="White"
-                                                   HorizontalAlignment="Center" />
-                                        <!-- The number groups counting straight through give it. -->
-                                        <TextBlock Text="{Binding AbsoluteText}" FontSize="8" Foreground="White" Opacity="0.75"
-                                                   HorizontalAlignment="Center"
-                                                   IsVisible="{Binding AbsoluteText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
+                                            <TextBlock Text="{Binding Label}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            <TextBlock Text="{Binding Sub}" FontSize="11.5" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            <TextBlock Text="{Binding Detail}" FontSize="11" IsVisible="{Binding HasDetail}" Foreground="{DynamicResource AccentLightBrush}"/>
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
 
-                <Grid ColumnDefinitions="*, 20" /> <!-- Spacer -->
-
-                <Grid ColumnDefinitions="*, *">
-                    <!-- Section 3: Watch History -->
-                    <StackPanel Grid.Column="0" Spacing="16" Margin="0,0,20,0">
-                        <TextBlock Text="Watch History" FontSize="20" FontWeight="Bold"/>
-                        <ItemsControl ItemsSource="{Binding WatchHistoryShown}">
+                    <!-- ══ A folder with files and no episodes of its own: Extras, Specials ══ -->
+                    <StackPanel Spacing="12" IsVisible="{Binding IsFolderView}">
+                        <ItemsControl ItemsSource="{Binding FolderFiles}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Padding="12,8" Background="#08FFFFFF" CornerRadius="4" Margin="0,0,0,4">
-                                        <Grid ColumnDefinitions="Auto, *, Auto">
-                                            <TextBlock Grid.Column="0" Text="Ep" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                            <TextBlock Grid.Column="1" Text="{Binding EpisodeNumber}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="2" Text="{Binding WatchedAt, StringFormat=\{0:MMM dd\}}" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" VerticalAlignment="Center"/>
+                                    <Border Padding="14,10" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="8" Margin="0,0,0,6">
+                                        <Grid ColumnDefinitions="*, Auto, Auto">
+                                            <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Size}" FontSize="11" Margin="14,0" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                            <Button Grid.Column="2" Content="▶ Play" Classes="ghost" Padding="12,4" FontSize="11"
+                                                    Command="{Binding $parent[UserControl].DataContext.PlayFileCommand}"
+                                                    CommandParameter="{Binding}"/>
                                         </Grid>
                                     </Border>
                                 </DataTemplate>
@@ -254,185 +233,313 @@
                         </ItemsControl>
                     </StackPanel>
 
-                    <!-- Section 4: Download History -->
-                    <StackPanel Grid.Column="1" Spacing="16" Margin="20,0,0,0">
-                        <TextBlock Text="Download History" FontSize="20" FontWeight="Bold"/>
-                        <ItemsControl ItemsSource="{Binding DownloadHistoryShown}">
+                    <!-- ══ A season: its episodes ══ -->
+                    <StackPanel Spacing="14" IsVisible="{Binding IsSeasonView}">
+                        <TextBlock Text="Episodes" FontSize="20" FontWeight="Bold"/>
+
+                        <!-- Separate TextBlocks: inline Run bindings show nothing in this app. -->
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Currently at episode " FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBlock Text="{Binding CurrentEpisode}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentLightBrush}"/>
+                            <TextBlock Text="{Binding CurrentAbsoluteText}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBlock Text=" of " FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBlock Text="{Binding TotalEpisodesDisplay}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBlock Text="  —  click a tile to set your progress, right-click to play" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                        </StackPanel>
+
+                        <ItemsControl ItemsSource="{Binding EpisodeGrid}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Padding="12,8" Background="#08FFFFFF" CornerRadius="4" Margin="0,0,0,4">
-                                        <Grid ColumnDefinitions="*, Auto">
-                                            <TextBlock Grid.Column="0" Text="{Binding RssTitle}" FontSize="12" TextTrimming="CharacterEllipsis"/>
-                                            <Border Grid.Column="1" Padding="6,2" CornerRadius="4" Background="{DynamicResource AccentSubtleBrush}" Margin="8,0,0,0">
-                                                <TextBlock Text="{Binding Status}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource AccentLightBrush}"/>
-                                            </Border>
-                                        </Grid>
-                                    </Border>
+                                    <Button Width="58" Height="58"
+                                            Padding="0" Margin="0 0 6 6"
+                                            Cursor="Hand"
+                                            Opacity="{Binding TileOpacity}"
+                                            Background="{DynamicResource CardBackgroundBrush}"
+                                            ToolTip.Tip="{Binding TooltipText}"
+                                            BorderBrush="{DynamicResource AccentLightBrush}"
+                                            BorderThickness="{Binding IsCurrentEpisode, Converter={StaticResource BoolToThicknessConverter}}"
+                                            Command="{Binding $parent[UserControl].DataContext.SetCurrentEpisodeCommand}"
+                                            CommandParameter="{Binding EpisodeNumber}">
+                                        <Button.Template>
+                                            <ControlTemplate>
+                                                <Border Background="{TemplateBinding Background}"
+                                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                                        CornerRadius="8" ClipToBounds="True">
+                                                    <Panel>
+                                                        <ContentPresenter Content="{TemplateBinding Content}"
+                                                                          HorizontalContentAlignment="Center"
+                                                                          VerticalContentAlignment="Center"/>
+                                                        <!-- Its state, along the bottom edge. -->
+                                                        <Border Height="4" VerticalAlignment="Bottom" Background="{Binding StatusBrush}"/>
+                                                    </Panel>
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                        <Button.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="▶ Play"
+                                                          Command="{Binding $parent[UserControl].DataContext.PlayEpisodeCommand}"
+                                                          CommandParameter="{Binding EpisodeNumber}"/>
+                                                <Separator/>
+                                                <MenuItem Header="Mark as Downloaded"
+                                                          Command="{Binding $parent[UserControl].DataContext.MarkEpisodeDownloadedCommand}"
+                                                          CommandParameter="{Binding EpisodeNumber}"/>
+                                                <MenuItem Header="Mark as Missing"
+                                                          Command="{Binding $parent[UserControl].DataContext.MarkEpisodeMissingCommand}"
+                                                          CommandParameter="{Binding EpisodeNumber}"/>
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+
+                                        <Panel Width="54" Height="50">
+                                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding EpisodeNumber}" FontSize="14" FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
+                                                <!-- The number groups counting straight through give it. -->
+                                                <TextBlock Text="{Binding AbsoluteText}" FontSize="9" Opacity="0.7"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"
+                                                           IsVisible="{Binding AbsoluteText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                            </StackPanel>
+                                            <TextBlock Text="✓" FontSize="10" FontWeight="Bold" IsVisible="{Binding IsWatched}" Margin="0,3,5,0"
+                                                       HorizontalAlignment="Right" VerticalAlignment="Top" Foreground="{DynamicResource StatusGreenBrush}"/>
+                                        </Panel>
+                                    </Button>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+
+                        <!-- What the tiles' edges mean -->
+                        <WrapPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,0">
+                                <Border Width="14" Height="4" CornerRadius="2" Background="{DynamicResource StatusGreenBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="Watched" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,0">
+                                <Border Width="14" Height="4" CornerRadius="2" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="On disk" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,0">
+                                <Border Width="14" Height="4" CornerRadius="2" Background="{DynamicResource StatusAmberBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="Downloading" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,0">
+                                <Border Width="14" Height="4" CornerRadius="2" Background="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="Watched, not on disk" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Border Width="14" Height="4" CornerRadius="2" Background="{DynamicResource StatusRedBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="Missing" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                            </StackPanel>
+                        </WrapPanel>
                     </StackPanel>
-                </Grid>
-                <Button Content="{Binding ShowAllHistoryText}" Classes="ghost" HorizontalAlignment="Left" Margin="0,-24,0,0"
-                        Command="{Binding ShowAllHistoryCommand}" IsVisible="{Binding HasMoreHistory}"/>
 
-                <!-- Section 5: RSS Match Aliases -->
-                <StackPanel Spacing="16">
-                    <Grid ColumnDefinitions="*, Auto">
-                        <TextBlock Grid.Column="0" Text="RSS Match Aliases" FontSize="20" FontWeight="Bold"/>
-                        <Button Grid.Column="1" Content="+ Add Alias" x:Name="AddAliasBtn" Classes="ghost" Padding="12,4" Height="28" FontSize="11"/>
-                    </Grid>
-                    <ItemsControl ItemsSource="{Binding Aliases}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Background="{DynamicResource AccentSubtleBrush}" Padding="10,6" CornerRadius="16" Margin="0,0,8,8">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <TextBlock Text="{Binding Alias}" FontSize="12" Foreground="{DynamicResource AccentLightBrush}" VerticalAlignment="Center"/>
-                                        <Button Command="{Binding $parent[UserControl].((vm:SeriesDetailViewModel)DataContext).RemoveAliasCommand}" CommandParameter="{Binding}"
-                                                Padding="0" Background="Transparent" BorderThickness="0" Width="16" Height="16">
-                                            <Path Data="M1,1 L15,15 M15,1 L1,15" Stroke="{DynamicResource AccentLightBrush}" StrokeThickness="2" />
-                                        </Button>
-                                    </StackPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
+                    <!-- ══ Everything technical stays out of the way until it's wanted ══ -->
+                    <Expander Header="Details and settings" HorizontalAlignment="Stretch" IsVisible="{Binding IsSeasonView}">
+                        <StackPanel Spacing="36" Margin="0,12,0,8">
+                            <Grid ColumnDefinitions="*, *">
+                                <!-- Watch History -->
+                                <StackPanel Grid.Column="0" Spacing="12" Margin="0,0,20,0">
+                                    <TextBlock Text="Watch History" FontSize="16" FontWeight="Bold"/>
+                                    <ItemsControl ItemsSource="{Binding WatchHistoryShown}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Padding="12,8" Background="#08FFFFFF" CornerRadius="4" Margin="0,0,0,4">
+                                                    <Grid ColumnDefinitions="Auto, *, Auto">
+                                                        <TextBlock Grid.Column="0" Text="Ep" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                        <TextBlock Grid.Column="1" Text="{Binding EpisodeNumber}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                        <TextBlock Grid.Column="2" Text="{Binding WatchedAt, StringFormat=\{0:MMM dd\}}" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" VerticalAlignment="Center"/>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
 
-                <!-- Section 6: Metadata Grid -->
-                <StackPanel Spacing="16">
-                    <TextBlock Text="Detailed Metadata" FontSize="20" FontWeight="Bold"/>
-                    <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="8" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
-                        <Grid ColumnDefinitions="*, *" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
-                            <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,16">
-                                <TextBlock Text="MAL ID" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
-                                <TextBlock Text="{Binding Series.MalId}" FontSize="14"/>
-                            </StackPanel>
-                            <StackPanel Grid.Row="0" Grid.Column="1" Margin="0,0,0,16">
-                                <TextBlock Text="STATUS" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
-                                <TextBlock Text="{Binding Metadata.Status}" FontSize="14"/>
-                            </StackPanel>
-                            <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,0,16">
-                                <TextBlock Text="STUDIO" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
-                                <TextBlock Text="{Binding Metadata.Studios[0].Name}" FontSize="14"/>
-                            </StackPanel>
-                            <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,0,0,16">
-                                <TextBlock Text="SOURCE" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
-                                <TextBlock Text="{Binding Metadata.Source}" FontSize="14"/>
-                            </StackPanel>
-                            <StackPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2">
-                                <TextBlock Text="GENRES" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
-                                <ItemsControl ItemsSource="{Binding Metadata.Genres}">
-                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <!-- Download History -->
+                                <StackPanel Grid.Column="1" Spacing="12" Margin="20,0,0,0">
+                                    <TextBlock Text="Download History" FontSize="16" FontWeight="Bold"/>
+                                    <ItemsControl ItemsSource="{Binding DownloadHistoryShown}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Padding="12,8" Background="#08FFFFFF" CornerRadius="4" Margin="0,0,0,4">
+                                                    <Grid ColumnDefinitions="*, Auto">
+                                                        <TextBlock Grid.Column="0" Text="{Binding RssTitle}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                                                        <Border Grid.Column="1" Padding="6,2" CornerRadius="4" Background="{DynamicResource AccentSubtleBrush}" Margin="8,0,0,0">
+                                                            <TextBlock Text="{Binding Status}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource AccentLightBrush}"/>
+                                                        </Border>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Grid>
+                            <Button Content="{Binding ShowAllHistoryText}" Classes="ghost" HorizontalAlignment="Left" Margin="0,-24,0,0"
+                                    Command="{Binding ShowAllHistoryCommand}" IsVisible="{Binding HasMoreHistory}"/>
+
+                            <!-- RSS Match Aliases -->
+                            <StackPanel Spacing="12">
+                                <Grid ColumnDefinitions="*, Auto">
+                                    <TextBlock Grid.Column="0" Text="RSS Match Aliases" FontSize="16" FontWeight="Bold"/>
+                                    <Button Grid.Column="1" Content="+ Add Alias" x:Name="AddAliasBtn" Classes="ghost" Padding="12,4" Height="28" FontSize="11"/>
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding Aliases}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
-                                        <DataTemplate><TextBlock Text="{Binding Name}" Margin="0,4,12,0" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}"/></DataTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource AccentSubtleBrush}" Padding="10,6" CornerRadius="16" Margin="0,0,8,8">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding Alias}" FontSize="12" Foreground="{DynamicResource AccentLightBrush}" VerticalAlignment="Center"/>
+                                                    <Button Command="{Binding $parent[UserControl].((vm:SeriesDetailViewModel)DataContext).RemoveAliasCommand}" CommandParameter="{Binding}"
+                                                            Padding="0" Background="Transparent" BorderThickness="0" Width="16" Height="16">
+                                                        <Path Data="M1,1 L15,15 M15,1 L1,15" Stroke="{DynamicResource AccentLightBrush}" StrokeThickness="2"/>
+                                                    </Button>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
-                        </Grid>
-                    </Border>
-                </StackPanel>
 
-                <!-- Section 7: Monitoring Settings -->
-                <StackPanel Spacing="16">
-                    <TextBlock Text="Monitoring Settings" FontSize="20" FontWeight="Bold"/>
-                    <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="8">
-                        <Grid ColumnDefinitions="*, *">
-                            <StackPanel Grid.Column="0" Spacing="8">
-                                <TextBlock Text="QUALITY PREFERENCE" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
-                                <ComboBox ItemsSource="{Binding QualityOptions}" SelectedItem="{Binding QualityPreferenceChoice}" HorizontalAlignment="Stretch"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Spacing="8" Margin="24,0,0,0" VerticalAlignment="Center">
-                                <CheckBox IsChecked="{Binding Series.AutoCompleteEnabled}" Content="Auto-Complete Monitoring"/>
-                                <TextBlock Text="Stop checking RSS once total episodes reached" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" Margin="32,-4,0,0"/>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-                </StackPanel>
-
-                <!-- Section 7a: this show's release groups (automatic downloads only) -->
-                <StackPanel Spacing="16">
-                    <TextBlock Text="Release Groups" FontSize="20" FontWeight="Bold"/>
-                    <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="8">
-                        <Grid ColumnDefinitions="*, *" RowDefinitions="Auto, Auto">
-                            <StackPanel Grid.Column="0" Spacing="6">
-                                <TextBlock Text="New episodes" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                <ComboBox ItemsSource="{Binding GroupModeOptions}" SelectedItem="{Binding GroupMode}" MinWidth="220"/>
-                                <TextBlock Text="For automatic downloads only. What you pick yourself in Search or Latest always downloads."
-                                           FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" TextWrapping="Wrap"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Spacing="6" Margin="24,0,0,0">
-                                <TextBlock Text="Groups for this show" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                <TextBox Text="{Binding SeriesGroups, UpdateSourceTrigger=LostFocus}" Watermark="Your preferred groups"/>
-                                <TextBlock Text="Leave empty to use your preferred groups. For a show only one other group subs, put that group here."
-                                           FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" TextWrapping="Wrap"/>
-                            </StackPanel>
-                            <StackPanel Grid.Row="1" Grid.Column="0" Spacing="6" Margin="0,16,0,0">
-                                <TextBlock Text="Groups release episode 1 as" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                <TextBox Text="{Binding EpisodeOneNumber, UpdateSourceTrigger=LostFocus}" Watermark="{Binding EpisodeOneWatermark}" Width="160" HorizontalAlignment="Left"/>
-                                <TextBlock Text="For a season that groups number straight through the show: if this season's first episode comes out as &quot;Show - 13&quot;, type 13. Type 1 if they start again at 1. Leave empty to work it out."
-                                           FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-                </StackPanel>
-
-                <!-- Section 7b: Library naming exceptions -->
-                <StackPanel Spacing="16">
-                    <TextBlock Text="Library Files" FontSize="20" FontWeight="Bold"/>
-                    <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="8">
-                        <Grid ColumnDefinitions="*, *" RowDefinitions="Auto, Auto">
-                            <StackPanel Grid.Column="0" Spacing="4">
-                                <CheckBox IsChecked="{Binding TidyExcluded}" Content="Don't tidy"/>
-                                <TextBlock Text="Tidy library leaves this series alone, and new episodes keep the old Title / Season N layout with their release names."
-                                           FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" Margin="32,-4,0,0" TextWrapping="Wrap"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Spacing="4" Margin="24,0,0,0">
-                                <CheckBox IsChecked="{Binding KeepFileNames}" Content="Keep full file names"/>
-                                <TextBlock Text="Files go into the naming template's folders but keep their release names."
-                                           FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" Margin="32,-4,0,0" TextWrapping="Wrap"/>
-                            </StackPanel>
-                            <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4" Margin="0,16,0,0" IsVisible="{Binding HasParts}">
-                                <CheckBox IsChecked="{Binding SeparateParts}" Content="Separate seasons for parts"/>
-                                <TextBlock Text="Each part or cour gets its own season folder, numbered from 1. Off: parts continue their season (Part 2 of season 1 is S01E13 on)."
-                                           FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" Margin="32,-4,0,0" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-                </StackPanel>
-
-                <!-- Section 8: Recommendations -->
-                <StackPanel Spacing="16">
-                    <TextBlock Text="You Might Also Like" FontSize="20" FontWeight="Bold"/>
-                    <ItemsControl ItemsSource="{Binding Recommendations}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel HorizontalAlignment="Center"/>
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Width="140" Margin="8" CornerRadius="8" ClipToBounds="True" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
-                                    <StackPanel>
-                                        <ctrls:AsyncImage Url="{Binding Images.Jpg.LargeImageUrl}" Height="200" Stretch="UniformToFill"/>
-                                        <TextBlock Text="{Binding Title}" Padding="8,6" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxLines="2" Height="40"/>
-                                    </StackPanel>
+                            <!-- Metadata -->
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="Detailed Metadata" FontSize="16" FontWeight="Bold"/>
+                                <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="8" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
+                                    <Grid ColumnDefinitions="*, *" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                                        <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,16">
+                                            <TextBlock Text="MAL ID" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="{Binding Series.MalId}" FontSize="14"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="0" Grid.Column="1" Margin="0,0,0,16">
+                                            <TextBlock Text="STATUS" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="{Binding Metadata.Status}" FontSize="14"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,0,16">
+                                            <TextBlock Text="STUDIO" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="{Binding Metadata.Studios[0].Name}" FontSize="14"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,0,0,16">
+                                            <TextBlock Text="SOURCE" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="{Binding Metadata.Source}" FontSize="14"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,0,16">
+                                            <TextBlock Text="RATING" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="{Binding Metadata.Rating}" FontSize="14" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,0,0,16">
+                                            <TextBlock Text="AIRED" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="{Binding Metadata.Season}" FontSize="14"/>
+                                        </StackPanel>
+                                    </Grid>
                                 </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                            </StackPanel>
+
+                            <!-- Monitoring Settings -->
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="Monitoring Settings" FontSize="16" FontWeight="Bold"/>
+                                <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="8">
+                                    <Grid ColumnDefinitions="*, *">
+                                        <StackPanel Grid.Column="0" Spacing="8">
+                                            <TextBlock Text="QUALITY PREFERENCE" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <ComboBox ItemsSource="{Binding QualityOptions}" SelectedItem="{Binding QualityPreferenceChoice}" HorizontalAlignment="Stretch"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="8" Margin="24,0,0,0" VerticalAlignment="Center">
+                                            <CheckBox IsChecked="{Binding Series.AutoCompleteEnabled}" Content="Auto-Complete Monitoring"/>
+                                            <TextBlock Text="Stop checking RSS once total episodes reached" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" Margin="32,-4,0,0"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- This season's release groups (automatic downloads only) -->
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="Release Groups" FontSize="16" FontWeight="Bold"/>
+                                <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="8">
+                                    <Grid ColumnDefinitions="*, *" RowDefinitions="Auto, Auto">
+                                        <StackPanel Grid.Column="0" Spacing="6">
+                                            <TextBlock Text="New episodes" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            <ComboBox ItemsSource="{Binding GroupModeOptions}" SelectedItem="{Binding GroupMode}" MinWidth="220"/>
+                                            <TextBlock Text="For automatic downloads only. What you pick yourself in Search or Latest always downloads."
+                                                       FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="6" Margin="24,0,0,0">
+                                            <TextBlock Text="Groups for this show" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            <TextBox Text="{Binding SeriesGroups, UpdateSourceTrigger=LostFocus}" Watermark="Your preferred groups"/>
+                                            <TextBlock Text="Leave empty to use your preferred groups. For a show only one other group subs, put that group here."
+                                                       FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="1" Grid.Column="0" Spacing="6" Margin="0,16,0,0">
+                                            <TextBlock Text="Groups release episode 1 as" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            <TextBox Text="{Binding EpisodeOneNumber, UpdateSourceTrigger=LostFocus}" Watermark="{Binding EpisodeOneWatermark}" Width="160" HorizontalAlignment="Left"/>
+                                            <TextBlock Text="For a season that groups number straight through the show: if this season's first episode comes out as &quot;Show - 13&quot;, type 13. Type 1 if they start again at 1. Leave empty to work it out."
+                                                       FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- Library naming exceptions -->
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="Library Files" FontSize="16" FontWeight="Bold"/>
+                                <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="8">
+                                    <Grid ColumnDefinitions="*, *" RowDefinitions="Auto, Auto">
+                                        <StackPanel Grid.Column="0" Spacing="4">
+                                            <CheckBox IsChecked="{Binding TidyExcluded}" Content="Don't tidy"/>
+                                            <TextBlock Text="Tidy library leaves this series alone, and new episodes keep the old Title / Season N layout with their release names."
+                                                       FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" Margin="32,-4,0,0" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="4" Margin="24,0,0,0">
+                                            <CheckBox IsChecked="{Binding KeepFileNames}" Content="Keep full file names"/>
+                                            <TextBlock Text="Files go into the naming template's folders but keep their release names."
+                                                       FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" Margin="32,-4,0,0" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4" Margin="0,16,0,0" IsVisible="{Binding HasParts}">
+                                            <CheckBox IsChecked="{Binding SeparateParts}" Content="Separate seasons for parts"/>
+                                            <TextBlock Text="Each part or cour gets its own season folder, numbered from 1. Off: parts continue their season (Part 2 of season 1 is S01E13 on)."
+                                                       FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" Margin="32,-4,0,0" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+                    </Expander>
+
+                    <!-- ══ Recommendations ══ -->
+                    <StackPanel Spacing="16" IsVisible="{Binding ShowRecommendations}">
+                        <TextBlock Text="You Might Also Like" FontSize="20" FontWeight="Bold"/>
+                        <ItemsControl ItemsSource="{Binding Recommendations}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Width="140" Margin="0,0,16,16" CornerRadius="8" ClipToBounds="True" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
+                                        <StackPanel>
+                                            <ctrls:AsyncImage Url="{Binding Images.Jpg.LargeImageUrl}" Height="200" Stretch="UniformToFill"/>
+                                            <TextBlock Text="{Binding Title}" Padding="8,6" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxLines="2" Height="40"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
                 </StackPanel>
             </StackPanel>
-        </Border>
-    </ScrollViewer>
-        
+        </ScrollViewer>
+
         <!-- A thin bar while the page's own data loads; nothing covers the page. -->
-        <ProgressBar Grid.ColumnSpan="2" IsIndeterminate="True" VerticalAlignment="Top" Height="3"
+        <ProgressBar IsIndeterminate="True" VerticalAlignment="Top" Height="3"
                      IsVisible="{Binding IsLoading}" IsHitTestVisible="False" Foreground="{DynamicResource AccentBrush}"/>
     </Grid>
 </UserControl>

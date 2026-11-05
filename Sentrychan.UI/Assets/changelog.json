@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-11-05c",
+    "title": "A show page in the style of Jellyfin",
+    "changes": [
+      "A show now opens on a page of its own: wide art across the top, its poster, story, genres and score, and its seasons as a row of posters. A tick marks a finished season, a number shows how many episodes are left, and a + marks a season you haven't added.",
+      "A season opens on its own page with its poster, story and episodes, and the path at the top leads back to the show.",
+      "Each episode tile shows what state it's in along its bottom edge, with a key underneath.",
+      "History, aliases, release groups and file settings now sit under Details and settings, out of the way until you want them."
+    ]
+  },
+  {
     "id": "2026-11-05b",
     "title": "Shows with seasons inside them",
     "changes": [

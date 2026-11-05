@@ -21,7 +21,7 @@ public sealed class AniListClient
     /// <summary>Everything the app reads about a show.</summary>
     internal const string MediaFields = """
         id idMal isAdult title { romaji english native } synonyms format status episodes duration season seasonYear source
-        startDate { year month day } endDate { year month day } coverImage { extraLarge large }
+        startDate { year month day } endDate { year month day } coverImage { extraLarge large } bannerImage
         description(asHtml: false) averageScore popularity genres studios(isMain: true) { nodes { name } }
         nextAiringEpisode { episode airingAt }
         relations { edges { relationType node { id idMal type format } } }

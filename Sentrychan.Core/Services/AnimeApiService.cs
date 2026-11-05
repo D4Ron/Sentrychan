@@ -181,7 +181,7 @@ public class AnimeApiService : IAnimeApiService
     public async Task<AnimeResult?> GetAnimeByIdAsync(
         int malId, CancellationToken ct = default)
     {
-        var aniListKey = $"al_anime_{malId}";
+        var aniListKey = $"al_anime2_{malId}";
         if (_memoryCache.TryGetValue(aniListKey, out AnimeResult? fresh) && fresh != null)
             return fresh;
         if (await GetFromPersistentCacheAsync<AnimeResult>(aniListKey, ct) is { } stored)

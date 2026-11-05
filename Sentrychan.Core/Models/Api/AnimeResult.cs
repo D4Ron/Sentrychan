@@ -22,6 +22,10 @@ public class AnimeResult
     [JsonPropertyName("images")]
     public AnimeImages Images { get; set; } = new();
 
+    /// <summary>Wide art, from AniList only; null when a show has none.</summary>
+    [JsonPropertyName("banner_url")]
+    public string? BannerUrl { get; set; }
+
     [JsonPropertyName("status")]
     public string? Status { get; set; }
 

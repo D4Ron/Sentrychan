@@ -186,6 +186,14 @@ public sealed class ShowLibraryTests : IDisposable
     }
 
     [Theory]
+    [InlineData("A story.\n\n(Source: Crunchyroll)\n\nNote: Screened early.", "A story.")]
+    [InlineData("A story. (Source: Anime News Network)\n\nNotes:", "A story.")]
+    [InlineData("One part.\n\nAnother part.\n\nNotes: Aired on a Tuesday.", "One part.\nAnother part.")]
+    [InlineData("A story about (sourcing) ingredients.", "A story about (sourcing) ingredients.")]
+    public void The_hero_shows_the_story_without_its_credits(string synopsis, string story) =>
+        Assert.Equal(story, Sentrychan.UI.ViewModels.SeriesDetailViewModel.CleanSynopsis(synopsis));
+
+    [Theory]
     [InlineData("Extras", true)]
     [InlineData("NC", true)]
     [InlineData("OVAs", true)]

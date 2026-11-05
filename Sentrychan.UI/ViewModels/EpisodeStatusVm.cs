@@ -31,6 +31,8 @@ public class EpisodeStatusVm : ViewModelBase
             this.RaiseAndSetIfChanged(ref _status, value);
             this.RaisePropertyChanged(nameof(StatusBrush));
             this.RaisePropertyChanged(nameof(TooltipText));
+            this.RaisePropertyChanged(nameof(IsWatched));
+            this.RaisePropertyChanged(nameof(TileOpacity));
         }
     }
 
@@ -42,6 +44,11 @@ public class EpisodeStatusVm : ViewModelBase
     }
 
     public DateTime? DownloadedAt { get; set; }
+
+    public bool IsWatched => Status is EpisodeStatus.Watched or EpisodeStatus.NotOnDisk;
+
+    /// <summary>What isn't on disk recedes, so the tiles you can play stand out.</summary>
+    public double TileOpacity => Status is EpisodeStatus.NotOnDisk or EpisodeStatus.Missing ? 0.55 : 1;
 
     /// <summary>The number groups counting straight through the show give it ("#50"), when it differs.</summary>
     public int? Absolute { get; init; }

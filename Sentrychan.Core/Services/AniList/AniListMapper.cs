@@ -28,6 +28,7 @@ public static partial class AniListMapper
             TitleJapanese = m.Title.Native,
             Titles = titles,
             Images = new AnimeImages { Jpg = new AnimeImageSet { ImageUrl = m.CoverImage?.Large ?? cover, LargeImageUrl = cover } },
+            BannerUrl = m.BannerImage,
             Status = JikanStatus(m.Status),
             Episodes = m.Episodes is > 0 ? m.Episodes : null,
             Score = m.AverageScore is > 0 ? m.AverageScore / 10.0 : null,

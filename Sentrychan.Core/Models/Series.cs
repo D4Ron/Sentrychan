@@ -86,6 +86,10 @@ public class Series
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public string? ShowBadge { get; set; }
 
+    /// <summary>The search named this season, so the card opens on it, not the show. Not persisted.</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public bool OpensOnSeason { get; set; }
+
     public string CardTitle => string.IsNullOrEmpty(ShowName) ? Title : ShowName;
 
     // Navigation

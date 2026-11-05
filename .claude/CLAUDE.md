@@ -226,7 +226,10 @@ _Newest first. Date, phase, what's done, what's next, and anything that needs ch
   - Search: `ShowSearch` — punctuation-blind, any season's name; a season in the query opens that season. The Download
     Hub's library check and Latest's title match use it. The file locator and library scan skip side folders, whose numbers
     aren't episodes (`BatchFiling.IsSideFolder`).
-  - **Needs checking on Windows:** the show page and cards with a big library; a real season detected end to end.
+  - Show page styled after Jellyfin: hero with AniList banner art, season poster cards, breadcrumb, a season page with
+    the episode tiles, and the technical sections under one expander.
+  - **Needs checking on Windows:** the show page and cards with a big library; the light themes; a real season detected
+    end to end.
 
 - 2026-10-11 — **"What's new" after updates.** `Assets/changelog.json` + `Core/Updates/Changelog` (which notes are
   new: ids newer than AppConfig `ChangelogSeen`; a fresh install remembers the newest and shows nothing; an install
