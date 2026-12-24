@@ -92,6 +92,10 @@ public class Series
 
     public string CardTitle => string.IsNullOrEmpty(ShowName) ? Title : ShowName;
 
+    /// <summary>What a card without a poster shows.</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public string Initial => CardTitle.Length == 0 ? "?" : CardTitle[..1].ToUpperInvariant();
+
     // Navigation
     public List<DownloadJob> DownloadJobs { get; set; } = [];
 }

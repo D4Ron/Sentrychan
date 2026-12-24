@@ -83,7 +83,7 @@ public sealed class ReleaseProviders : IReleaseProviders
     private async Task<List<ReleaseResult>> SafeListAsync(
         IReleaseProvider provider, Func<IReleaseProvider, Task<List<ReleaseResult>>> call)
     {
-        try { return await call(provider) ?? []; }
+        try { return (await call(provider) ?? []).Where(r => !Vault.AiContent.Hides(r.Title)).ToList(); }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "[Releases] provider {Name} failed", provider.ProviderName);

@@ -473,6 +473,10 @@ public static class Program
                 var status = packLoader.LoadNewPacks();
                 await transfer.ApplyPackDefaultsAsync(releaseProviders);
                 RegisterImageSettings(mangaRegistry);
+            // Titles added from an adult source whose results didn't say so were kept as ordinary ones,
+            // and stayed on the shelf outside secret mode.
+            using (var scope = host.Services.CreateScope())
+                MarkAdultTitles(scope.ServiceProvider.GetRequiredService<AppDbContext>(), mangaRegistry);
                 return status;
             };
 
@@ -629,6 +633,13 @@ public static class Program
             if (src.IsAdultSource)
                 Sentrychan.UI.Controls.AsyncImage.RegisterPrivateSource(src.SourceName);
         }
+    }
+
+    private static void MarkAdultTitles(AppDbContext db, Sentrychan.Core.Interfaces.IMangaSourceRegistry registry)
+    {
+        var adult = registry.Sources.Where(s => s.IsAdultSource).Select(s => s.SourceName).ToList();
+        if (adult.Count > 0)
+            db.Manga.Where(m => !m.IsCensored && adult.Contains(m.Source)).ExecuteUpdate(m => m.SetProperty(x => x.IsCensored, true));
     }
 
     /// <summary>
