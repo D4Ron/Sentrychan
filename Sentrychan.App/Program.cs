@@ -248,8 +248,6 @@ public static class Program
                     sp => sp.GetRequiredService<MainWindowViewModel>());
                 services.AddSingleton<MediatR.INotificationHandler<Sentrychan.Core.Events.UnmatchedFileEvent>>(
                     sp => sp.GetRequiredService<MainWindowViewModel>());
-                services.AddSingleton<MediatR.INotificationHandler<Sentrychan.Core.Events.MultiSourceEpisodeEvent>>(
-                    sp => sp.GetRequiredService<MainWindowViewModel>());
                 services.AddSingleton<MediatR.INotificationHandler<Sentrychan.Core.Events.DownloadConfirmationEvent>>(
                     sp => sp.GetRequiredService<MainWindowViewModel>());
 

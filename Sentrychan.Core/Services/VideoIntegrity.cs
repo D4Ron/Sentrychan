@@ -80,26 +80,4 @@ public static class VideoIntegrity
         return index;
     }
 
-    /// <summary>
-    /// Fraction of a single-file torrent's pieces that hash correctly on disk — the same
-    /// check a torrent client runs on "force recheck". 1.0 means the file is intact.
-    /// </summary>
-    public static double VerifiedFraction(string path, Torrent torrent, CancellationToken ct = default)
-    {
-        var hashes = torrent.CreatePieceHashes();
-        var pieceLength = torrent.PieceLength;
-        var count = torrent.PieceCount;
-        var good = 0;
-
-        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 20);
-        var buf = new byte[pieceLength];
-        for (int i = 0; i < count; i++)
-        {
-            ct.ThrowIfCancellationRequested();
-            var read = fs.ReadAtLeast(buf, pieceLength, throwOnEndOfStream: false);
-            var sha1 = SHA1.HashData(buf.AsSpan(0, read));
-            if (hashes.GetHash(i).V1Hash.Span.SequenceEqual(sha1)) good++;
-        }
-        return count == 0 ? 0 : (double)good / count;
-    }
 }

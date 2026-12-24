@@ -67,7 +67,6 @@ public class AddSeriesViewModel : ViewModelBase
     }
 
     public bool HasSelection => SelectedResult != null;
-    public bool HasResults => SearchResults.Count > 0;
 
     // ── Collections ────────────────────────────────────────────────
     public ObservableCollection<AnimeResult> SearchResults { get; } = [];

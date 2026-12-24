@@ -104,8 +104,6 @@ public sealed class DialogHost : Panel
 
     public DialogHost() => IsVisible = false;
 
-    public bool HasOpen => _open.Count > 0;
-
     /// <summary>The window's own host, or one put over it (a window that has none, a test).</summary>
     public static DialogHost For(Visual owner)
     {

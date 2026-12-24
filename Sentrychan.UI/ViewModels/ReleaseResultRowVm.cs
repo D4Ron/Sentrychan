@@ -23,7 +23,6 @@ public class ReleaseResultRowVm : ViewModelBase
 
     // Trusted is the provider's call; the UI only colours it.
     public bool IsTrusted => _result.IsTrusted;
-    public string HighlightColor => IsTrusted ? "#4CAF50" : "#FFFFFF"; // Green for trusted
 
     public string ParsedQuality
     {

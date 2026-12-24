@@ -33,28 +33,8 @@ public sealed class LibraryTidyService
 
     public bool CanUndo => TidyExecutor.LatestUndoable(JournalDir) != null;
 
-    public async Task<NamingTemplate> GetNamingAsync(CancellationToken ct = default)
-    {
-        await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        return await ReadNamingAsync(db, ct);
-    }
-
-    public async Task SaveNamingAsync(NamingPreset preset, string? customTemplate, CancellationToken ct = default)
-    {
-        await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        await SetAsync(db, NamingTemplate.PresetKey, preset.ToString(), ct);
-        await SetAsync(db, NamingTemplate.TemplateKey, customTemplate ?? string.Empty, ct);
-        await db.SaveChangesAsync(ct);
-    }
-
     /// <summary>AppConfig key: library folders tidying skips, one name per line.</summary>
     public const string LeaveAloneKey = "TidyLeaveAlone";
-
-    public async Task<IReadOnlyList<string>> GetLeftAloneAsync(CancellationToken ct = default)
-    {
-        await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        return await ReadLeftAloneAsync(db, ct);
-    }
 
     /// <summary>Adds a top-level library folder to, or removes it from, the folders tidying skips.</summary>
     public async Task SetLeftAloneAsync(string folderName, bool leaveAlone, CancellationToken ct = default)

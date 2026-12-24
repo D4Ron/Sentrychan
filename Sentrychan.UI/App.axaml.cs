@@ -68,8 +68,7 @@ public partial class App : Application
         MainWindowViewModel? mainVm = null;
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            mainVm = Services?.GetService<MainWindowViewModel>()
-                  ?? new MainWindowViewModel();
+            mainVm = Services.GetRequiredService<MainWindowViewModel>();
 
             desktop.MainWindow = new MainWindow { DataContext = mainVm };
             // Started at sign-in: stay out of the way until the user opens it — in the tray on

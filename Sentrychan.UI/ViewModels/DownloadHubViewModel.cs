@@ -106,19 +106,6 @@ public class DownloadHubViewModel : ViewModelBase
     public ReactiveCommand<Unit, Unit> ShowTrendingCommand { get; }
     public ReactiveCommand<Unit, Unit> FillGapsForMatchCommand { get; }
 
-    // Design-time ctor
-    public DownloadHubViewModel()
-    {
-        _releases = null!;
-        _picker = null!;
-        _dbFactory = null!;
-        SearchCommand = ReactiveCommand.Create(() => { });
-        DownloadResultCommand = ReactiveCommand.Create<ReleaseResultRowVm>(_ => { });
-        ChangeDownloadMethodCommand = ReactiveCommand.Create(() => { });
-        ShowTrendingCommand = ReactiveCommand.Create(() => { });
-        FillGapsForMatchCommand = ReactiveCommand.Create(() => { });
-    }
-
     private readonly Sentrychan.UI.Services.IThemeService? _themeService;
     private bool SecretMode => _themeService?.IsSecretMode ?? false;
 

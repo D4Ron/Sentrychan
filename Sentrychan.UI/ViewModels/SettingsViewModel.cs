@@ -293,8 +293,6 @@ public class SettingsViewModel : ViewModelBase
                    .FirstOrDefault() as System.Reflection.AssemblyInformationalVersionAttribute)?.InformationalVersion?.Split('+')[0]
                ?? System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "1.0.0");
 
-    public string LogFolderPath => AppPaths.Logs;
-
     public ReactiveCommand<Unit, Unit> OpenLogsCommand { get; } =
         ReactiveCommand.Create(() =>
         {
@@ -400,7 +398,6 @@ public class SettingsViewModel : ViewModelBase
     public ReactiveCommand<Unit, Unit> BrowseDownloadCommand { get; }
     public ReactiveCommand<Unit, Unit> BrowseLibraryCommand { get; }
     public ReactiveCommand<Unit, Unit> BrowseBackgroundImageCommand { get; }
-    public ReactiveCommand<Unit, Unit> ImportSourcePackCommand { get; }
     public ReactiveCommand<Unit, Unit> OpenSourcesFolderCommand { get; }
     public ReactiveCommand<Unit, Unit> ClearBackgroundImageCommand { get; }
     public ReactiveCommand<Unit, Unit> ImportMalWatchingCommand { get; }
@@ -418,7 +415,6 @@ public class SettingsViewModel : ViewModelBase
         BrowseFdmCommand = ReactiveCommand.CreateFromTask(async ct => await BrowseFdmAsync(ct));
         BrowseDownloadCommand = ReactiveCommand.CreateFromTask(async ct => await BrowseDownloadAsync(ct));
         BrowseLibraryCommand = ReactiveCommand.CreateFromTask(async ct => await BrowseLibraryAsync(ct));
-        ImportSourcePackCommand = ReactiveCommand.CreateFromTask(ImportSourcePackAsync);
         OpenSourcesFolderCommand = ReactiveCommand.Create(OpenSourcesFolder);
         BrowseBackgroundImageCommand = ReactiveCommand.CreateFromTask(async ct => await BrowseBackgroundImageAsync(ct));
         ClearBackgroundImageCommand = ReactiveCommand.Create(() => { BackgroundImagePath = string.Empty; });
@@ -450,7 +446,6 @@ public class SettingsViewModel : ViewModelBase
         _backendRouter = backendRouter;
         _folderWatcher = folderWatcher;
         BrowseLibraryCommand = ReactiveCommand.CreateFromTask(async ct => await BrowseLibraryAsync(ct));
-        ImportSourcePackCommand = ReactiveCommand.CreateFromTask(ImportSourcePackAsync);
         OpenSourcesFolderCommand = ReactiveCommand.Create(OpenSourcesFolder);
         ResetLibraryCommand = ReactiveCommand.CreateFromTask(async ct => await ResetLibraryAsync(ct));
         TestQBitConnectionCommand = ReactiveCommand.CreateFromTask(TestQBitConnectionAsync);
@@ -1180,31 +1175,6 @@ public class SettingsViewModel : ViewModelBase
 
     // ── Source packs (Mihon-style installable sources) ──────────────
     private static string SourcesDir => AppPaths.Sources;
-
-    private async Task ImportSourcePackAsync()
-    {
-        if (_owner == null) return;
-        var files = await _owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "Import source pack",
-            AllowMultiple = true,
-            FileTypeFilter = [new FilePickerFileType("Source pack (*.dll)") { Patterns = ["*.dll"] }]
-        });
-        if (files.Count == 0) return;
-        try
-        {
-            System.IO.Directory.CreateDirectory(SourcesDir);
-            var n = 0;
-            foreach (var f in files)
-            {
-                var src = f.Path.LocalPath;
-                System.IO.File.Copy(src, System.IO.Path.Combine(SourcesDir, System.IO.Path.GetFileName(src)), overwrite: true);
-                n++;
-            }
-            Succeed($"Imported {n} source pack(s). Restart Sentrychan to load them.");
-        }
-        catch (Exception ex) { Fail($"Import failed: {ex.Message}"); }
-    }
 
     private void OpenSourcesFolder()
     {

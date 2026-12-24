@@ -60,7 +60,6 @@ public class AnimeQuizViewModel : ViewModelBase
     private CancellationTokenSource? _loadCts;   // cancels an in-flight round load on quit/advance
 
     public int[] RoundOptions { get; } = [5, 10, 15, 20];
-    public int[] TimeOptions { get; } = [5, 10, 15, 30];
 
     // ── Setup options ───────────────────────────────────────────────
     private QuizDifficulty _difficulty = QuizDifficulty.Normal;

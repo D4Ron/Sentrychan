@@ -22,8 +22,6 @@ public sealed record SourcesImportResult(
     public IReadOnlyList<SourcePackStatus> PackStatus { get; init; } = [];
 
     public bool NeedsRestart => PackStatus.Any(p => p.NeedsRestart);
-    public bool FoundNothing => FeedsAdded == 0 && FeedsAlreadyThere == 0 && FeedsRefused.Count == 0
-                                && GroupsAdded.Count == 0 && PacksInstalled.Count == 0 && ReposAdded == 0 && ReposWaiting == 0;
 
     public string Summary()
     {

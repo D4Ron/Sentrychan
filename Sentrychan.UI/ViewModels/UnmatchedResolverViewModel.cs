@@ -167,21 +167,6 @@ public class UnmatchedResolverViewModel : ViewModelBase
     public ReactiveCommand<UnmatchedFileRowVm, Unit> OpenFileCommand { get; }
     public ReactiveCommand<UnmatchedFileRowVm, Unit> RevealCommand { get; }
 
-    // Design-time
-    public UnmatchedResolverViewModel()
-    {
-        _dbFactory = null!; _normalizer = null!; _pipeline = null!;
-        LoadCommand = ReactiveCommand.Create(() => { });
-        AssignCommand = ReactiveCommand.Create<UnmatchedFileRowVm>(_ => { });
-        AssignAllHighConfidenceCommand = ReactiveCommand.Create(() => { });
-        DeleteFileCommand = ReactiveCommand.Create<UnmatchedFileRowVm>(_ => { });
-        SkipCommand = ReactiveCommand.Create<UnmatchedFileRowVm>(_ => { });
-        RescanFolderCommand = ReactiveCommand.Create(() => { });
-        AddAsSeriesCommand = ReactiveCommand.Create<UnmatchedFileRowVm>(_ => { });
-        OpenFileCommand = ReactiveCommand.Create<UnmatchedFileRowVm>(_ => { });
-        RevealCommand = ReactiveCommand.Create<UnmatchedFileRowVm>(_ => { });
-    }
-
     public UnmatchedResolverViewModel(
         IDbContextFactory<AppDbContext> dbFactory,
         IEpisodeNormalizer normalizer,

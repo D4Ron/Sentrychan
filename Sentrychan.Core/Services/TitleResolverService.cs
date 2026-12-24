@@ -383,27 +383,6 @@ public class TitleResolverService : ITitleResolverService
         @"\b(batch|complete\s*series|complete|all\s*episodes)\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    /// <summary>
-    /// True if a batch release plausibly contains the given episode. Word batches
-    /// ("Complete Series", "Batch") are assumed to; a numeric range "01-24" is checked
-    /// for containment. Prevents an episode search from matching an out-of-range batch.
-    /// </summary>
-    public static bool BatchContainsEpisode(string releaseName, int episode)
-    {
-        if (string.IsNullOrWhiteSpace(releaseName)) return false;
-        if (BatchWordPattern.IsMatch(releaseName)) return true;
-
-        foreach (Match m in EpisodeRangePattern.Matches(releaseName))
-        {
-            if (int.TryParse(m.Groups[1].Value, out var a) &&
-                int.TryParse(m.Groups[2].Value, out var b) &&
-                a < 1900 && b <= 4000 && b - a >= 2 &&
-                episode >= a && episode <= b)
-                return true;
-        }
-        return false;
-    }
-
     public static bool IsBatchRelease(string releaseName, int anitomyEpisodeCount)
     {
         if (string.IsNullOrWhiteSpace(releaseName)) return false;
