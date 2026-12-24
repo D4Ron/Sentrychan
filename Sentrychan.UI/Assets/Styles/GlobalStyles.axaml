@@ -590,21 +590,25 @@
     </Style>
     <Style Selector="TabControl.pills TabItem">
         <Setter Property="FontSize" Value="14"/>
+        <Setter Property="FontWeight" Value="Bold"/>
         <Setter Property="MinHeight" Value="0"/>
-        <Setter Property="Padding" Value="20,9"/>
-        <Setter Property="Margin" Value="0,0,8,8"/>
+        <Setter Property="Padding" Value="13,6"/>
+        <Setter Property="Margin" Value="0,0,6,8"/>
         <Setter Property="CornerRadius" Value="4"/>
-        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+        <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
     </Style>
     <Style Selector="TabControl.pills TabItem /template/ Border#PART_LayoutRoot">
-        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+        <Setter Property="BorderThickness" Value="2"/>
         <Setter Property="CornerRadius" Value="4"/>
     </Style>
     <Style Selector="TabControl.pills TabItem:pointerover /template/ Border#PART_LayoutRoot">
         <Setter Property="Background" Value="{DynamicResource CardHoverBackgroundBrush}"/>
     </Style>
     <Style Selector="TabControl.pills TabItem:selected /template/ Border#PART_LayoutRoot">
+        <Setter Property="BorderBrush" Value="{DynamicResource InkBrush}"/>
         <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
     </Style>
     <Style Selector="TabControl.pills TabItem /template/ ContentPresenter#PART_ContentPresenter">

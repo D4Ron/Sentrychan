@@ -60,7 +60,9 @@ public class MangaLibraryViewModel : ViewModelBase
     // Continue Reading only shows on the "All" view, like a home shelf.
     public bool ShowContinue  => ContinueList.Count > 0  && LibraryCategory == "All";
     public bool ShowRecent    => RecentList.Count > 0    && CatShows("Recently Added");
-    public bool ShowReading   => ReadingList.Count > 0   && CatShows("Reading");
+    public bool ShowReading   => ReadingList.Count > 0 && (LibraryCategory == "Reading"
+        // On "All" only when it has more to show than the shelf above it already does.
+        || LibraryCategory == "All" && ReadingList.Count > ContinueList.Count);
     public bool ShowCompleted => CompletedList.Count > 0 && CatShows("Completed");
     public bool ShowPlan      => PlanList.Count > 0       && CatShows("Plan to Read");
 

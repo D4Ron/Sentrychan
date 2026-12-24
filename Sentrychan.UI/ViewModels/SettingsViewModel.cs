@@ -483,6 +483,7 @@ public class SettingsViewModel : ViewModelBase
         nameof(ConfirmingReset), nameof(ShowSaveBar), nameof(NamingExample), nameof(IsCustomNaming),
         nameof(SelectedTab), nameof(SourcesFileMessage), nameof(ShowAdvanced), nameof(OpenAtLogin),
         nameof(ShowInfoStatus), nameof(IsSecretMode), nameof(ConcurrentOptions),
+        nameof(HideAiTagged),
     ];
 
     public const string ShowAdvancedKey = "ShowAdvancedSettings";
@@ -766,7 +767,30 @@ public class SettingsViewModel : ViewModelBase
     public bool Animations { get => _animations; set => this.RaiseAndSetIfChanged(ref _animations, value); }
 
     private bool _hideAiTagged;
-    public bool HideAiTagged { get => _hideAiTagged; set => this.RaiseAndSetIfChanged(ref _hideAiTagged, value); }
+    /// <summary>Acts at once: a save bar left behind by it would show outside private mode.</summary>
+    public bool HideAiTagged
+    {
+        get => _hideAiTagged;
+        set
+        {
+            if (_hideAiTagged == value) return;
+            this.RaiseAndSetIfChanged(ref _hideAiTagged, value);
+            if (!_loading) _ = ApplyHideAiAsync(value);
+        }
+    }
+
+    private async Task ApplyHideAiAsync(bool hide)
+    {
+        Sentrychan.Core.Vault.AiContent.Hide = hide;
+        AiFilterChanged?.Invoke();
+        try
+        {
+            await using var db = await _dbFactory!.CreateDbContextAsync();
+            await SetConfig(db, Sentrychan.Core.Vault.AiContent.HideKey, hide ? "true" : "false", CancellationToken.None);
+            await db.SaveChangesAsync();
+        }
+        catch (Exception ex) { Fail($"That wasn't saved: {ex.Message}"); }
+    }
 
     public void SecretModeChanged()
     {
@@ -1010,7 +1034,6 @@ public class SettingsViewModel : ViewModelBase
                 string.IsNullOrWhiteSpace(MaxUploadRate) ? "0" : MaxUploadRate.Trim(), ct);
             await SetConfig(db, Sentrychan.Core.Services.DownloadQueueManager.MaxConcurrentKey,
                 MaxConcurrentDownloads is null or NoLimit ? "0" : MaxConcurrentDownloads, ct);
-            await SetConfig(db, Sentrychan.Core.Vault.AiContent.HideKey, HideAiTagged ? "true" : "false", ct);
             await SetConfig(db, AnimationsKey, Animations ? "true" : "false", ct);
             await SetConfig(db, Sentrychan.Core.Services.AiringStatusRefreshService.AutoRemoveKey,
                 AutoRemoveCompleted ? "true" : "false", ct);
@@ -1033,11 +1056,6 @@ public class SettingsViewModel : ViewModelBase
             await db.SaveChangesAsync(ct);
             
             Controls.PixelSprite.Animate = Animations;
-            if (Sentrychan.Core.Vault.AiContent.Hide != HideAiTagged)
-            {
-                Sentrychan.Core.Vault.AiContent.Hide = HideAiTagged;
-                AiFilterChanged?.Invoke();
-            }
 
             // Apply backend change immediately without restart
             if (_backendRouter != null && !string.IsNullOrEmpty(SelectedDownloadBackend))
