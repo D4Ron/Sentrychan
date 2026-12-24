@@ -400,11 +400,20 @@ public class SeriesDetailViewModel : ViewModelBase
 
     private WatchPlace? _place;
 
-    /// <summary>"Continue season 2, episode 8": the page's main button plays where you are.</summary>
+    /// <summary>The episode the main button is about, when it's one of this page's and its file isn't here.</summary>
+    private EpisodeStatusVm? NotHereYet =>
+        _filesKnown && (_place == null ? !IsShowView : _place.Season.Id == Series.Id)
+            ? EpisodeGrid.FirstOrDefault(t => t.EpisodeNumber == (_place?.Episode ?? 1) && t.Status is EpisodeStatus.Missing or EpisodeStatus.Pending)
+            : null;
+    private bool _filesKnown;
+
+    /// <summary>"Continue season 2, episode 8": the page's main button plays where you are, or fetches it.</summary>
     public string ContinueText
     {
         get
         {
+            if (NotHereYet is { } missing)
+                return missing.Status == EpisodeStatus.Pending ? $"Episode {missing.EpisodeNumber} is on its way" : $"Look for episode {missing.EpisodeNumber}";
             if (_place is not { } at) return IsShowView ? $"Go to {MyCard?.Label ?? "this season"}" : "Play episode 1";
             var season = HasSeasonTabs && (IsShowView || at.Season.Id != Series.Id)
                 ? SeasonTabs.FirstOrDefault(t => t.Item.Row?.Id == at.Season.Id)?.Label is { } label ? $"{label.ToLowerInvariant()}, " : "" : "";
@@ -948,6 +957,7 @@ public class SeriesDetailViewModel : ViewModelBase
             });
         }
         EpisodeGrid = new ObservableCollection<EpisodeStatusVm>(tiles);
+        _filesKnown = true;
         RaiseHero();
     }
 
@@ -975,7 +985,8 @@ public class SeriesDetailViewModel : ViewModelBase
             return;
         }
         if (IsShowView) Page = ShowPage.Season;
-        if (_place != null || !HasSeasonTabs) await PlayEpisodeAsync(_place?.Episode ?? 1, ct);
+        if (NotHereYet?.Status == EpisodeStatus.Pending) PlayStatus = "Its download hasn't finished yet. Downloads shows how far it is.";
+        else if (_place != null || !HasSeasonTabs) await OpenEpisodeAsync(_place?.Episode ?? 1, ct);
     }
 
     private async Task OpenEpisodeAsync(int episode, CancellationToken ct)

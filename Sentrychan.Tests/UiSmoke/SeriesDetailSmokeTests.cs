@@ -83,9 +83,13 @@ public sealed class SeriesDetailSmokeTests : IDisposable
         }
 
         var locator = new VideoFileLocator(new ConfigService(factory), new EpisodeNormalizer(), factory);
+        var asked = 0;
         var clock = Stopwatch.StartNew();
         var vm = new SeriesDetailViewModel(series, Stub<ISeriesService>.Create(), Stub<IAnimeApiService>.Create(), factory,
-            Stub<ITitleAliasService>.Create(), Stub<IRssMonitorService>.Create(), locator);
+            Stub<ITitleAliasService>.Create(), Stub<IRssMonitorService>.Create(), locator)
+        {
+            LookForEpisode = (_, ep) => { asked = ep; return Task.CompletedTask; },
+        };
         for (var i = 0; i < 500 && (vm.IsLoading || vm.EpisodeGrid.Count == 0); i++)
         {
             await Task.Delay(10);
@@ -98,6 +102,11 @@ public sealed class SeriesDetailSmokeTests : IDisposable
         Assert.Equal(8, vm.WatchHistoryShown.Count());
         Assert.True(vm.HasMoreHistory);
         Assert.Equal("Any", vm.QualityPreferenceChoice);
+        // Nothing is on disk: the main button must not promise to play, and has to do something.
+        Assert.Equal("Look for episode 131", vm.ContinueText);
+        vm.ContinueCommand.Execute().Subscribe();
+        for (var i = 0; i < 200 && asked == 0; i++) { await Task.Delay(10); Dispatcher.UIThread.RunJobs(); }
+        Assert.Equal(131, asked);
 
         // The online details finish later and say so instead of covering the page.
         for (var i = 0; i < 100 && vm.DetailsStatus?.StartsWith("Loading") != false; i++)

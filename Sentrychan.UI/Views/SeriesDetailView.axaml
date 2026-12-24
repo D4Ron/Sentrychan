@@ -94,7 +94,11 @@
                         <Grid ColumnDefinitions="Auto, *">
                             <Border Grid.Column="0" Width="214" Height="304" CornerRadius="4" ClipToBounds="True"
                                     Background="{DynamicResource CardBackgroundBrush}" VerticalAlignment="Top">
-                                <ctrls:AsyncImage Url="{Binding HeroPoster}" Stretch="UniformToFill"/>
+                                <Panel>
+                                    <ctrls:Halftone Fill="{DynamicResource HalftoneBrush}"/>
+                                    <TextBlock Classes="h1" Text="{Binding Series.Initial}" FontSize="84" Opacity="0.35" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <ctrls:AsyncImage Url="{Binding HeroPoster}" Stretch="UniformToFill"/>
+                                </Panel>
                             </Border>
 
                             <StackPanel Grid.Column="1" Margin="32,6,0,0" Spacing="10" VerticalAlignment="Top">
@@ -130,6 +134,7 @@
                                 <!-- The show's way in, and a season's own actions: a card can only offer one season. -->
                                 <Button Content="{Binding ContinueText}" Classes="accent" Margin="0,8,0,0" HorizontalAlignment="Left" Padding="18,8"
                                         Command="{Binding ContinueCommand}" IsVisible="{Binding CanContinue}"/>
+                                <TextBlock Classes="hint" Text="{Binding PlayStatus}" IsVisible="{Binding PlayStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                                 <WrapPanel Margin="0,8,0,0" IsVisible="{Binding IsSeasonView}">
                                     <ToggleSwitch IsChecked="{Binding Series.MonitoringState, Converter={StaticResource MonitoringStateToBoolConverter}, Mode=OneWay}"
                                                   Command="{Binding ToggleMonitoringCommand}" OnContent="Following" OffContent="Not followed"
