@@ -23,6 +23,7 @@ public abstract class WebSocketPartyTransport(Uri url, ILogger logger) : IPartyT
     private readonly SemaphoreSlim _sending = new(1, 1);
     private ClientWebSocket? _socket;
     private Task? _loop;
+    private volatile bool _leaving;
 
     public event Action<string>? Received;
     public event Action<bool>? ConnectionChanged;
@@ -71,7 +72,7 @@ public abstract class WebSocketPartyTransport(Uri url, ILogger logger) : IPartyT
             catch (Exception ex) when (ex is WebSocketException or IOException or OperationCanceledException or ObjectDisposedException) { }
             catch (Exception ex) { logger.LogWarning(ex, "A party message couldn't be handled"); continue; }
 
-            if (_closed.IsCancellationRequested) return;
+            if (_leaving || _closed.IsCancellationRequested) return;
             ConnectionChanged?.Invoke(false);
             while (!_closed.IsCancellationRequested)
             {
@@ -120,11 +121,18 @@ public abstract class WebSocketPartyTransport(Uri url, ILogger logger) : IPartyT
 
     public async ValueTask DisposeAsync()
     {
-        if (_closed.IsCancellationRequested) return;
+        if (_leaving) return;
+        _leaving = true;
         try
         {
             using var brief = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-            if (_socket is { State: WebSocketState.Open } s) await s.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, brief.Token);
+            if (_socket is { State: WebSocketState.Open } s)
+            {
+                await s.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, brief.Token);
+                // The other end hangs up once it has passed on what came before. Cutting the line any
+                // earlier could lose our goodbye, and leave the others sitting in an empty room.
+                if (_loop != null) await Task.WhenAny(_loop, Task.Delay(1500));
+            }
         }
         catch { /* already gone */ }
         await _closed.CancelAsync();
