@@ -49,9 +49,15 @@ public partial class MainWindow : Window
         {
             var paths = e.Data.GetFiles()?.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
             if (paths is not { Count: > 0 } || DataContext is not MainWindowViewModel vm) return;
+            if (paths.Where(p => p.EndsWith(".torrent", StringComparison.OrdinalIgnoreCase)).ToList() is { Count: > 0 } torrents)
+            {
+                e.Handled = true;
+                await vm.AddOwnTorrentsAsync(torrents);
+                return;
+            }
             if (!SourcesFileActions.LooksLikeSources(paths))
             {
-                vm.ShowToast("Nothing to import", "Drop a sources file, a source pack (.dll), or the folder one was unpacked to.");
+                vm.ShowToast("Nothing to import", "Drop a torrent, a sources file, a source pack (.dll), or the folder one was unpacked to.");
                 return;
             }
             e.Handled = true;

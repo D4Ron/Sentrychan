@@ -245,6 +245,13 @@
         <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     </Style>
 
+    <!-- A panel that is one big button: poster to the left, words to the right -->
+    <Style Selector="Button.strip">
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource InkBrush}"/>
+        <Setter Property="BorderThickness" Value="2"/><Setter Property="Padding" Value="0"/><Setter Property="ClipToBounds" Value="False"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+
     <!-- Posters: a printed panel that lifts off the page -->
     <Style Selector="Border.tile">
         <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource InkBrush}"/>
@@ -472,14 +479,14 @@
         <Setter Property="Background"      Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
     </Style>
-    <Style Selector="ListBoxItem">
+    <Style Selector="ListBox:not(.tabs) ListBoxItem">
         <Setter Property="Foreground"   Value="{DynamicResource TextPrimaryBrush}"/>
         <Setter Property="CornerRadius" Value="4"/>
     </Style>
-    <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
+    <Style Selector="ListBox:not(.tabs) ListBoxItem:selected /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
     </Style>
-    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter">
+    <Style Selector="ListBox:not(.tabs) ListBoxItem:pointerover /template/ ContentPresenter">
         <Setter Property="Background" Value="#18FFFFFF"/>
     </Style>
 

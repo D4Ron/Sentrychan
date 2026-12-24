@@ -181,6 +181,7 @@ public class AnimeApiService : IAnimeApiService
     public async Task<AnimeResult?> GetAnimeByIdAsync(
         int malId, CancellationToken ct = default)
     {
+        if (malId <= 0) return null; // an entry of the user's own; nobody online knows it
         var aniListKey = $"al_anime2_{malId}";
         if (_memoryCache.TryGetValue(aniListKey, out AnimeResult? fresh) && fresh != null)
             return fresh;

@@ -271,27 +271,35 @@
                         <StackPanel Spacing="24" Margin="24,16">
 
                             <!-- Category filter chips -->
-                            <ListBox ItemsSource="{Binding LibraryCategories}"
-                                     SelectedItem="{Binding LibraryCategory}"
-                                     Background="Transparent" Padding="0" Margin="0,0,0,-8">
+                            <ListBox Classes="tabs" ItemsSource="{Binding LibraryCategories}"
+                                     SelectedItem="{Binding LibraryCategory}" Margin="0,0,0,-8">
                                 <ListBox.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <StackPanel Orientation="Horizontal" Spacing="6"/>
                                     </ItemsPanelTemplate>
                                 </ListBox.ItemsPanel>
-                                <ListBox.Styles>
-                                    <Style Selector="ListBoxItem">
-                                        <Setter Property="Padding" Value="14,6"/>
-                                        <Setter Property="CornerRadius" Value="4"/>
-                                        <Setter Property="FontSize" Value="12"/>
-                                    </Style>
-                                    <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
-                                        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-                                        <Setter Property="CornerRadius" Value="4"/>
-                                    </Style>
-                                </ListBox.Styles>
                             </ListBox>
 
+                            <StackPanel Spacing="12" IsVisible="{Binding ShowKeepWatching}">
+                                <TextBlock Classes="h2" Text="Keep watching"/>
+                                <ItemsControl ItemsSource="{Binding KeepWatching}">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="14" LineSpacing="14"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:KeepWatchingVm">
+                                            <Button Classes="strip" Width="292" Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).KeepWatchingCommand}" CommandParameter="{Binding}">
+                                                <Grid ColumnDefinitions="62,*" Height="86">
+                                                    <controls:AsyncImage Url="{Binding PosterPath}" Stretch="UniformToFill" DecodeWidth="140"/>
+                                                    <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center" Spacing="2">
+                                                        <TextBlock Text="{Binding Title}" FontWeight="ExtraBold" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Classes="hint" Text="{Binding Where}"/>
+                                                        <TextBlock Text="{Binding Action}" FontSize="12.5" FontWeight="ExtraBold" Foreground="{DynamicResource AccentLightBrush}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
                             <StackPanel Spacing="12" IsVisible="{Binding ShowRecentSection}">
                                 <TextBlock Classes="h2" Text="Just added"/>
                                 <ItemsControl Classes="shelf" ItemsSource="{Binding RecentList}"/>
@@ -337,10 +345,10 @@
                             </StackPanel>
 
                             <!-- Empty / loading state -->
-                            <TextBlock Grid.Row="1" Text="{Binding AiringTodayStatus}"
-                                       IsVisible="{Binding !HasAiringToday}"
-                                       Margin="16,8,16,0" FontSize="12" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource TextTertiaryBrush}"/>
+                            <StackPanel Grid.Row="1" IsVisible="{Binding !HasAiringToday}" Margin="16,26,16,0" Spacing="10">
+                                <controls:PixelSprite Pose="Sleep" Scale="2" HorizontalAlignment="Center"/>
+                                <TextBlock Classes="hint" Text="{Binding AiringTodayStatus}" TextWrapping="Wrap" TextAlignment="Center"/>
+                            </StackPanel>
 
                             <!-- The inset is the list's margin, not the ScrollViewer's padding: padding
                                  there wasn't taken off the rows' width, so each row overflowed by it

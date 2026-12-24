@@ -24,7 +24,12 @@ public static class PlayerLauncher
         if (playlist.Count == 0 || App.Services == null) return;
         var item = playlist[Math.Clamp(startIndex, 0, playlist.Count - 1)];
 
-        if (item.FilePath != null && await TryExternalAsync(item.FilePath)) return;
+        if (item.FilePath != null && await TryExternalAsync(item.FilePath))
+        {
+            // Another program doesn't say how far it got. Opening an episode is the best sign there is.
+            if (item.SeriesId is { } show) await WatchTracker.SaveAsync(show, item.Episode, seen: true);
+            return;
+        }
 
         var vault = App.Services.GetService<VaultService>();
         if (item.VaultId != null && vault != null) await vault.EnsureReadyAsync();
@@ -36,8 +41,8 @@ public static class PlayerLauncher
         }.Show();
     }
 
-    public static Task PlayFileAsync(string path) =>
-        PlayAsync([new PlaybackItem(System.IO.Path.GetFileNameWithoutExtension(path), FilePath: path)]);
+    public static Task PlayFileAsync(string path, int? seriesId = null, int episode = 0) =>
+        PlayAsync([new PlaybackItem(System.IO.Path.GetFileNameWithoutExtension(path), FilePath: path, SeriesId: seriesId, Episode: episode)]);
 
     private static async Task<bool> TryExternalAsync(string path)
     {

@@ -129,7 +129,7 @@
 
                                 <!-- The show's way in, and a season's own actions: a card can only offer one season. -->
                                 <Button Content="{Binding ContinueText}" Classes="accent" Margin="0,8,0,0" HorizontalAlignment="Left" Padding="18,8"
-                                        Command="{Binding ContinueCommand}" IsVisible="{Binding IsShowView}"/>
+                                        Command="{Binding ContinueCommand}" IsVisible="{Binding CanContinue}"/>
                                 <WrapPanel Margin="0,8,0,0" IsVisible="{Binding IsSeasonView}">
                                     <ToggleSwitch IsChecked="{Binding Series.MonitoringState, Converter={StaticResource MonitoringStateToBoolConverter}, Mode=OneWay}"
                                                   Command="{Binding ToggleMonitoringCommand}" OnContent="Following" OffContent="Not followed"
@@ -140,6 +140,8 @@
                                     <Button Content="Download All Episodes…" Classes="ghost" Padding="12,6" Margin="0,0,8,8"
                                             Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).DownloadAllMissingCommand}"
                                             CommandParameter="{Binding Series}"/>
+                                    <Button Content="Add a torrent…" Classes="ghost" Padding="12,6" Margin="0,0,8,8"
+                                            Command="{Binding AddOwnCommand}" ToolTip.Tip="Your own torrent or magnet, filed into this show"/>
                                     <Button Content="Remove this season" Classes="ghost" Padding="12,6" Margin="0,0,8,8"
                                             IsVisible="{Binding HasOtherSeasons}"
                                             Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RemoveSeasonCommand}"
@@ -237,14 +239,9 @@
                     <StackPanel Spacing="14" IsVisible="{Binding IsSeasonView}">
                         <TextBlock Text="Episodes" Classes="h2" FontSize="20"/>
 
-                        <!-- Separate TextBlocks: inline Run bindings show nothing in this app. -->
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="Currently at episode " FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                            <TextBlock Text="{Binding CurrentEpisode}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentLightBrush}"/>
-                            <TextBlock Text="{Binding CurrentAbsoluteText}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                            <TextBlock Text=" of " FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                            <TextBlock Text="{Binding TotalEpisodesDisplay}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                            <TextBlock Text="  —  click a tile to set your progress, right-click to play" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="body" Text="{Binding PlaceText}"/>
+                            <TextBlock Classes="hint" Text="Click an episode to play it, or to look for it when it isn't here. Right-click for more."/>
                         </StackPanel>
 
                         <ItemsControl ItemsSource="{Binding EpisodeGrid}">
@@ -263,7 +260,7 @@
                                             ToolTip.Tip="{Binding TooltipText}"
                                             BorderBrush="{DynamicResource AccentLightBrush}"
                                             BorderThickness="{Binding IsCurrentEpisode, Converter={StaticResource BoolToThicknessConverter}}"
-                                            Command="{Binding $parent[UserControl].DataContext.SetCurrentEpisodeCommand}"
+                                            Command="{Binding $parent[UserControl].DataContext.OpenEpisodeCommand}"
                                             CommandParameter="{Binding EpisodeNumber}">
                                         <Button.Template>
                                             <ControlTemplate>
@@ -290,10 +287,20 @@
                                                           Command="{Binding $parent[UserControl].DataContext.WatchTogetherCommand}"
                                                           CommandParameter="{Binding EpisodeNumber}"/>
                                                 <Separator/>
-                                                <MenuItem Header="Mark as Downloaded"
+                                                <MenuItem Header="{Binding SeenText}"
+                                                          Command="{Binding $parent[UserControl].DataContext.ToggleSeenCommand}"
+                                                          CommandParameter="{Binding EpisodeNumber}"/>
+                                                <MenuItem Header="Watched up to here"
+                                                          Command="{Binding $parent[UserControl].DataContext.SeenUpToCommand}"
+                                                          CommandParameter="{Binding EpisodeNumber}"/>
+                                                <Separator/>
+                                                <MenuItem Header="Only download what comes after this"
+                                                          Command="{Binding $parent[UserControl].DataContext.SetCurrentEpisodeCommand}"
+                                                          CommandParameter="{Binding EpisodeNumber}"/>
+                                                <MenuItem Header="Mark as downloaded"
                                                           Command="{Binding $parent[UserControl].DataContext.MarkEpisodeDownloadedCommand}"
                                                           CommandParameter="{Binding EpisodeNumber}"/>
-                                                <MenuItem Header="Mark as Missing"
+                                                <MenuItem Header="Mark as missing"
                                                           Command="{Binding $parent[UserControl].DataContext.MarkEpisodeMissingCommand}"
                                                           CommandParameter="{Binding EpisodeNumber}"/>
                                             </ContextMenu>
@@ -324,7 +331,7 @@
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,0">
                                 <Border Width="14" Height="4" CornerRadius="2" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
-                                <TextBlock Text="On disk" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                <TextBlock Text="Here, not watched yet" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,0">
                                 <Border Width="14" Height="4" CornerRadius="2" Background="{DynamicResource StatusAmberBrush}" VerticalAlignment="Center"/>
@@ -332,11 +339,11 @@
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,0">
                                 <Border Width="14" Height="4" CornerRadius="2" Background="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
-                                <TextBlock Text="Watched, not on disk" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                <TextBlock Text="Watched, no longer on disk" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <Border Width="14" Height="4" CornerRadius="2" Background="{DynamicResource StatusRedBrush}" VerticalAlignment="Center"/>
-                                <TextBlock Text="Missing" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                <TextBlock Text="Not here" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
                             </StackPanel>
                         </WrapPanel>
                     </StackPanel>
@@ -347,7 +354,7 @@
                             <Grid ColumnDefinitions="*, *">
                                 <!-- Watch History -->
                                 <StackPanel Grid.Column="0" Spacing="12" Margin="0,0,20,0">
-                                    <TextBlock Text="Watch History" FontSize="16" FontWeight="Bold"/>
+                                    <TextBlock Text="Watched" FontSize="16" FontWeight="Bold"/>
                                     <ItemsControl ItemsSource="{Binding WatchHistoryShown}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
@@ -365,7 +372,7 @@
 
                                 <!-- Download History -->
                                 <StackPanel Grid.Column="1" Spacing="12" Margin="20,0,0,0">
-                                    <TextBlock Text="Download History" FontSize="16" FontWeight="Bold"/>
+                                    <TextBlock Text="Downloaded" FontSize="16" FontWeight="Bold"/>
                                     <ItemsControl ItemsSource="{Binding DownloadHistoryShown}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>

@@ -222,7 +222,7 @@ public class SupabaseAccountService : IAccountService, IAsyncDisposable
 
         try
         {
-            var entries = series.Where(s => !s.IsCensored).Select(s => new CloudSeriesEntry
+            var entries = series.Where(s => s is { IsCensored: false, MalId: > 0 }).Select(s => new CloudSeriesEntry
             {
                 UserId         = _currentUser.Id,
                 MalId          = s.MalId,

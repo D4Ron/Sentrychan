@@ -75,7 +75,10 @@ public sealed class SeasonCardVm : ViewModelBase
 
     public bool HasDetail => Detail.Length > 0;
 
-    private int? Left => Item.Row is { TotalEpisodes: > 0 and var total } row ? total - Math.Max(0, row.LastEpisodeNumber) : null;
+    /// <summary>What has been watched of it.</summary>
+    public WatchState Watched { get; init; } = WatchState.None;
+
+    private int? Left => Item.Row is { TotalEpisodes: > 0 and var total } ? Watched.Left(total) : null;
 
     /// <summary>All caught up: the check mark on the poster.</summary>
     public bool IsFinished => Left <= 0;
@@ -84,7 +87,7 @@ public sealed class SeasonCardVm : ViewModelBase
     public string? LeftText => Left is > 0 and var left ? left.ToString() : null;
     public bool HasLeft => Left > 0;
 
-    public double Progress => Item.Row is { TotalEpisodes: > 0 and var total } row ? Math.Clamp(100.0 * row.LastEpisodeNumber / total, 0, 100) : 0;
+    public double Progress => Item.Row is { TotalEpisodes: > 0 and var total } ? 100.0 * (total - Watched.Left(total)) / total : 0;
     public bool HasProgress => Progress is > 0 and < 100;
 
     public bool CanAdd => Item.Row == null && Item.Entry != null;
@@ -259,6 +262,9 @@ public class SeriesDetailViewModel : ViewModelBase
     /// <summary>Opens another season of this show; set by the main window.</summary>
     public Func<Series, Task>? OpenSeason { get; init; }
 
+    /// <summary>The dialog for the user's own torrents, with this show chosen.</summary>
+    public Func<Series, Task>? AddOwn { get; init; }
+
     /// <summary>Takes an episode to the watch party page.</summary>
     public Func<Series, int, Task>? WatchTogether { get; init; }
 
@@ -392,15 +398,41 @@ public class SeriesDetailViewModel : ViewModelBase
         }
     }
 
-    /// <summary>"Season 4": where the show page's main button leads.</summary>
-    public string ContinueText => $"Go to {MyCard?.Label ?? "this season"}";
+    private WatchPlace? _place;
+
+    /// <summary>"Continue season 2, episode 8": the page's main button plays where you are.</summary>
+    public string ContinueText
+    {
+        get
+        {
+            if (_place is not { } at) return IsShowView ? $"Go to {MyCard?.Label ?? "this season"}" : "Play episode 1";
+            var season = HasSeasonTabs && (IsShowView || at.Season.Id != Series.Id)
+                ? SeasonTabs.FirstOrDefault(t => t.Item.Row?.Id == at.Season.Id)?.Label is { } label ? $"{label.ToLowerInvariant()}, " : "" : "";
+            return $"{(at.IsStarted ? "Continue" : "Play")} {season}episode {at.Episode}";
+        }
+    }
+
+    /// <summary>"You're at episode 8 of 12." Says what's known, and nothing about what was downloaded.</summary>
+    public string PlaceText
+    {
+        get
+        {
+            var total = Series.TotalEpisodes;
+            if (_state.Seen.Count == 0 && _state.Started == null) return "Not started yet.";
+            if (_state.Next(total) is not { } next) return "You've watched all of it.";
+            var of = total is > 0 ? $" of {total}" : "";
+            return _state.Started == next ? $"You stopped in the middle of episode {next}{of}." : $"Next up is episode {next}{of}.";
+        }
+    }
+
+    private WatchState _state = WatchState.None;
 
     private void RaiseHero()
     {
         foreach (var name in new[]
                  {
                      nameof(HeroTitle), nameof(PageLabel), nameof(HeroEyebrow), nameof(HasEyebrow), nameof(HeroPoster), nameof(HeroSynopsis),
-                     nameof(BannerUrl), nameof(HasBanner), nameof(NoBanner), nameof(HeroGenres), nameof(HeroMeta), nameof(ContinueText),
+                     nameof(BannerUrl), nameof(HasBanner), nameof(NoBanner), nameof(HeroGenres), nameof(HeroMeta), nameof(ContinueText), nameof(PlaceText), nameof(CanContinue),
                      nameof(HasFamilyLine), nameof(ShowRecommendations),
                  })
             this.RaisePropertyChanged(name);
@@ -560,10 +592,15 @@ public class SeriesDetailViewModel : ViewModelBase
         MarkEpisodeMissingCommand = ReactiveCommand.CreateFromTask<int>(MarkEpisodeMissingAsync);
         SetCurrentEpisodeCommand = ReactiveCommand.CreateFromTask<int>(SetCurrentEpisodeAsync);
         PlayEpisodeCommand = ReactiveCommand.CreateFromTask<int>(PlayEpisodeAsync);
+        AddOwnCommand = ReactiveCommand.CreateFromTask(() => AddOwn?.Invoke(Series) ?? Task.CompletedTask);
         WatchTogetherCommand = ReactiveCommand.CreateFromTask<int>(ep => WatchTogether?.Invoke(Series, ep) ?? Task.CompletedTask);
         OpenSeasonTabCommand = ReactiveCommand.CreateFromTask<SeasonCardVm>(OpenSeasonTabAsync);
         ShowOverviewCommand = ReactiveCommand.Create(() => { Page = ShowPage.Show; });
-        ContinueCommand = ReactiveCommand.Create(() => { Page = ShowPage.Season; });
+        ContinueCommand = ReactiveCommand.CreateFromTask(ContinueAsync);
+        SeenUpToCommand = ReactiveCommand.CreateFromTask<int>((ep, ct) => ChangeWatchedAsync(db => WatchProgress.SeenUpToAsync(db, Series.Id, ep, ct), ct));
+        ToggleSeenCommand = ReactiveCommand.CreateFromTask<int>((ep, ct) => ChangeWatchedAsync(db => _state.Seen.Contains(ep)
+            ? WatchProgress.NotSeenAsync(db, Series.Id, ep, ct) : WatchProgress.RecordAsync(db, Series.Id, ep, seen: true, ct: ct), ct));
+        OpenEpisodeCommand = ReactiveCommand.CreateFromTask<int>(OpenEpisodeAsync);
         PlayFileCommand = ReactiveCommand.CreateFromTask<ShowFileVm>(PlayFileAsync);
 
         _ = InitializeAsync(CancellationToken.None);
@@ -604,7 +641,13 @@ public class SeriesDetailViewModel : ViewModelBase
             var items = await Task.Run(() => ShowLibrary.Seasons(series, rows, SeasonLayout.Resolver, library), ct);
             var showPoster = items.Where(i => i.Kind == ShowSeasonKind.Season)
                 .Select(i => i.Row?.PosterPath is { Length: > 0 } own ? own : i.Entry?.PictureUrl).FirstOrDefault(p => !string.IsNullOrEmpty(p));
-            SeasonTabs = new ObservableCollection<SeasonCardVm>(items.Select(i => new SeasonCardVm(i, i.Row?.Id == series.Id, showPoster)));
+            var watched = await WatchProgress.LoadAsync(db, ct);
+            _place = WatchProgress.PlaceIn(items.Select(i => i.Row).OfType<Series>().ToList(), watched);
+            SeasonTabs = new ObservableCollection<SeasonCardVm>(items.Select(i => new SeasonCardVm(i, i.Row?.Id == series.Id, showPoster)
+            {
+                Watched = i.Row is { } row && watched.TryGetValue(row.Id, out var state) ? state : WatchState.None,
+            }));
+            RaiseHero();
             if (IsShowView && !HasSeasonTabs) Page = ShowPage.Season;
         }
         catch (OperationCanceledException) { }
@@ -624,6 +667,12 @@ public class SeriesDetailViewModel : ViewModelBase
     public ReactiveCommand<SeasonCardVm, Unit> OpenSeasonTabCommand { get; }
     public ReactiveCommand<Unit, Unit> ShowOverviewCommand { get; }
     public ReactiveCommand<Unit, Unit> ContinueCommand { get; }
+    public ReactiveCommand<int, Unit> SeenUpToCommand { get; }
+    public ReactiveCommand<int, Unit> ToggleSeenCommand { get; }
+    /// <summary>A click on a tile: plays the episode, or looks for it when it isn't here.</summary>
+    public ReactiveCommand<int, Unit> OpenEpisodeCommand { get; }
+    public Func<Series, int, Task>? LookForEpisode { get; init; }
+    public bool CanContinue => Series.Id > 0 && !IsFolderView && (IsShowView || _state.Next(Series.TotalEpisodes) != null);
     public ReactiveCommand<ShowFileVm, Unit> PlayFileCommand { get; }
 
     public async Task OpenSeasonTabAsync(SeasonCardVm tab, CancellationToken ct)
@@ -760,8 +809,8 @@ public class SeriesDetailViewModel : ViewModelBase
     {
         using var db = await _dbFactory.CreateDbContextAsync(ct);
         var history = await db.WatchHistory
-            .Where(w => w.SeriesId == Series.Id)
-            .OrderByDescending(w => w.WatchedAt)
+            .Where(w => w.SeriesId == Series.Id && w.Source != WatchSource.Manual)
+            .OrderByDescending(w => w.WatchedAt).ThenByDescending(w => w.EpisodeNumber)
             .ToListAsync(ct);
         
         WatchHistory.Clear();
@@ -813,6 +862,7 @@ public class SeriesDetailViewModel : ViewModelBase
     public ReactiveCommand<int, System.Reactive.Unit> MarkEpisodeMissingCommand { get; }
     public ReactiveCommand<int, System.Reactive.Unit> SetCurrentEpisodeCommand { get; }
     public ReactiveCommand<int, System.Reactive.Unit> PlayEpisodeCommand { get; }
+    public ReactiveCommand<System.Reactive.Unit, System.Reactive.Unit> AddOwnCommand { get; private set; } = null!;
     public ReactiveCommand<int, System.Reactive.Unit> WatchTogetherCommand { get; private set; } = null!;
 
     private string? _playStatus;
@@ -832,7 +882,7 @@ public class SeriesDetailViewModel : ViewModelBase
         {
             if (!files.TryGetValue(ep, out var path)) continue;
             if (ep == episode) start = playlist.Count;
-            playlist.Add(new PlaybackItem($"{Series.Title} · Episode {ep}", FilePath: path));
+            playlist.Add(new PlaybackItem($"{Series.Title} · Episode {ep}", FilePath: path, SeriesId: Series.Id, Episode: ep));
         }
 
         if (start < 0)
@@ -864,13 +914,25 @@ public class SeriesDetailViewModel : ViewModelBase
                                                   ?? new Dictionary<int, string>();
         var jobByEpisode = jobs.GroupBy(j => j.EpisodeNumber).ToDictionary(g => g.Key, g => g.First());
 
+        // Played to the end before the app kept track of that: the player's own memory of the file says so.
+        var states = await WatchProgress.LoadAsync(db, ct);
+        _state = states.GetValueOrDefault(series.Id) ?? WatchState.None;
+        var remembered = onDisk.Where(f => !_state.Seen.Contains(f.Key) && _state.Started != f.Key
+                && PlaybackPositionStore.Get(f.Value) is { Duration: > 0 } p && p.Position / p.Duration >= WatchProgress.SeenAt).Select(f => f.Key).ToList();
+        if (remembered.Count > 0 && series.Id > 0)
+        {
+            foreach (var ep in remembered) await WatchProgress.RecordAsync(db, series.Id, ep, seen: true, at: series.AddedAt, ct: ct);
+            _state = (await WatchProgress.LoadAsync(db, ct)).GetValueOrDefault(series.Id) ?? WatchState.None;
+        }
+        var next = _state.Seen.Count > 0 || _state.Started != null ? _state.Next(series.TotalEpisodes) : null;
+
         var tiles = new List<EpisodeStatusVm>(total);
         for (int ep = 1; ep <= total; ep++)
         {
             jobByEpisode.TryGetValue(ep, out var job);
             var here = manuallyMarked.Contains(ep) || onDisk.ContainsKey(ep);
             var status =
-                ep <= series.LastEpisodeNumber ? (here ? EpisodeStatus.Watched : EpisodeStatus.NotOnDisk)
+                _state.Seen.Contains(ep) ? (here ? EpisodeStatus.Watched : EpisodeStatus.NotOnDisk)
                 : here ? EpisodeStatus.Downloaded
                 : job is { Status: JobStatus.Pending or JobStatus.Downloading } ? EpisodeStatus.Pending
                 : EpisodeStatus.Missing;
@@ -879,12 +941,48 @@ public class SeriesDetailViewModel : ViewModelBase
             {
                 EpisodeNumber = ep,
                 Status = status,
-                IsCurrentEpisode = ep == series.LastEpisodeNumber,
+                IsCurrentEpisode = ep == next,
+                IsSkipped = !here && ep <= series.LastEpisodeNumber && !_state.Seen.Contains(ep),
                 DownloadedAt = job?.CompletedAt,
                 Absolute = _absoluteOffset is { } offset ? offset + ep : null,
             });
         }
         EpisodeGrid = new ObservableCollection<EpisodeStatusVm>(tiles);
+        RaiseHero();
+    }
+
+    private async Task ChangeWatchedAsync(Func<AppDbContext, Task> change, CancellationToken ct)
+    {
+        await using (var db = await _dbFactory.CreateDbContextAsync(ct)) await change(db);
+        WatchTracker.Raise(Series.Id);
+        await RefreshWatchedAsync(ct);
+    }
+
+    /// <summary>Something was watched while this page was open.</summary>
+    public async Task RefreshWatchedAsync(CancellationToken ct = default)
+    {
+        await LoadWatchHistoryAsync(ct);
+        await BuildEpisodeGridAsync(Series, DownloadHistory.ToList(), ct);
+        await LoadSeasonTabsAsync(ct);
+    }
+
+    private async Task ContinueAsync(CancellationToken ct)
+    {
+        if (_place is { } at && at.Season.Id != Series.Id && OpenSeason != null)
+        {
+            // Another season's page takes over; it opens where you are, with the button to go on.
+            await OpenSeason(at.Season);
+            return;
+        }
+        if (IsShowView) Page = ShowPage.Season;
+        if (_place != null || !HasSeasonTabs) await PlayEpisodeAsync(_place?.Episode ?? 1, ct);
+    }
+
+    private async Task OpenEpisodeAsync(int episode, CancellationToken ct)
+    {
+        if (await _fileLocator.FindVideoFileAsync(Series.Title, episode, ct) != null) await PlayEpisodeAsync(episode, ct);
+        else if (LookForEpisode != null && Series.Id > 0) await LookForEpisode(Series, episode);
+        else PlayStatus = $"Episode {episode} isn't on disk.";
     }
 
     private async Task MarkEpisodeDownloadedAsync(int ep, CancellationToken ct)
@@ -937,8 +1035,8 @@ public class SeriesDetailViewModel : ViewModelBase
 
     private async Task SetCurrentEpisodeAsync(int clickedEp, CancellationToken ct)
     {
-        int newLastEpisode = clickedEp <= Series.LastEpisodeNumber ? clickedEp - 1 : clickedEp;
-        newLastEpisode = Math.Max(0, newLastEpisode);
+        // Everything up to it counts as had: feeds only bring what comes after.
+        var newLastEpisode = Math.Max(0, clickedEp);
 
         using var db = await _dbFactory.CreateDbContextAsync(ct);
         var series = await db.Series.FindAsync(Series.Id);
@@ -950,7 +1048,6 @@ public class SeriesDetailViewModel : ViewModelBase
         Series.LastEpisodeNumber = newLastEpisode;
         this.RaisePropertyChanged(nameof(CurrentEpisode));
         this.RaisePropertyChanged(nameof(CurrentAbsoluteText));
-        
         await BuildEpisodeGridAsync(Series, DownloadHistory.ToList(), ct);
     }
 }

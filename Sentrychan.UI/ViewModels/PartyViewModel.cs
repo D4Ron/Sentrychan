@@ -306,7 +306,8 @@ public sealed class PartyViewModel : ViewModelBase
     // ── Getting in ─────────────────────────────────────────────────
 
     private PartyMedia MediaFor(Series show, int episode) =>
-        new() { Title = show.Title, MalId = show.MalId, Episode = episode, FileName = _myFile == null ? null : Path.GetFileName(_myFile), Shared = !IsOnline && ShareFile && _myFile != null };
+        new() { Title = show.Title, MalId = Math.Max(0, show.MalId), // an entry of my own has a number only I know
+             Episode = episode, FileName = _myFile == null ? null : Path.GetFileName(_myFile), Shared = !IsOnline && ShareFile && _myFile != null };
 
     /// <summary>From an episode's menu: this one, together.</summary>
     public async Task PrepareAsync(Series show, int episode)
@@ -600,8 +601,18 @@ public sealed class PartyViewModel : ViewModelBase
         finally { _looking = false; RaisePlayer(); }
     }
 
+    /// <summary>The library's entry for what's playing, if there is one: watching together counts too.</summary>
+    private int? _myEntry;
+
     private async Task OpenAsync(string source)
     {
+        _myEntry = null;
+        if (_room?.Media is { } now)
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            _myEntry = await db.Series.Where(s => now.MalId > 0 ? s.MalId == now.MalId : s.Title == now.Title).Select(s => (int?)s.Id).FirstOrDefaultAsync();
+            WatchTracker.Begin(_myEntry, now.Episode);
+        }
         await Player.OpenAsync(source);
         Player.Volume = Volume;
         if (_room != null) await _room.ReportAsync(hasVideo: HasVideo);
@@ -621,6 +632,7 @@ public sealed class PartyViewModel : ViewModelBase
         var (at, length) = (r.Position, Player.Length);
         TimeText = length > 0 ? $"{Clock(at)} / {Clock(length)}" : Clock(at);
         if (length > 0) Seek = Math.Clamp(at / length * 1000, 0, 1000);
+        if (HasVideo && r.IsPlaying) WatchTracker.Report(_myEntry, r.Media?.Episode ?? 0, at, length);
         // The episode may have been downloaded meanwhile.
         if (NeedsVideo && !IsHost && Player.Problem == null && r.Media is { } m && DateTime.UtcNow - _lookedAt > LookAgainEvery) _ = FindVideoAsync(m);
         if (NeedsVideo && IsHost && Player.Problem == null && r.Media is { } h && DateTime.UtcNow - _lookedAt > LookAgainEvery) _ = FindMineAgainAsync(h);
@@ -655,7 +667,7 @@ public sealed class PartyViewModel : ViewModelBase
     {
         if (_room is not { IsHost: true, Media: { } media }) return;
         await using var db = await _dbFactory.CreateDbContextAsync();
-        var show = await db.Series.AsNoTracking().FirstOrDefaultAsync(s => s.MalId == media.MalId);
+        var show = await db.Series.AsNoTracking().FirstOrDefaultAsync(s => media.MalId > 0 ? s.MalId == media.MalId : s.Title == media.Title);
         if (show != null) await ChangeToAsync(show, media.Episode + 1);
     }
 

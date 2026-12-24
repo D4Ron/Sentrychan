@@ -239,7 +239,7 @@ public class DownloadsViewModel : ViewModelBase
         RetryCommand = ReactiveCommand.CreateFromTask<DownloadJobRowVm>(r => _queue!.RetryAsync([r.Id]));
         FindAnotherCommand = ReactiveCommand.CreateFromTask<DownloadJobRowVm>(r => FindAnother?.Invoke(r.Job) ?? Task.CompletedTask);
         RemoveCommand = ReactiveCommand.CreateFromTask<DownloadJobRowVm>(r => _queue!.RemoveAsync([r.Id]));
-        PlayCommand = ReactiveCommand.CreateFromTask<DownloadJobRowVm>(r => PlayerLauncher.PlayFileAsync(r.FilePath!));
+        PlayCommand = ReactiveCommand.CreateFromTask<DownloadJobRowVm>(r => PlayerLauncher.PlayFileAsync(r.FilePath!, r.Job.SeriesId, r.Job.EpisodeNumber));
         OpenFolderCommand = ReactiveCommand.Create<DownloadJobRowVm>(r => ShellLauncher.Reveal(r.FilePath));
         CopyLinkCommand = ReactiveCommand.CreateFromTask<DownloadJobRowVm>(CopyLinkAsync);
 

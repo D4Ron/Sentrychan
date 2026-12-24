@@ -35,15 +35,11 @@
                     <TextBlock Text="CENSORED" FontFamily="{StaticResource DisplayFont}" FontSize="13" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
             </Panel>
-            <ProgressBar Classes="edge" Minimum="0" Maximum="{Binding TotalEpisodes, TargetNullValue=1}" Value="{Binding LastEpisodeNumber}"/>
+            <ProgressBar Classes="edge" Minimum="0" Maximum="{Binding TotalEpisodes, TargetNullValue=1}" Value="{Binding SeenCount}"/>
             <StackPanel Margin="10,7,10,9" Spacing="1">
                 <TextBlock Text="{Binding CardTitle}" FontSize="13" FontWeight="ExtraBold" TextTrimming="CharacterEllipsis" MaxLines="1"/>
                 <Grid ColumnDefinitions="*,Auto">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Classes="pixel" Text="{Binding LastEpisodeNumber, StringFormat='EP {0}'}" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                        <TextBlock Classes="pixel" Text="{Binding TotalEpisodes, StringFormat=' / {0}'}" Foreground="{DynamicResource TextTertiaryBrush}"
-                                   IsVisible="{Binding TotalEpisodes, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-                    </StackPanel>
+                    <TextBlock Classes="hint" Text="{Binding PlaceText}" TextTrimming="CharacterEllipsis"/>
                     <!-- Airing, finished or not out yet; nothing when unknown -->
                     <Border Grid.Column="1" Width="9" Height="9" VerticalAlignment="Center" ToolTip.Tip="{Binding AiringStatus}"
                             Background="{Binding AiringStatus, Converter={x:Static converters:AiringStatusToDotBrushConverter.Instance}}"/>

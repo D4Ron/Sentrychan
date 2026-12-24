@@ -652,6 +652,7 @@ public class MainWindowViewModel : ViewModelBase,
     private void RaiseSectionVisibility()
     {
         this.RaisePropertyChanged(nameof(ShowRecentSection));
+        this.RaisePropertyChanged(nameof(ShowKeepWatching));
         this.RaisePropertyChanged(nameof(ShowAiringSection));
         this.RaisePropertyChanged(nameof(ShowCompletedSection));
         this.RaisePropertyChanged(nameof(ShowOtherSection));
@@ -725,7 +726,7 @@ public class MainWindowViewModel : ViewModelBase,
         set => this.RaiseAndSetIfChanged(ref _hasAiringToday, value);
     }
 
-    private string _airingTodayStatus = "Loading…";
+    private string _airingTodayStatus = "Looking at the schedule…";
     public string AiringTodayStatus
     {
         get => _airingTodayStatus;
@@ -746,7 +747,8 @@ public class MainWindowViewModel : ViewModelBase,
 
         try
         {
-            var entries = await schedule.GetTodayAsync();
+            // A dead connection can take minutes to give up; the rail should say so sooner.
+            var entries = await schedule.GetTodayAsync().WaitAsync(TimeSpan.FromSeconds(45));
             var resolver = App.Services?.GetService(typeof(ITitleResolverService)) as ITitleResolverService;
 
             var rows = new List<AiringTodayRowVm>();
@@ -779,7 +781,7 @@ public class MainWindowViewModel : ViewModelBase,
                 AiringTodayList.Clear();
                 foreach (var row in ordered) AiringTodayList.Add(row);
                 HasAiringToday = AiringTodayList.Count > 0;
-                AiringTodayStatus = AiringTodayList.Count > 0 ? string.Empty : "Nothing releasing today.";
+                AiringTodayStatus = AiringTodayList.Count > 0 ? string.Empty : "Nothing airs today.";
                 this.RaisePropertyChanged(nameof(TodayLabel));
             });
         }
@@ -787,7 +789,7 @@ public class MainWindowViewModel : ViewModelBase,
         {
             Console.WriteLine($"[AiringToday] load failed: {ex.Message}");
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                AiringTodayStatus = "Couldn't load the schedule.");
+                AiringTodayStatus = "The schedule didn't answer. I'll try again later.");
         }
     }
 
@@ -896,12 +898,56 @@ public class MainWindowViewModel : ViewModelBase,
             return total == 1 ? "1 show" : $"{total} shows";
         }
     }
-    public ObservableCollection<Series> ContinueWatchingList { get; } = [];
-    private bool _hasContinueWatching;
-    public bool HasContinueWatching
+    /// <summary>Shows in the middle of being watched, whose next episode is here. Latest first.</summary>
+    public ObservableCollection<KeepWatchingVm> KeepWatching { get; } = [];
+    public bool ShowKeepWatching => KeepWatching.Count > 0 && LibraryCategory == "All" && string.IsNullOrWhiteSpace(LibrarySearchText);
+    public ReactiveCommand<KeepWatchingVm, Unit> KeepWatchingCommand => _keepWatchingCommand ??= ReactiveCommand.CreateFromTask<KeepWatchingVm>(async w =>
     {
-        get => _hasContinueWatching;
-        set => this.RaiseAndSetIfChanged(ref _hasContinueWatching, value);
+        await OpenSeriesDetailsAsync(w.Season, onSeason: true);
+        SeriesDetailVm?.OpenEpisodeCommand.Execute(w.Episode).Subscribe();
+    });
+    private ReactiveCommand<KeepWatchingVm, Unit>? _keepWatchingCommand;
+
+    private IReadOnlyDictionary<int, Sentrychan.Core.Library.WatchState> _watched = new Dictionary<int, Sentrychan.Core.Library.WatchState>();
+
+    /// <summary>An episode was watched somewhere: the library's cards and shelf follow.</summary>
+    private async Task WatchedChangedAsync(int seriesId)
+    {
+        await LoadWatchedAsync();
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            RebuildLibraryLists();
+            if (IsShowingSeriesDetail && SeriesDetailVm is { } page && page.Series.Id == seriesId) await page.RefreshWatchedAsync();
+        });
+    }
+
+    private async Task LoadWatchedAsync()
+    {
+        if (_dbContextFactory == null) return;
+        try
+        {
+            await using var db = await _dbContextFactory.CreateDbContextAsync();
+            _watched = await Sentrychan.Core.Library.WatchProgress.LoadAsync(db);
+        }
+        catch (Exception ex) { Console.WriteLine($"[Library] watched episodes not loaded: {ex.Message}"); }
+    }
+
+    private void RebuildKeepWatching(IEnumerable<Sentrychan.Core.Library.ShowGroup> shows)
+    {
+        KeepWatching.Clear();
+        var open = new List<(DateTime At, KeepWatchingVm Card)>();
+        foreach (var show in shows)
+        {
+            if (show.Seasons.Any(x => x.IsCensored)) continue;
+            if (Sentrychan.Core.Library.WatchProgress.PlaceIn(show.Seasons, _watched) is not { } place) continue;
+            // Caught up with what there is: nothing to keep watching until the next one lands.
+            if (!place.IsStarted && place.Episode > place.Season.LastEpisodeNumber) continue;
+            var at = show.Seasons.Max(x => _watched.TryGetValue(x.Id, out var w) ? w.LastAt : DateTime.MinValue);
+            if (DateTime.UtcNow - at > TimeSpan.FromDays(120)) continue;
+            open.Add((at, new KeepWatchingVm(place.Season, place.Episode, place.IsStarted, show)));
+        }
+        foreach (var (_, card) in open.OrderByDescending(o => o.At).Take(6)) KeepWatching.Add(card);
+        this.RaisePropertyChanged(nameof(ShowKeepWatching));
     }
     public ObservableCollection<NewEpisodeFoundEvent> PendingEpisodes { get; } = [];
 
@@ -1341,6 +1387,8 @@ public class MainWindowViewModel : ViewModelBase,
             App.Services.GetRequiredService<IDownloadBackendRouter>());
         DownloadsVm.WhenAnyValue(d => d.Badge).Subscribe(_ => this.RaisePropertyChanged(nameof(DownloadsBadge)));
         DownloadsVm.FindAnother = FindAnotherReleaseAsync;
+        Services.WatchTracker.Changed += id => _ = WatchedChangedAsync(id);
+        DownloadsVm.AddOwn = () => AddOwnTorrentsAsync();
         if (downloadQueue != null)
             downloadQueue.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = PruneInboxAsync());
         // Populate immediately so the poll loop has rows to merge progress into
@@ -2007,6 +2055,7 @@ public class MainWindowViewModel : ViewModelBase,
         try
         {
             var series = await _seriesService.GetAllAsync();
+            await LoadWatchedAsync();
 
             // ALL collection mutations must happen on the UI thread. Callers include
             // background continuations (status refresh, silent library scan); letting
@@ -2015,7 +2064,6 @@ public class MainWindowViewModel : ViewModelBase,
             await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
             {
                 SeriesList.Clear();
-                ContinueWatchingList.Clear();
                 _allSeries.Clear();
                 foreach (var s in series)
                 {
@@ -2025,18 +2073,6 @@ public class MainWindowViewModel : ViewModelBase,
 
                 // Build the category lists honoring the current search filter.
                 RebuildLibraryLists();
-
-                // Populate Continue Watching: active series the user started but hasn't finished
-                var continueWatching = series
-                    .Where(s => s.LastEpisodeNumber > 0 && !s.IsCensored
-                             && s.TotalEpisodes != null
-                             && s.LastEpisodeNumber < s.TotalEpisodes
-                             && s.MonitoringState == MonitoringState.Active)
-                    .OrderByDescending(s => s.LastCheckedAt ?? DateTime.MinValue)
-                    .Take(10);
-                foreach (var s in continueWatching)
-                    ContinueWatchingList.Add(s);
-                HasContinueWatching = ContinueWatchingList.Count > 0;
 
                 IsLibraryEmpty = !SeriesList.Any();
                 this.RaisePropertyChanged(nameof(HasCensored));
@@ -2095,7 +2131,9 @@ public class MainWindowViewModel : ViewModelBase,
 
         // One card per show, standing for one of its seasons. A search finds a show by any of its
         // seasons' names; one that names a season ("re zero 4") opens the card on that season.
-        foreach (var show in Sentrychan.Core.Library.ShowLibrary.Group(_allSeries))
+        var shows = Sentrychan.Core.Library.ShowLibrary.Group(_allSeries).ToList();
+        RebuildKeepWatching(shows);
+        foreach (var show in shows)
         {
             int? wanted = null;
             if (q.Length > 0 && !Sentrychan.Core.Library.ShowSearch.Matches(show, q, out wanted)) continue;
@@ -2104,6 +2142,12 @@ public class MainWindowViewModel : ViewModelBase,
             s.ShowName = show.Title;
             s.ShowBadge = show.Badge;
             s.OpensOnSeason = wanted != null;
+            var state = _watched.GetValueOrDefault(s.Id) ?? Sentrychan.Core.Library.WatchState.None;
+            s.SeenCount = state.Seen.Count;
+            s.PlaceText = state.Seen.Count == 0 && state.Started == null
+                    ? s.TotalEpisodes is > 0 and var all ? (all == 1 ? "1 episode" : $"{all} episodes") : "Not started"
+                : state.Next(s.TotalEpisodes) is not { } next ? "All watched"
+                : s.TotalEpisodes is > 0 and var of ? $"Next: {next} of {of}" : $"Next: episode {next}";
             FilteredSeriesList.Add(s);
 
             // Exclusive buckets — each series appears in exactly one section (no
@@ -2208,6 +2252,27 @@ public class MainWindowViewModel : ViewModelBase,
     private async Task FindAnotherReleaseAsync(DownloadJob job)
     {
         if (job.Series is { } series) await LookForEpisodeAsync(series, job);
+    }
+
+    private bool _addingOwn;
+
+    /// <summary>The user's own torrents and magnets: from Downloads, a show's page, or dropped on the window.</summary>
+    public async Task AddOwnTorrentsAsync(IReadOnlyList<string>? files = null, Series? forShow = null)
+    {
+        if (GetMainWindow() is not { } window || _dbContextFactory == null || _addingOwn) return;
+        var vm = new AddTorrentsViewModel(_dbContextFactory, _downloadQueue, App.Services?.GetService<ITitleResolverService>(), _seriesService,
+            App.Services?.GetService<Sentrychan.Core.Vault.VaultService>(), IsSecretMode, forShow);
+        _addingOwn = true;
+        try
+        {
+            var dialog = new Sentrychan.UI.Views.Dialogs.AddTorrentsDialog { DataContext = vm };
+            if (files is { Count: > 0 }) _ = vm.AddFilesAsync(files);
+            var outcome = await dialog.ShowDialog<string?>(window);
+            await LoadSeriesAsync(); // some may have brought an entry with them
+            DownloadsVm?.LoadJobsCommand.Execute().Subscribe();
+            if (outcome != null) ShowToast("Got it", outcome, Controls.ToastKind.Good);
+        }
+        finally { _addingOwn = false; }
     }
 
     private Task LookForEpisodeAsync(Series series) => LookForEpisodeAsync(series, null);
@@ -2503,7 +2568,7 @@ public class MainWindowViewModel : ViewModelBase,
 
             // Post activity to cloud feed (fire-and-forget, non-fatal)
             // Never for a private show, or one the library doesn't know: friends would read its name.
-            if (_accountService != null && _allSeries.FirstOrDefault(s => s.MalId == notification.MalId) is { IsCensored: false })
+            if (_accountService != null && _allSeries.FirstOrDefault(s => s.MalId == notification.MalId) is { IsCensored: false, MalId: > 0 })
                 _ = _accountService.PostActivityAsync(
                     "watched_episode",
                     notification.SeriesTitle,
@@ -2909,9 +2974,11 @@ public class MainWindowViewModel : ViewModelBase,
     }
 
     /// <summary>From a card: the show, when it has seasons to choose from.</summary>
-    public async Task OpenSeriesDetailsAsync(Series series)
+    public Task OpenSeriesDetailsAsync(Series series) => OpenSeriesDetailsAsync(series, onSeason: false);
+
+    private async Task OpenSeriesDetailsAsync(Series series, bool onSeason)
     {
-        var seasons = series.Id > 0 && !series.OpensOnSeason
+        var seasons = series.Id > 0 && !series.OpensOnSeason && !onSeason
             ? Sentrychan.Core.Library.ShowLibrary.Seasons(series, _allSeries, Sentrychan.Core.Library.SeasonLayout.Resolver, null).Count
             : 0;
         SeriesDetailVm = NewSeriesDetail(series, openShow: seasons > 1);
@@ -2927,6 +2994,8 @@ public class MainWindowViewModel : ViewModelBase,
             OpenSeason = OpenSeasonAsync,
             OpenShowFirst = openShow,
             WatchTogether = WatchTogetherAsync,
+            AddOwn = show => AddOwnTorrentsAsync(forShow: show),
+            LookForEpisode = (show, episode) => LookForEpisodeAsync(show, null, episode),
         };
     }
 
