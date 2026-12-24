@@ -331,6 +331,8 @@ public static class Program
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.Database.Migrate();
 
+            Sentrychan.Core.Library.OwnTorrents.TidyCopiesAsync(db).GetAwaiter().GetResult();
+
             // Cleanup expired API cache entries
             var expired = db.ApiCaches.Where(c => c.ExpiresAt < DateTime.UtcNow);
             if (expired.Any())

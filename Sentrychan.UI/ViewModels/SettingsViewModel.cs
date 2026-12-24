@@ -166,7 +166,7 @@ public class SettingsViewModel : ViewModelBase
         set => this.RaiseAndSetIfChanged(ref _qBitTestResult, value);
     }
 
-    private string _selectedDownloadBackend = "SystemDefault";
+    private string _selectedDownloadBackend = "MonoTorrent";
     public string SelectedDownloadBackend
     {
         get => _selectedDownloadBackend;
@@ -735,7 +735,7 @@ public class SettingsViewModel : ViewModelBase
             QBitPassword = string.Empty;
             StatusMessage = ex.Message;
         }
-        SelectedDownloadBackend = await GetConfig(db, "SelectedDownloadBackend", "SystemDefault", ct);
+        SelectedDownloadBackend = await GetConfig(db, "SelectedDownloadBackend", "MonoTorrent", ct);
 
         // Appearance
         _selectedTheme = await GetConfig(db, "SelectedTheme", "Yoru", ct);
@@ -1240,7 +1240,7 @@ public class SettingsViewModel : ViewModelBase
             ]);
             var loginResp = await http.PostAsync($"{baseUrl}/api/v2/auth/login", form, ct);
             var body      = await loginResp.Content.ReadAsStringAsync(ct);
-            QBitTestResult = body.Trim() == "Ok." ? "Connected ✓" : "Auth failed — check credentials";
+            QBitTestResult = body.Trim() == "Ok." ? "Connected" : "Auth failed — check credentials";
         }
         catch (Exception ex)
         {
