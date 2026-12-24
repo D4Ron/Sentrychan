@@ -19,21 +19,26 @@ and chapter for you.
 
 ## What it does
 
-Sentrychan is a Windows desktop app that manages a media library end to end: it
-watches RSS feeds for the series you follow, downloads new releases, renames and
-files them into `Show / Season` folders your media server already understands, and
-gives you a reader for everything that isn't video.
+Sentrychan is a desktop app for Windows, macOS and Linux that manages a media library
+end to end: it watches RSS feeds for the series you follow, downloads new releases,
+renames and files them into `Show / Season` folders your media server already
+understands, and gives you a reader for everything that isn't video.
 
 - **Auto-download episodes** — add a show, and new episodes arrive on their own,
   properly named and filed for Plex or Jellyfin. Set preferred release groups and
   it picks the right one when several publish the same episode.
-- **Downloads, your way** — a built-in torrent engine (pause, resume, speed limits,
-  queue), or point it at your own qBittorrent instance instead.
+- **Downloads, your way** — a built-in torrent engine (pause, resume, speed limits, a
+  queue that keeps to the limit you set), or your own qBittorrent instance instead.
+  Bring your own torrents and magnets too: they're sorted into the same tidy folders.
+- **Know where you are** — the library opens with what you're watching, and a show's
+  Play button takes you to your next episode, across seasons.
+- **Watch together** — open a room, share its code, and everyone's player stays in step.
+  On the same network or VPN your friends can watch your copy.
 - **Read manga and novels in-app** *(beta)* — paged or webtoon scroll, online or
   downloaded for offline, with reading progress tracked. Already have chapters on
   disk? Point it at the folder and read those too.
 - **Stay current** — a background monitor checks for new episodes and chapters and
-  raises a Windows notification when they land.
+  tells you when they land.
 - **Discover** — browse the current season, follow anime news, and see a live feed
   of new releases with seeds and size.
 - **Anime quiz and OP Battle Royale** — guess the show from its opening, solo or
@@ -53,6 +58,10 @@ from then on.
 > SmartScreen may show a blue "Windows protected your PC" screen on first launch.
 > Click **More info → Run anyway**.
 
+The macOS and Linux builds are younger; a release lists them once it has them. On a Mac
+the first launch has to be allowed in **System Settings → Privacy & Security → Open
+Anyway**, and on Linux video needs VLC installed.
+
 ## Manga and novels are in beta
 
 The anime side is the mature half of Sentrychan. Manga and novel support — library,
@@ -69,8 +78,7 @@ Sentrychan is a library manager, downloader and reader, and it is not affiliated
 with any content site.
 
 Manga and novel sources come from **source packs** — separate, third-party plug-in DLLs you
-import yourself from `Settings → Library & Danger → Import source pack`. They load
-on the next restart. This repository neither distributes nor links to them.
+import yourself from `Settings → Sources`. This repository neither distributes nor links to them.
 
 Everything else works without any of that: your existing files, your own folders of
 chapter images, RSS feeds you add, MyAnimeList import, the reader and the quiz.
@@ -84,29 +92,18 @@ It is not intended for copyright infringement, and using it that way is neither
 supported nor endorsed. What you point it at, and whether that is lawful where you
 live, is your responsibility.
 
-## On the way
+## Accounts are optional
 
-Sentrychan today is entirely local — there is nothing to sign up for, and the app
-never talks to a server of ours. These are being built but are **not in the app yet**:
+Sentrychan works without an account. Signing in adds friends, what they watched last,
+one-click joining of their watch parties, and a copy of your library's progress to pick
+up on another computer.
 
-- **Watch parties** — watch together in a shared room, in sync, without passing files
-  around. Each room runs on a hosted machine, so this is the one feature that costs
-  real money per hour of use.
-- **Cloud sync, friends and activity** — one library across machines, plus realtime
-  airing alerts.
-
-Because they need a hosted backend, they'll arrive as supporter features. Everything
-currently in the app stays free.
+A watch party between computers that can't reach each other passes its messages (play,
+pause, chat — never video) through the same hosted database, encrypted with the room's code.
 
 There will always be an escape hatch: point the app at your own
 [Supabase](https://supabase.com) project, apply [`supabase/schema.sql`](supabase/schema.sql),
 and the same features run against your own backend for nothing.
-
-> **Note for contributors:** `IHyperbeamService` is registered in DI but no view-model
-> consumes it yet, and `HyperbeamConfig.ApiKey` ships as a placeholder. A real Hyperbeam
-> key is a server secret that authorises billable VM creation — it must never be committed
-> or compiled into a client build. Before watch parties ship, that call moves behind a
-> Supabase Edge Function.
 
 ## Supporting the project
 
@@ -118,8 +115,8 @@ Being straight about where contributions go: part goes to **me, the developer**,
 payment for my time. Sentrychan is written by one person in evenings and weekends,
 and a project that pays for some of those evenings is one that still exists in two
 years. The rest covers real bills — a code-signing certificate (which removes the
-SmartScreen warning for *everyone*, supporter or not), hosted rooms for watch
-parties, and the database behind sync and alerts.
+SmartScreen warning for *everyone*, supporter or not) and the database behind friends,
+sync and online watch parties.
 
 If you would rather not fund hosting at all, run it yourself against your own
 Supabase project. That escape hatch is deliberate and will not be closed.
@@ -142,6 +139,8 @@ dotnet run --project Sentrychan.App
 | `Sentrychan.Core` | Services, EF Core (SQLite), models, interfaces. No UI dependencies. |
 | `Sentrychan.UI` | Avalonia 11 views and ReactiveUI view-models. |
 | `Sentrychan.App` | Composition root, DI wiring, plugin loading. |
+| `Sentrychan.Tests` | xUnit tests, including every screen drawn without a window. |
+| `tools` | Scripts: the pixel character's sprites, the fonts, complaints from Discord. |
 
 This repository contains no sources. Source packs are separate, third-party
 plug-ins: a DLL placed in `%APPDATA%\Sentrychan\sources` is loaded by reflection at
@@ -153,8 +152,9 @@ never compiles a source's types in. The build is source-less by default:
 dotnet publish Sentrychan.App -p:IncludeSources=false
 ```
 
-Local state lives in `%APPDATA%\Sentrychan\` — the SQLite database, logs, image
-cache and imported source packs.
+Local state — the SQLite database, logs, image cache and imported source packs — lives in
+`%APPDATA%\Sentrychan` on Windows, `~/Library/Application Support/Sentrychan` on macOS and
+`~/.local/share/Sentrychan` on Linux.
 
 ## Contributing
 

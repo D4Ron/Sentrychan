@@ -1,5 +1,57 @@
 [
   {
+    "id": "2026-12-24e",
+    "title": "A look of its own",
+    "changes": [
+      "The whole app is redrawn like an inked manga page, and Sentry-chan lives in it: she walks her rounds while your feeds are watched, searches while a page loads, dozes when there's nothing to do and lets you know when something went wrong. Settings → Appearance → Animations makes her stand still.",
+      "Pop-ups open inside the window instead of as windows of their own, and short messages appear in the corner.",
+      "Yoru, Shiro, Sakura and Neon are all redrawn, and the reader, the manga pages and the quiz follow the same style.",
+      "The monitoring card at the bottom left has a button that checks for new episodes right away."
+    ]
+  },
+  {
+    "id": "2026-12-24d",
+    "title": "Downloads that keep their promises",
+    "changes": [
+      "The limit on downloads at once now always holds, also after a restart or Download All Episodes. Three run at a time unless you choose another number in Settings → Downloads.",
+      "A download nobody is sharing steps aside for the ones waiting and tries again later. One that can't go on says why and offers to look for another release.",
+      "Delete all empties the list, or just the finished, failed or waiting ones when you're looking at those.",
+      "Add a torrent or magnet takes your own: drop files on the window or paste links, and Sentrychan sorts them into the show they belong to. If it isn't a show it knows, make an entry of your own for it.",
+      "Look for Episode starts at the first episode you neither have nor are already downloading.",
+      "Every episode of a finished batch is filed, also when a file is still busy, and episodes you already have no longer ask to be downloaded.",
+      "A file Sentrychan can't place appears under Downloads → Files to sort right away, not only after a restart.",
+      "Fixed: saving any setting could hand your downloads to another program on the computer, where the limit does nothing. If yours start in another program and you didn't choose that, set Settings → Downloads back to the built-in downloader once."
+    ]
+  },
+  {
+    "id": "2026-12-24c",
+    "title": "It knows which episode you're at",
+    "changes": [
+      "Watching and having are two things now. Play an episode here and it's ticked when you finish it; downloading one no longer ticks it.",
+      "The library opens with Keep watching, and a show's Play button takes you to the episode you're at, into the next season too.",
+      "Because old ticks meant \"downloaded\", yours start fresh. Right-click the last episode you've seen and choose Watched up to here.",
+      "Season and episode are read correctly from many more ways of naming a release, including Japanese ones, several episodes in one file and shows split in parts."
+    ]
+  },
+  {
+    "id": "2026-12-24b",
+    "title": "Watch parties and friends",
+    "changes": [
+      "Watch together: open a room, share its code, and everyone's player starts, pauses and jumps together. If someone's video stalls, the room waits for them.",
+      "On the same network or VPN, guests can watch your copy, so only you need the file. Friends elsewhere join with the same kind of code and their own copy.",
+      "Everyone sits under the screen as a little character, with chat and manga sound effects to shout.",
+      "Signed in, you can add friends, see what they watched last and join their party with one click. Shows you keep private are never shared."
+    ]
+  },
+  {
+    "id": "2026-12-24",
+    "title": "One Sentrychan",
+    "changes": [
+      "The Preview is no longer an app of its own: everything it had is in Sentrychan. If you used the Preview, Sentrychan offers once to bring its library and settings over, and keeps a copy of what was there before.",
+      "To get new versions before everyone else, switch on Settings → About → Get new versions early."
+    ]
+  },
+  {
     "id": "2026-11-05c",
     "title": "A show page in the style of Jellyfin",
     "changes": [
