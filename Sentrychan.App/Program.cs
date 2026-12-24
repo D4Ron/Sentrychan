@@ -512,11 +512,11 @@ public static class Program
 
             qbit.DownloadCompleted += async (evt) =>
             {
-                await pipeline.OnBackendCompletedAsync(evt.Handle, evt.FilePath, evt.OriginalTitle, CancellationToken.None);
+                await pipeline.OnBackendCompletedAsync(evt.Handle, evt.FilePath, evt.OriginalTitle, CancellationToken.None, evt.Verified);
             };
             monoTorrent.DownloadCompleted += async (evt) =>
             {
-                await pipeline.OnBackendCompletedAsync(evt.Handle, evt.FilePath, evt.OriginalTitle, CancellationToken.None);
+                await pipeline.OnBackendCompletedAsync(evt.Handle, evt.FilePath, evt.OriginalTitle, CancellationToken.None, evt.Verified);
             };
 
             var downloads = host.Services.GetRequiredService<Sentrychan.Core.Services.DownloadQueueManager>();

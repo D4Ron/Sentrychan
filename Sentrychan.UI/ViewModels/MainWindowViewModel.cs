@@ -2166,9 +2166,14 @@ public class MainWindowViewModel : ViewModelBase,
                 .GetValueAsync("PreferredReleaseGroups", string.Empty, CancellationToken.None))
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+        // The one after everything downloaded or downloading, so queuing several in a row counts on by itself.
+        int next;
+        await using (var db = await _dbContextFactory!.CreateDbContextAsync())
+            next = (await Sentrychan.Core.Library.EpisodeLedger.LoadAsync(db, series)).Next;
+
         var dialog = new Sentrychan.UI.Views.Dialogs.FindEpisodeDialog
         {
-            DataContext = new FindEpisodeViewModel(series, releases, groups)
+            DataContext = new FindEpisodeViewModel(series, releases, groups, next)
         };
         var pick = await dialog.ShowDialog<FindEpisodePick?>(window);
         if (pick == null) return;
@@ -2376,6 +2381,7 @@ public class MainWindowViewModel : ViewModelBase,
         {
             // Refresh the library list so the series card shows the updated episode count
             await LoadSeriesAsync();
+            await PruneInboxAsync();
 
             // Keep the Downloads tab in sync with the just-completed job
             DownloadsVm?.LoadJobsCommand.Execute().Subscribe();
@@ -2916,8 +2922,6 @@ public class MainWindowViewModel : ViewModelBase,
                         card.SeriesTitle,
                         card.RssTitle,
                         CancellationToken.None);
-                    // Advance the cursor so the monitor won't re-offer this episode.
-                    await AdvanceSeriesCursorAsync(card.SeriesId, card.EpisodeNumber);
                     ToastEnqueue(outcome, $"{card.SeriesTitle} · Episode {card.EpisodeNumber}");
                 }
                 catch (Exception ex)
@@ -2971,8 +2975,6 @@ public class MainWindowViewModel : ViewModelBase,
                         if (series != null)
                         {
                             series.AutoDownload = true;
-                            if (card.EpisodeNumber > series.LastEpisodeNumber)
-                                series.LastEpisodeNumber = card.EpisodeNumber;
                             await db.SaveChangesAsync(CancellationToken.None);
                         }
                     }
@@ -3019,23 +3021,24 @@ public class MainWindowViewModel : ViewModelBase,
         });
     }
 
-    /// <summary>Raise a series' watched cursor so the RSS monitor won't re-offer an episode already actioned.</summary>
-    private async Task AdvanceSeriesCursorAsync(int seriesId, int episodeNumber)
+    /// <summary>
+    /// Takes cards out of the inbox once their episode is downloaded or on its way — by whatever route:
+    /// a batch, a release picked by hand, a file dropped in.
+    /// </summary>
+    private async Task PruneInboxAsync()
     {
-        if (_dbContextFactory == null || seriesId <= 0 || episodeNumber <= 0) return;
+        if (_dbContextFactory == null || PendingConfirms.Count == 0) return;
         try
         {
-            await using var db = await _dbContextFactory.CreateDbContextAsync(CancellationToken.None);
-            var series = await db.Series.FindAsync(new object[] { seriesId }, CancellationToken.None);
-            if (series != null && episodeNumber > series.LastEpisodeNumber)
+            await using var db = await _dbContextFactory.CreateDbContextAsync();
+            foreach (var cards in PendingConfirms.GroupBy(c => c.SeriesId).ToList())
             {
-                series.LastEpisodeNumber = episodeNumber;
-                await db.SaveChangesAsync(CancellationToken.None);
+                var series = await db.Series.FindAsync(cards.Key);
+                var ledger = series == null ? null : await Sentrychan.Core.Library.EpisodeLedger.LoadAsync(db, series);
+                foreach (var card in cards.Where(c => ledger == null || ledger.Has(c.EpisodeNumber) || c.EpisodeNumber <= series!.LastEpisodeNumber).ToList())
+                    RemovePendingConfirm(card);
             }
         }
-        catch (Exception ex)
-        {
-            System.Console.WriteLine($"[DownloadConfirm] cursor advance failed: {ex.Message}");
-        }
+        catch (Exception ex) { System.Console.WriteLine($"[Inbox] pruning failed: {ex.Message}"); }
     }
 }

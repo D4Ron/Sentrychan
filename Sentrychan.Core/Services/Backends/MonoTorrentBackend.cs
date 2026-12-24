@@ -895,10 +895,13 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
     {
         // "Seeding" means the engine BELIEVES every piece is on disk. With stale resume data
         // it can be wrong, so look before announcing: unwritten regions mean re-hash what is
-        // really there and keep downloading. Once per torrent, so a bad release can't loop.
-        if (manager.Files.Count == 1 && _rechecked.TryAdd(handle, 0) &&
-            await Task.Run(() => VideoIntegrity.LooksIncomplete(manager.Files[0].FullPath)))
+        // really there and keep downloading. Once per torrent, so a bad release can't loop — and a
+        // file that still looks that way after a full check is simply made like that. Batches used to
+        // skip this, so their holes were found while filing, with nobody left to fill them.
+        if (!_rechecked.ContainsKey(handle) &&
+            await Task.Run(() => manager.Files.Any(f => IsVideo(f.FullPath) && VideoIntegrity.LooksIncomplete(f.FullPath))))
         {
+            _rechecked[handle] = 0;
             _logger.LogWarning(
                 "[MonoTorrent] {Handle} claims complete but the file has unwritten regions — re-checking",
                 handle[..Math.Min(12, handle.Length)]);
@@ -917,7 +920,7 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
 
         // Remove from active tracking first to prevent duplicate events
         if (!_managers.TryRemove(handle, out _)) return;
-        _rechecked.TryRemove(handle, out _);
+        var verified = _rechecked.TryRemove(handle, out _);
         _held.TryRemove(handle, out _);
         _stalledSince.TryRemove(handle, out _);
 
@@ -952,9 +955,13 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
             Handle        = handle,
             FilePath      = filePath ?? string.Empty,
             OriginalTitle = manager.Torrent?.Name ?? handle,
-            Backend       = BackendType
+            Backend       = BackendType,
+            Verified      = verified,
         });
     }
+
+    private static bool IsVideo(string path) =>
+        Path.GetExtension(path).ToLowerInvariant() is ".mkv" or ".mp4" or ".avi" or ".webm" or ".m4v" or ".mov" or ".wmv";
 
     private static string Describe(MonoTorrent.Client.Error? error) => error?.Reason switch
     {

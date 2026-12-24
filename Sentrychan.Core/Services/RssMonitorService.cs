@@ -37,6 +37,7 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
 
     // Links each show's seasons through MAL's relations (see ReleaseMatcher); filled in as checks run.
     private readonly SeasonFamilyService? _families;
+    private readonly IVideoFileLocator? _locator;
     private Task _familyRefresh = Task.CompletedTask;
 
     public RssMonitorService(
@@ -47,8 +48,10 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
         ITitleResolverService titleResolver,
         IReleaseProviders releases,
         ILogger<RssMonitorService> logger,
-        SeasonFamilyService? families = null)
+        SeasonFamilyService? families = null,
+        IVideoFileLocator? locator = null)
     {
+        _locator = locator;
         _dbFactory = dbFactory;
         _mediator = mediator;
         _downloadQueue = downloadQueue;
@@ -239,6 +242,9 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
             var priorityFeeds = feeds.Where(f => f.FeedType == ModelFeedType.Priority).ToList();
             var secondaryFeeds = feeds.Where(f => f.FeedType == ModelFeedType.Secondary).ToList();
 
+            // What each series already has, has on its way, or was told not to fetch.
+            var owned = new OwnedEpisodes(db, _locator);
+
             var foundKeys = new HashSet<(int MalId, int EpisodeNumber)>();
             var newEpisodes = new List<NewEpisodeFoundEvent>();
             var pendingEpisodes = new List<NewEpisodeFoundEvent>();
@@ -255,7 +261,7 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
                 }
 
                 var quality = feed.PreferredQuality ?? qualityPreference;
-                var found = await CheckFeedAsync(feed, seriesList, quality, foundKeys, groupRule, ct);
+                var found = await CheckFeedAsync(feed, seriesList, quality, foundKeys, groupRule, owned, ct);
                 foreach (var ep in found)
                 {
                     var key = (ep.MalId, ep.EpisodeNumber);
@@ -273,7 +279,7 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
                 }
 
                 var quality = feed.PreferredQuality ?? qualityPreference;
-                var found = await CheckFeedAsync(feed, seriesList, quality, foundKeys, groupRule, ct);
+                var found = await CheckFeedAsync(feed, seriesList, quality, foundKeys, groupRule, owned, ct);
                 foreach (var ep in found)
                 {
                     var key = (ep.MalId, ep.EpisodeNumber);
@@ -291,7 +297,7 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
                 if (foundKeys.Any(k => k.MalId == series.MalId && k.EpisodeNumber <= 1)) continue;
 
                 var earlyEp = await SearchForEarlyEpisodeAsync(series, qualityPreference, groupRule, ct);
-                if (earlyEp != null)
+                if (earlyEp != null && !await owned.HasAsync(series, earlyEp.EpisodeNumber, ct))
                 {
                     var key = (earlyEp.MalId, earlyEp.EpisodeNumber);
                     if (foundKeys.Add(key))
@@ -305,6 +311,7 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
             // release was kept when first seen — the feed has long moved past it by now.
             foreach (var (series, episode, sighting) in groupRule.WaitsOver(seriesList))
             {
+                if (await owned.HasAsync(series, episode, ct)) { groupRule.Done(series.MalId, episode); continue; }
                 if (!foundKeys.Add((series.MalId, episode))) continue;
                 _logger.LogInformation("No preferred group released {Title} Ep {Ep} within {Hours} h — taking {Group}",
                     series.Title, episode, ReleaseGroupPolicy.PreferWait.TotalHours, ExtractSourceGroup(sighting.Title));
@@ -422,6 +429,7 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
         string qualityPreference,
         HashSet<(int MalId, int EpisodeNumber)> globalFoundKeys,
         GroupRule groupRule,
+        OwnedEpisodes owned,
         CancellationToken ct)
     {
         var results = new List<NewEpisodeFoundEvent>();
@@ -466,6 +474,7 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
 
                     var key = (series.MalId, episodeNum.Value);
                     if (globalFoundKeys.Contains(key)) break;
+                    if (await owned.HasAsync(series, episodeNum.Value, ct)) break;
 
                     // The series' group rule: take it, wait for a preferred group, or leave it.
                     var decision = groupRule.Decide(series, episodeNum.Value, title, link, out var rank);
@@ -507,6 +516,28 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
             .GroupBy(r => r.MalId)
             .Select(g => g.OrderBy(r => r.EpisodeNumber).First())
             .ToList();
+    }
+
+    /// <summary>
+    /// What a series doesn't need, read once per check: its downloads and refusals first, then the files
+    /// themselves. A series' progress alone missed a batch on its way and episodes put there by hand, so
+    /// they were offered again although they were sitting in the library.
+    /// </summary>
+    internal sealed class OwnedEpisodes(AppDbContext db, IVideoFileLocator? locator)
+    {
+        private readonly Dictionary<int, Library.EpisodeLedger> _ledgers = [];
+        private readonly Dictionary<(int, int), bool> _onDisk = [];
+
+        public async Task<bool> HasAsync(Series series, int episode, CancellationToken ct)
+        {
+            if (!_ledgers.TryGetValue(series.Id, out var ledger))
+                _ledgers[series.Id] = ledger = await Library.EpisodeLedger.LoadAsync(db, series, ct);
+            if (ledger.Settled(episode)) return true;
+            if (locator == null) return false;
+            if (_onDisk.TryGetValue((series.Id, episode), out var known)) return known;
+            var file = await locator.FindVideoFileAsync(series.Title, episode, ct);
+            return _onDisk[(series.Id, episode)] = file != null && !VideoIntegrity.LooksIncomplete(file, ct);
+        }
     }
 
     /// <summary>

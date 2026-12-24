@@ -59,13 +59,14 @@ public class FindEpisodeViewModel : ViewModelBase
     public ReactiveCommand<Unit, FindEpisodePick?> DownloadCommand { get; }
     public ReactiveCommand<Unit, Unit> CancelCommand { get; }
 
-    public FindEpisodeViewModel(Series series, IReleaseProviders releases, IEnumerable<string> preferredGroups)
+    /// <param name="nextEpisode">The first episode that's neither here nor on its way (EpisodeLedger).</param>
+    public FindEpisodeViewModel(Series series, IReleaseProviders releases, IEnumerable<string> preferredGroups, int? nextEpisode = null)
     {
         _series   = series;
         _releases = releases;
         _season   = SeasonSearch.EffectiveSeason(series.Title, series.SeasonNumber);
         _titles   = TitlesOf(series);
-        Episode   = series.LastEpisodeNumber + 1;
+        Episode   = nextEpisode ?? Math.Max(0, series.LastEpisodeNumber) + 1;
 
         foreach (var g in preferredGroups.Where(g => !string.IsNullOrWhiteSpace(g)))
             AddGroup(g.Trim());

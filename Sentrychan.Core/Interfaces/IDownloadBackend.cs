@@ -45,6 +45,9 @@ public class BackendCompletionEvent
     public string FilePath { get; set; } = string.Empty;
     public string OriginalTitle { get; set; } = string.Empty;
     public string Backend { get; set; } = string.Empty;
+
+    /// <summary>Every piece was hashed again just before this, so a file that looks half-written isn't.</summary>
+    public bool Verified { get; set; }
 }
 
 /// <summary>
