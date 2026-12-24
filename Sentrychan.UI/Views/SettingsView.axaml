@@ -18,10 +18,10 @@
             <Setter Property="Template">
                 <ControlTemplate>
                     <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1"
-                            Padding="0,26,0,28">
+                            Padding="0,22,0,24">
                         <Grid ColumnDefinitions="280,*" ColumnSpacing="40">
                             <StackPanel Grid.Column="0" Spacing="6">
-                                <TextBlock Text="{TemplateBinding Title}" FontSize="17" FontWeight="SemiBold"
+                                <TextBlock Text="{TemplateBinding Title}" FontSize="17" FontFamily="{StaticResource DisplayFont}"
                                            Foreground="{DynamicResource TextPrimaryBrush}"/>
                                 <TextBlock Text="{TemplateBinding Description}" FontSize="13.5" TextWrapping="Wrap"
                                            Foreground="{DynamicResource TextSecondaryBrush}"
@@ -49,64 +49,12 @@
         <Style Selector="StackPanel.fields">
             <Setter Property="Spacing" Value="20"/>
         </Style>
-        <Style Selector="TextBox">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource TextMutedBrush}"/>
-            <Setter Property="MinHeight" Value="46"/>
-            <Setter Property="Padding" Value="13,12"/>
-            <Setter Property="CornerRadius" Value="8"/>
+        <Style Selector="TextBox, ComboBox">
+            <Setter Property="MinHeight" Value="40"/>
             <Setter Property="FontSize" Value="14"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
-        <!-- Outlined fields: transparent, a hairline border, the accent on focus. -->
-        <Style Selector="TextBox /template/ Border#PART_BorderElement">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource TextMutedBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="8"/>
-        </Style>
-        <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource TextTertiaryBrush}"/>
-        </Style>
-        <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-            <Setter Property="BorderThickness" Value="1.5"/>
-        </Style>
-        <Style Selector="ComboBox /template/ Border#Background">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource TextMutedBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="8"/>
-        </Style>
-        <Style Selector="ComboBox:pointerover /template/ Border#Background">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource TextTertiaryBrush}"/>
-        </Style>
-        <Style Selector="ComboBox:focus-visible /template/ Border#Background, ComboBox:dropdownopen /template/ Border#Background">
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-        </Style>
-        <Style Selector="ComboBox">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource TextMutedBrush}"/>
-            <Setter Property="MinHeight" Value="46"/>
-            <Setter Property="Padding" Value="13,0"/>
-            <Setter Property="CornerRadius" Value="8"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="HorizontalAlignment" Value="Stretch"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-        </Style>
-        <Style Selector="Button.field">
-            <Setter Property="MinHeight" Value="46"/>
-            <Setter Property="CornerRadius" Value="8"/>
-            <Setter Property="Padding" Value="18,0"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-        </Style>
-        <Style Selector="Button.pill">
-            <Setter Property="CornerRadius" Value="20"/>
-            <Setter Property="Padding" Value="18,8"/>
-        </Style>
+        <Style Selector="ComboBox"><Setter Property="HorizontalAlignment" Value="Stretch"/></Style>
+        <Style Selector="Button.field"><Setter Property="MinHeight" Value="40"/></Style>
         <Style Selector="TextBlock.status">
             <Setter Property="Foreground" Value="{DynamicResource StatusGreenBrush}"/>
         </Style>
@@ -117,14 +65,12 @@
 
     <Grid RowDefinitions="*,Auto">
         <ScrollViewer x:Name="PageScroll" Grid.Row="0" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="40,34,40,40" MaxWidth="1180" HorizontalAlignment="Stretch">
+            <StackPanel Margin="24,6,24,32" MaxWidth="1100" HorizontalAlignment="Stretch">
 
-                <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,24">
-                    <StackPanel>
-                        <TextBlock Text="Settings" FontSize="32" FontWeight="Bold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,18">
+                    <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="Folders, sources, downloads and how the app looks."
-                                   FontSize="14" Margin="0,6,0,0"
+                                   FontSize="14"
                                    Foreground="{DynamicResource TextSecondaryBrush}"/>
                     </StackPanel>
                     <!-- Most people never need the technical options; they're one switch away. -->
@@ -251,8 +197,8 @@
                                 </StackPanel>
                             </ctrls:SettingsSection>
 
-                            <ctrls:SettingsSection Title="Speed limits"
-                                                   Description="Caps for the built-in torrent engine. Blank means unlimited; changes apply at once."
+                            <ctrls:SettingsSection Title="Limits"
+                                                   Description="How much the built-in engine takes on. Changes apply as soon as you save, to downloads already running too."
                                                    IsVisible="{Binding SelectedDownloadBackend, Converter={StaticResource StringContainsConverter}, ConverterParameter='MonoTorrent'}">
                                 <StackPanel>
                                     <Grid ColumnDefinitions="*,*,*" ColumnSpacing="16">
@@ -265,12 +211,12 @@
                                             <TextBox Text="{Binding MaxUploadRate}" Watermark="Unlimited"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Text="At the same time" Classes="label"/>
-                                            <TextBox Text="{Binding MaxConcurrentDownloads}" Watermark="Unlimited"/>
+                                            <TextBlock Text="Downloads at the same time" Classes="label"/>
+                                            <ComboBox ItemsSource="{Binding ConcurrentOptions}" SelectedItem="{Binding MaxConcurrentDownloads}"/>
                                         </StackPanel>
                                     </Grid>
                                     <TextBlock Classes="hint"
-                                               Text="Extra downloads wait and start as slots free up. Leave some upload available — seeding keeps releases alive."/>
+                                               Text="The rest wait in line and start as places free up. One that gets stuck steps aside, so it can't hold up the others. Leave some upload free: sharing keeps releases alive."/>
                                 </StackPanel>
                             </ctrls:SettingsSection>
 
@@ -294,7 +240,7 @@
                                         </StackPanel>
                                     </Grid>
                                     <StackPanel Orientation="Horizontal" Spacing="12">
-                                        <Button Content="Test connection" Classes="ghost pill" Command="{Binding TestQBitConnectionCommand}"/>
+                                        <Button Content="Test connection" Classes="ghost" Command="{Binding TestQBitConnectionCommand}"/>
                                         <TextBlock Text="{Binding QBitTestResult}" VerticalAlignment="Center" FontSize="13"
                                                    Foreground="{DynamicResource TextSecondaryBrush}"/>
                                     </StackPanel>
@@ -316,7 +262,7 @@
 
                             <ctrls:SettingsSection Title="Monitored feeds"
                                                    Description="The RSS feeds checked for new episodes. Only enabled feeds are monitored.">
-                                <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10"
+                                <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4"
                                         IsVisible="{Binding RssFeedsVm, Converter={x:Static ObjectConverters.IsNotNull}}">
                                     <views:RssFeedsView DataContext="{Binding RssFeedsVm}"/>
                                 </Border>
@@ -372,7 +318,7 @@
                                     </StackPanel>
                                     <StackPanel>
                                         <TextBlock Text="Example" Classes="label"/>
-                                        <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="8" Padding="12,9">
+                                        <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="4" Padding="12,9">
                                             <TextBlock Text="{Binding NamingExample}" FontFamily="Consolas,Menlo,monospace" FontSize="12.5"
                                                        TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                         </Border>
@@ -380,7 +326,7 @@
                                                    Text="Applies to new downloads once saved. Files already in the library stay as they are until you tidy them."/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <Button Content="Tidy library…" Classes="ghost pill" Command="{Binding OpenTidyLibraryCommand}"/>
+                                        <Button Content="Tidy library…" Classes="ghost" Command="{Binding OpenTidyLibraryCommand}"/>
                                     </StackPanel>
                                 </StackPanel>
                             </ctrls:SettingsSection>
@@ -388,7 +334,7 @@
                             <ctrls:SettingsSection Title="Show info"
                                                    Description="Airing status and episode counts come from AniList, with MyAnimeList as a backup. They're checked when the app starts and twice a day.">
                                 <StackPanel Orientation="Horizontal" Spacing="12">
-                                    <Button Content="Refresh now" Classes="ghost pill" Command="{Binding RefreshShowInfoCommand}"/>
+                                    <Button Content="Refresh now" Classes="ghost" Command="{Binding RefreshShowInfoCommand}"/>
                                     <TextBlock Text="{Binding ShowInfoStatus}" VerticalAlignment="Center" FontSize="13" TextWrapping="Wrap"
                                                Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 </StackPanel>
@@ -402,7 +348,7 @@
                                         <TextBox Text="{Binding MalUsername}" Watermark="username" MaxWidth="420" HorizontalAlignment="Left" MinWidth="320"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="12">
-                                        <Button Content="Import watching list" Classes="ghost pill" Command="{Binding ImportMalWatchingCommand}"/>
+                                        <Button Content="Import watching list" Classes="ghost" Command="{Binding ImportMalWatchingCommand}"/>
                                         <TextBlock Text="{Binding MalImportResult}" VerticalAlignment="Center" FontSize="13"
                                                    Foreground="{DynamicResource TextSecondaryBrush}"/>
                                     </StackPanel>
@@ -412,9 +358,9 @@
                             <ctrls:SettingsSection Title="Backup"
                                                    Description="Save your library, feeds and settings to a file, or restore them.">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
-                                    <Button Content="Export library…" Classes="ghost pill" Command="{Binding ExportLibraryCommand}"/>
-                                    <Button Content="Import library…" Classes="ghost pill" Command="{Binding ImportLibraryCommand}"/>
-                                    <Button Content="Import Mihon backup…" Classes="ghost pill" Command="{Binding ImportMihonBackupCommand}"
+                                    <Button Content="Export library…" Classes="ghost" Command="{Binding ExportLibraryCommand}"/>
+                                    <Button Content="Import library…" Classes="ghost" Command="{Binding ImportLibraryCommand}"/>
+                                    <Button Content="Import Mihon backup…" Classes="ghost" Command="{Binding ImportMihonBackupCommand}"
                                             ToolTip.Tip="Library, categories, read chapters and history from a Mihon .tachibk backup"/>
                                 </StackPanel>
                             </ctrls:SettingsSection>
@@ -433,13 +379,12 @@
                                                    Description="Erase the library database: series, history and settings. Your files stay on disk."
                                                    IsVisible="{Binding ShowAdvanced}">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
-                                    <Button Content="Reset library database" Classes="ghost pill" IsVisible="{Binding !ConfirmingReset}"
+                                    <Button Content="Reset library database" Classes="ghost" IsVisible="{Binding !ConfirmingReset}"
                                             Foreground="{DynamicResource StatusRedBrush}" BorderBrush="{DynamicResource StatusRedBrush}"
                                             Command="{Binding ResetLibraryCommand}"/>
-                                    <Button Content="Yes, erase everything" Classes="pill" IsVisible="{Binding ConfirmingReset}"
-                                            Background="{DynamicResource StatusRedBrush}" Foreground="White"
+                                    <Button Content="Yes, erase everything" Classes="danger" IsVisible="{Binding ConfirmingReset}"
                                             Command="{Binding ResetLibraryCommand}"/>
-                                    <Button Content="Keep my library" Classes="ghost pill" IsVisible="{Binding ConfirmingReset}"
+                                    <Button Content="Keep my library" Classes="ghost" IsVisible="{Binding ConfirmingReset}"
                                             Command="{Binding CancelResetCommand}"/>
                                 </StackPanel>
                             </ctrls:SettingsSection>
@@ -453,12 +398,12 @@
                                                    Description="Import a sources file, a source pack, or the folder either was unpacked to — or just drag it onto the Sentrychan window. Importing only adds; it never removes anything. Export puts your feeds, preferred groups, packs and Mihon repositories in one file.">
                                 <StackPanel Spacing="8">
                                     <WrapPanel Orientation="Horizontal">
-                                        <Button Content="Import…" Classes="accent pill" Margin="0,0,10,8" Command="{Binding ImportSourcesFileCommand}"/>
-                                        <Button Content="Import a folder…" Classes="ghost pill" Margin="0,0,10,8" Command="{Binding ImportSourcesFolderCommand}"/>
-                                        <Button Content="Check my sources" Classes="ghost pill" Margin="0,0,10,8" Command="{Binding CheckSourcesCommand}"/>
-                                        <Button Content="Export my sources…" Classes="ghost pill" Margin="0,0,10,8" Command="{Binding ExportSourcesCommand}"/>
-                                        <Button Content="How to add sources…" Classes="ghost pill" Margin="0,0,10,8" Command="{Binding OpenSourcesGuideCommand}"/>
-                                        <Button Content="Open sources folder" Classes="ghost pill" Margin="0,0,10,8" Command="{Binding OpenSourcesFolderCommand}"
+                                        <Button Content="Import…" Classes="accent" Margin="0,0,10,8" Command="{Binding ImportSourcesFileCommand}"/>
+                                        <Button Content="Import a folder…" Classes="ghost" Margin="0,0,10,8" Command="{Binding ImportSourcesFolderCommand}"/>
+                                        <Button Content="Check my sources" Classes="ghost" Margin="0,0,10,8" Command="{Binding CheckSourcesCommand}"/>
+                                        <Button Content="Export my sources…" Classes="ghost" Margin="0,0,10,8" Command="{Binding ExportSourcesCommand}"/>
+                                        <Button Content="How to add sources…" Classes="ghost" Margin="0,0,10,8" Command="{Binding OpenSourcesGuideCommand}"/>
+                                        <Button Content="Open sources folder" Classes="ghost" Margin="0,0,10,8" Command="{Binding OpenSourcesFolderCommand}"
                                                 IsVisible="{Binding ShowAdvanced}"/>
                                     </WrapPanel>
                                     <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding SourcesFileMessage}"
@@ -498,7 +443,7 @@
                                             <x:String>Sakura</x:String>
                                             <x:String>Neon</x:String>
                                         </ComboBox>
-                                        <TextBlock Classes="hint" Text="Yoru — dark violet · Shiro — light · Sakura — pink · Neon — cyber green"/>
+                                        <TextBlock Classes="hint" Text="Yoru is night, Shiro paper white, Sakura pink and Neon arcade green."/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1">
                                         <TextBlock Text="Navigation" Classes="label"/>
@@ -521,6 +466,11 @@
                                 </StackPanel>
                             </ctrls:SettingsSection>
 
+                                <ctrls:SettingsSection Title="Animations"
+                                                       Description="Sentry-chan walking, reading, searching and dozing off.">
+                                    <ToggleSwitch IsChecked="{Binding Animations}" OnContent="Let her move" OffContent="Let her move"/>
+                                </ctrls:SettingsSection>
+
                             <ctrls:SettingsSection Title="Background"
                                                    Description="A blurred image behind the library.">
                                 <StackPanel>
@@ -535,6 +485,19 @@
                         </StackPanel>
                     </TabItem>
 
+                        <!-- ═══════════════ Sentrykun: only there while secret mode is on ═══════════════ -->
+                        <TabItem Header="Sentrykun" IsVisible="{Binding IsSecretMode}">
+                            <StackPanel Margin="0,12,0,0">
+                                <ctrls:SettingsSection Title="AI-made titles"
+                                                       Description="Uploaders mark these with [AI] in the title.">
+                                    <StackPanel>
+                                        <ToggleSwitch IsChecked="{Binding HideAiTagged}" OnContent="Hide everything tagged [AI]" OffContent="Hide everything tagged [AI]"/>
+                                        <TextBlock Classes="hint" Text="Leaves them out of search, Latest, manga, your secret shelf and the vault. Nothing is deleted: turn it off and they are back."/>
+                                    </StackPanel>
+                                </ctrls:SettingsSection>
+                            </StackPanel>
+                        </TabItem>
+
                     <!-- ═══════════════ Account ═══════════════ -->
                     <TabItem Header="Account">
                         <StackPanel Margin="0,12,0,0">
@@ -543,7 +506,7 @@
                                 <StackPanel Classes="fields">
                                     <TextBlock FontSize="13.5" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"
                                                Text="Everything else works without an account — your library, downloads and reader stay on this PC."/>
-                                    <Button Content="Manage account…" Classes="accent pill" HorizontalAlignment="Left"
+                                    <Button Content="Manage account…" Classes="accent" HorizontalAlignment="Left"
                                             Command="{Binding OpenAccountCommand}"/>
                                 </StackPanel>
                             </ctrls:SettingsSection>
@@ -568,9 +531,9 @@
                                         </StackPanel>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <Button Content="Check for updates" Classes="ghost pill"
+                                        <Button Content="Check for updates" Classes="ghost"
                                                 Command="{Binding CheckForUpdatesCommand}" IsEnabled="{Binding !IsCheckingUpdate}"/>
-                                        <Button Content="Download &amp; restart" Classes="accent pill"
+                                        <Button Content="Download &amp; restart" Classes="accent"
                                                 Command="{Binding ApplyUpdateCommand}" IsVisible="{Binding UpdateAvailable}"/>
                                     </StackPanel>
                                     <TextBlock Text="{Binding UpdateStatus}" FontSize="13" TextWrapping="Wrap"
@@ -581,22 +544,22 @@
 
                             <ctrls:SettingsSection Title="Community" Description="Questions, bug reports and what's coming next.">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
-                                    <Button Content="Join the Discord" Classes="accent pill" Command="{Binding OpenLinkCommand}"
+                                    <Button Content="Join the Discord" Classes="accent" Command="{Binding OpenLinkCommand}"
                                             CommandParameter="{x:Static services:AppLinks.Discord}"/>
-                                    <Button Content="Website" Classes="ghost pill" Command="{Binding OpenLinkCommand}"
+                                    <Button Content="Website" Classes="ghost" Command="{Binding OpenLinkCommand}"
                                             CommandParameter="{x:Static services:AppLinks.Website}"/>
-                                    <Button Content="Report a bug" Classes="ghost pill" Command="{Binding OpenLinkCommand}"
+                                    <Button Content="Report a bug" Classes="ghost" Command="{Binding OpenLinkCommand}"
                                             CommandParameter="{x:Static services:AppLinks.Issues}"/>
                                 </StackPanel>
                             </ctrls:SettingsSection>
 
                             <ctrls:SettingsSection Title="Help" Description="Walkthrough and diagnostics.">
                                 <WrapPanel Orientation="Horizontal">
-                                    <Button Content="What's new" Classes="ghost pill" Margin="0,0,10,8" Command="{Binding ShowWhatsNewCommand}"/>
-                                    <Button Content="Show tutorial" Classes="ghost pill" Margin="0,0,10,8" Command="{Binding ShowTutorialCommand}"/>
-                                    <Button Content="Send a problem report…" Classes="ghost pill" Margin="0,0,10,8" Command="{Binding ProblemReportCommand}"
+                                    <Button Content="What's new" Classes="ghost" Margin="0,0,10,8" Command="{Binding ShowWhatsNewCommand}"/>
+                                    <Button Content="Show tutorial" Classes="ghost" Margin="0,0,10,8" Command="{Binding ShowTutorialCommand}"/>
+                                    <Button Content="Send a problem report…" Classes="ghost" Margin="0,0,10,8" Command="{Binding ProblemReportCommand}"
                                             ToolTip.Tip="Saves one file with logs and details for the developer. Nothing is sent by itself."/>
-                                    <Button Content="Open logs folder" Classes="ghost pill" Margin="0,0,10,8" Command="{Binding OpenLogsCommand}"
+                                    <Button Content="Open logs folder" Classes="ghost" Margin="0,0,10,8" Command="{Binding OpenLogsCommand}"
                                             IsVisible="{Binding ShowAdvanced}"/>
                                 </WrapPanel>
                             </ctrls:SettingsSection>
@@ -624,9 +587,9 @@
                     <TextBlock Text="{Binding StatusMessage}" FontSize="13" TextWrapping="Wrap"
                                Classes="status" Classes.error="{Binding IsStatusError}" VerticalAlignment="Center"/>
                 </StackPanel>
-                <Button Grid.Column="1" Content="Discard" Classes="ghost pill"
+                <Button Grid.Column="1" Content="Discard" Classes="ghost"
                         Command="{Binding DiscardCommand}" IsVisible="{Binding IsDirty}"/>
-                <Button Grid.Column="2" Content="Save changes" Classes="accent pill"
+                <Button Grid.Column="2" Content="Save changes" Classes="accent"
                         Command="{Binding SaveCommand}" IsVisible="{Binding IsDirty}"/>
             </Grid>
         </Border>

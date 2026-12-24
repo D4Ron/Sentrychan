@@ -26,7 +26,7 @@
                                 <ItemsControl ItemsSource="{Binding Rows}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="mihon:UpdateRowVm">
-                                            <Border Padding="8,6" CornerRadius="6" Margin="0,0,0,2"
+                                            <Border Padding="8,6" CornerRadius="4" Margin="0,0,0,2"
                                                     Background="{DynamicResource CardBackgroundBrush}">
                                                 <Grid ColumnDefinitions="Auto,*,Auto">
                                                     <Button Padding="0" Background="Transparent" BorderThickness="0"

@@ -256,12 +256,13 @@ public sealed class VaultViewModel : ViewModelBase
 
         var all = _vault.Entries;
 
-        _allVideos = all.Where(e => e.Kind == VaultKind.Video)
+        _allVideos = all.Where(e => e.Kind == VaultKind.Video && !AiContent.Hides(e.Title))
             .OrderBy(e => e.Title, NaturalComparer.Instance)
             .Select(e => new VaultItemVm(e)).ToList();
 
         var albums = await BuildAlbumsAsync(all);
         _allGroups = albums
+            .Where(a => !AiContent.Hides(a.Title) && !AiContent.Hides(a.Group))
             .GroupBy(a => a.Group, StringComparer.OrdinalIgnoreCase)
             .Select(g => new VaultGroupVm
             {

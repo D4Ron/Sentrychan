@@ -24,7 +24,7 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:MissingFolderRowVm">
                                 <Border Background="{DynamicResource CardBackgroundBrush}"
-                                        CornerRadius="8" Padding="14,10" Margin="0,0,0,6">
+                                        CornerRadius="4" Padding="14,10" Margin="0,0,0,6">
                                     <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                                         <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold"
@@ -63,7 +63,7 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:UnknownFolderRowVm">
                                 <Border Background="{DynamicResource CardBackgroundBrush}"
-                                        CornerRadius="8" Padding="14,10" Margin="0,0,0,6">
+                                        CornerRadius="4" Padding="14,10" Margin="0,0,0,6">
                                     <Grid ColumnDefinitions="*,Auto,Auto">
                                         <TextBlock Grid.Column="0" Text="{Binding FolderName}"
                                                    FontSize="13.5" VerticalAlignment="Center"

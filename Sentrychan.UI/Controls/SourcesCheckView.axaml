@@ -41,7 +41,7 @@
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <Border IsVisible="{Binding NeedsRestart}" CornerRadius="8" Padding="14,10"
+        <Border IsVisible="{Binding NeedsRestart}" CornerRadius="4" Padding="14,10"
                 Background="{DynamicResource AccentSubtleBrush}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                 <TextBlock TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12.5"

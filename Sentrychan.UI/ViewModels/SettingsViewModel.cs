@@ -482,7 +482,7 @@ public class SettingsViewModel : ViewModelBase
         nameof(MalImportResult), nameof(UpdateStatus), nameof(IsCheckingUpdate), nameof(UpdateAvailable),
         nameof(ConfirmingReset), nameof(ShowSaveBar), nameof(NamingExample), nameof(IsCustomNaming),
         nameof(SelectedTab), nameof(SourcesFileMessage), nameof(ShowAdvanced), nameof(OpenAtLogin),
-        nameof(ShowInfoStatus),
+        nameof(ShowInfoStatus), nameof(IsSecretMode), nameof(ConcurrentOptions),
     ];
 
     public const string ShowAdvancedKey = "ShowAdvancedSettings";
@@ -679,8 +679,12 @@ public class SettingsViewModel : ViewModelBase
         MaxDownloadRate = down == "0" ? string.Empty : down;
         MaxUploadRate   = up   == "0" ? string.Empty : up;
 
-        var conc = await GetConfig(db, Sentrychan.Core.Services.DownloadQueueManager.MaxConcurrentKey, "0", ct);
-        MaxConcurrentDownloads = conc == "0" ? string.Empty : conc;
+        var limit = await Sentrychan.Core.Services.DownloadQueueManager.ReadLimitAsync(db);
+        MaxConcurrentDownloads = limit is > 0 and < 1000 ? limit.ToString() : NoLimit;
+        if (!ConcurrentOptions.Contains(MaxConcurrentDownloads)) ConcurrentOptions = [MaxConcurrentDownloads, .. ConcurrentOptions];
+        MaxConcurrentDownloads = limit is > 0 and < 1000 ? limit.ToString() : NoLimit;
+        HideAiTagged = await GetConfig(db, Sentrychan.Core.Vault.AiContent.HideKey, "false", ct) == "true";
+        Animations = await GetConfig(db, AnimationsKey, "true", ct) == "true";
 
         AutoRemoveCompleted = await GetConfig(db,
             Sentrychan.Core.Services.AiringStatusRefreshService.AutoRemoveKey, "false", ct) == "true";
@@ -757,8 +761,30 @@ public class SettingsViewModel : ViewModelBase
         set => this.RaiseAndSetIfChanged(ref _maxUploadRate, value);
     }
 
-    // Max simultaneous downloads. Empty or 0 = unlimited.
-    private string _maxConcurrentDownloads = string.Empty;
+    public const string AnimationsKey = "Animations";
+    private bool _animations = true;
+    public bool Animations { get => _animations; set => this.RaiseAndSetIfChanged(ref _animations, value); }
+
+    private bool _hideAiTagged;
+    public bool HideAiTagged { get => _hideAiTagged; set => this.RaiseAndSetIfChanged(ref _hideAiTagged, value); }
+
+    public void SecretModeChanged()
+    {
+        this.RaisePropertyChanged(nameof(IsSecretMode));
+        if (!IsSecretMode && SelectedTab == SecretTab) SelectedTab = 0;
+    }
+
+    private const int SecretTab = 7;
+
+    /// <summary>The Sentrykun tab exists only while secret mode is on.</summary>
+    public bool IsSecretMode => _themeService?.IsSecretMode == true;
+
+    // Stored as a number, 0 for no limit. A list rather than a box: a blank box used to mean
+    // "unlimited", which nobody who cleared it to type a number had in mind.
+    private const string NoLimit = "No limit";
+    private string[] _concurrentOptions = ["1", "2", "3", "4", "5", "6", "8", "10", NoLimit];
+    public string[] ConcurrentOptions { get => _concurrentOptions; private set => this.RaiseAndSetIfChanged(ref _concurrentOptions, value); }
+    private string _maxConcurrentDownloads = "3";
     public string MaxConcurrentDownloads
     {
         get => _maxConcurrentDownloads;
@@ -931,6 +957,9 @@ public class SettingsViewModel : ViewModelBase
     private static bool IsValidRate(string value) =>
         string.IsNullOrWhiteSpace(value) || (int.TryParse(value, out var n) && n >= 0);
 
+    /// <summary>For the main window: every list has to be drawn again.</summary>
+    public Action? AiFilterChanged { get; set; }
+
     private async Task SaveAsync(CancellationToken ct)
     {
         if (_dbFactory == null) return;
@@ -944,12 +973,6 @@ public class SettingsViewModel : ViewModelBase
         if (!IsValidRate(MaxDownloadRate) || !IsValidRate(MaxUploadRate))
         {
             Fail("Speed limits must be a whole number of KB/s, or blank for unlimited — see the Downloads tab");
-            return;
-        }
-
-        if (!IsValidRate(MaxConcurrentDownloads))
-        {
-            Fail("Max simultaneous downloads must be a whole number, or blank for unlimited — see the Downloads tab");
             return;
         }
 
@@ -986,7 +1009,9 @@ public class SettingsViewModel : ViewModelBase
             await SetConfig(db, Sentrychan.Core.Services.Backends.MonoTorrentBackend.MaxUploadKey,
                 string.IsNullOrWhiteSpace(MaxUploadRate) ? "0" : MaxUploadRate.Trim(), ct);
             await SetConfig(db, Sentrychan.Core.Services.DownloadQueueManager.MaxConcurrentKey,
-                string.IsNullOrWhiteSpace(MaxConcurrentDownloads) ? "0" : MaxConcurrentDownloads.Trim(), ct);
+                MaxConcurrentDownloads is null or NoLimit ? "0" : MaxConcurrentDownloads, ct);
+            await SetConfig(db, Sentrychan.Core.Vault.AiContent.HideKey, HideAiTagged ? "true" : "false", ct);
+            await SetConfig(db, AnimationsKey, Animations ? "true" : "false", ct);
             await SetConfig(db, Sentrychan.Core.Services.AiringStatusRefreshService.AutoRemoveKey,
                 AutoRemoveCompleted ? "true" : "false", ct);
             await SetConfig(db, Sentrychan.Core.Services.LocalMangaSourceService.RootConfigKey,
@@ -1007,6 +1032,13 @@ public class SettingsViewModel : ViewModelBase
 
             await db.SaveChangesAsync(ct);
             
+            Controls.PixelSprite.Animate = Animations;
+            if (Sentrychan.Core.Vault.AiContent.Hide != HideAiTagged)
+            {
+                Sentrychan.Core.Vault.AiContent.Hide = HideAiTagged;
+                AiFilterChanged?.Invoke();
+            }
+
             // Apply backend change immediately without restart
             if (_backendRouter != null && !string.IsNullOrEmpty(SelectedDownloadBackend))
             {

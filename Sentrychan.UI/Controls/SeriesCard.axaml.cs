@@ -105,55 +105,10 @@ public partial class SeriesCard : UserControl
 
     private void OnDataContextChanged(object? sender, EventArgs e)
     {
-        if (DataContext is Series series)
-        {
-            ApplyPlaceholderColor(series);
-            UpdateCensorSplit(series);
-            UpdateAdultBadge(series);
-            ApplyCensorState();
-        }
+        ApplyCensorState();
     }
 
-    private void ApplyPlaceholderColor(Series series)
-    {
-        string[] placeholderKeys = { "PosterPlaceholderA", "PosterPlaceholderB", "PosterPlaceholderC", "PosterPlaceholderD", "PosterPlaceholderE", "PosterPlaceholderF" };
-        int index = Math.Abs(series.Title.GetHashCode()) % placeholderKeys.Length;
-        if (Application.Current!.Resources.TryGetResource(placeholderKeys[index], null, out var brush))
-        {
-            PosterPlaceholder.Background = brush as IBrush;
-        }
-    }
-
-    private void UpdateCensorSplit(Series series)
-    {
-        var title = series.Title ?? string.Empty;
-        if (title.Length > 2)
-        {
-            TitleFirstHalf.Text = title.Substring(0, title.Length / 2);
-            TitleSecondHalf.Text = title.Substring(title.Length / 2);
-        }
-        else
-        {
-            TitleFirstHalf.Text = title;
-            TitleSecondHalf.Text = string.Empty;
-        }
-    }
-
-    private void UpdateAdultBadge(Series series)
-    {
-        // Placeholder: nothing marks a Series as adult yet, so AdultBadge stays hidden.
-    }
-
-    public void SetCensorMode(bool active)
-    {
-        CensorBar.IsVisible = active;
-        TitleSecondHalf.IsVisible = active;
-        
-        if (DataContext is Series series)
-        {
-            UpdateAdultBadge(series);
-        }
-    }
+    public void SetCensorMode(bool active) => CensorBar.IsVisible = active;
 
     public static readonly RoutedEvent<RoutedEventArgs> OpenDetailRequestedEvent =
         RoutedEvent.Register<SeriesCard, RoutedEventArgs>(nameof(OpenDetailRequested), RoutingStrategies.Bubble);
@@ -164,28 +119,7 @@ public partial class SeriesCard : UserControl
         remove => RemoveHandler(OpenDetailRequestedEvent, value);
     }
 
-    private void OnDoubleTapped(object? sender, TappedEventArgs e)
-    {
-        RaiseEvent(new RoutedEventArgs(OpenDetailRequestedEvent));
-    }
-
-    private void OnPointerEntered(object? sender, PointerEventArgs e)
-    {
-        PosterOverlay.Opacity = 1;
-    }
-
-    private void OnPointerExited(object? sender, PointerEventArgs e)
-    {
-        PosterOverlay.Opacity = 0;
-    }
-
-    private void OnPosterButtonClick(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Button button && button.ContextMenu != null)
-        {
-            button.ContextMenu.Open(button);
-        }
-    }
+    private void OnTapped(object? sender, TappedEventArgs e) => RaiseEvent(new RoutedEventArgs(OpenDetailRequestedEvent));
 
     // Context-menu click handlers. These bypass the MenuItem-inside-Popup
     // binding-scope problem ($parent[controls:SeriesCard] does not resolve

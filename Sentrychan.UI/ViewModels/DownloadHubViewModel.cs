@@ -25,7 +25,7 @@ public class DownloadHubViewModel : ViewModelBase
     // Search needs a release provider, and only a source pack supplies one.
     public bool HasSearchProvider => _releases?.HasSearch == true;
     public const string NoProviderMessage =
-        "No release search provider installed. Import a source pack in Settings → Library.";
+        "I have nowhere to search yet. Import a source pack in Settings → Sources.";
 
     private string _searchQuery = string.Empty;
     public string SearchQuery
@@ -82,6 +82,22 @@ public class DownloadHubViewModel : ViewModelBase
     public bool HasLibraryMatch => !string.IsNullOrEmpty(_libraryMatchTitle);
     private int _libraryMatchSeriesId;
 
+    // What the page shows in each state.
+    public bool IsBusy => IsSearching || (IsShowingTrending && IsLoadingTrending && TrendingResults.Count == 0);
+    public bool IsEmpty => !IsBusy && (IsShowingTrending ? TrendingResults.Count == 0 : SearchResults.Count == 0);
+    public bool ShowStatusLine => !IsBusy && !IsEmpty && StatusMessage.Length > 0;
+    public bool HasNotice => HasLibraryMatch || ShowStatusLine;
+    public Controls.SentryPose EmptyPose => HasSearchProvider ? IsShowingTrending ? Controls.SentryPose.Idle : Controls.SentryPose.Error : Controls.SentryPose.Sleep;
+    public string EmptyTitle => !HasSearchProvider ? "Nowhere to look" : IsShowingTrending ? "What are we looking for?" : "Not a trace.";
+    public string EmptyText => StatusMessage.Length > 0 ? StatusMessage : "Type a name above and press Enter.";
+
+    private void RaiseState()
+    {
+        foreach (var name in new[] { nameof(IsBusy), nameof(IsEmpty), nameof(ShowStatusLine), nameof(HasNotice), nameof(EmptyPose), nameof(EmptyTitle), nameof(EmptyText) })
+            this.RaisePropertyChanged(name);
+    }
+
+    private int _trendingTurn;
     private CancellationTokenSource? _searchCts;
 
     public ReactiveCommand<Unit, Unit> SearchCommand { get; }
@@ -148,15 +164,32 @@ public class DownloadHubViewModel : ViewModelBase
             }
         });
 
+        SearchResults.CollectionChanged += (_, _) => RaiseState();
+        TrendingResults.CollectionChanged += (_, _) => RaiseState();
+        this.WhenAnyValue(x => x.IsSearching, x => x.IsLoadingTrending, x => x.IsShowingTrending, x => x.StatusMessage, x => x.LibraryMatchTitle).Subscribe(_ => RaiseState());
+
         // Load trending in background — don't block UI
         _ = LoadTrendingAsync(CancellationToken.None);
     }
 
-    /// <summary>Reload trending for the current mode. Called on nav + secret toggle.</summary>
+    /// <summary>Opening the page keeps what was found last time; without anything found, the popular list is refreshed.</summary>
+    public void Visit()
+    {
+        if (IsShowingTrending) _ = LoadTrendingAsync(CancellationToken.None);
+    }
+
+    /// <summary>Secret mode was switched: starts over for the mode it is in now.</summary>
     public void RefreshForMode()
     {
+        // Everything found for the other mode goes at once, what was typed included; a search still
+        // running mustn't bring it back.
+        _searchCts?.Cancel();
         IsShowingTrending = true;
         SearchResults.Clear();
+        TrendingResults.Clear();
+        SearchQuery = string.Empty;
+        LibraryMatchTitle = string.Empty;
+        StatusMessage = string.Empty;
         _ = LoadTrendingAsync(CancellationToken.None);
     }
 
@@ -169,6 +202,7 @@ public class DownloadHubViewModel : ViewModelBase
             return;
         }
 
+        var turn = ++_trendingTurn;
         IsLoadingTrending = true;
         try
         {
@@ -178,6 +212,7 @@ public class DownloadHubViewModel : ViewModelBase
 
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
+                if (turn != _trendingTurn) return; // asked for the other mode
                 TrendingResults.Clear();
                 foreach (var r in top)
                     TrendingResults.Add(new ReleaseResultRowVm(r, DownloadResultCommand));
@@ -189,7 +224,7 @@ public class DownloadHubViewModel : ViewModelBase
         }
         finally
         {
-            IsLoadingTrending = false;
+            if (turn == _trendingTurn) IsLoadingTrending = false;
         }
     }
 
@@ -211,7 +246,7 @@ public class DownloadHubViewModel : ViewModelBase
 
         IsSearching = true;
         IsShowingTrending = false;
-        StatusMessage = "Searching...";
+        StatusMessage = string.Empty;
         SearchResults.Clear();
         LibraryMatchTitle = string.Empty;
 
@@ -224,7 +259,7 @@ public class DownloadHubViewModel : ViewModelBase
                 SearchResults.Add(new ReleaseResultRowVm(r, DownloadResultCommand));
 
             StatusMessage = results.Count == 0
-                ? "No results found."
+                ? "No release matches that. Fewer words often find more."
                 : $"{results.Count} results";
 
             // Check if search query matches a library series
@@ -233,7 +268,7 @@ public class DownloadHubViewModel : ViewModelBase
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            StatusMessage = $"Search failed: {ex.Message}";
+            StatusMessage = $"The search didn't work: {ex.Message}";
         }
         finally
         {

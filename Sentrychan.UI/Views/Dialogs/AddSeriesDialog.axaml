@@ -152,7 +152,7 @@
             <!-- Right — Empty selection state -->
             <Border Grid.Column="1"
                     Background="{StaticResource CardBackgroundBrush}"
-                    CornerRadius="8"
+                    CornerRadius="4"
                     IsVisible="{Binding !HasSelection}">
                 <StackPanel VerticalAlignment="Center"
                             HorizontalAlignment="Center">

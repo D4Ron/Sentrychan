@@ -9,7 +9,7 @@
 
     <Grid RowDefinitions="Auto,Auto" Margin="22">
         <Grid Grid.Row="0" ColumnDefinitions="Auto,*" ColumnSpacing="18">
-            <Border Grid.Column="0" Width="140" Height="196" CornerRadius="8" ClipToBounds="True"
+            <Border Grid.Column="0" Width="140" Height="196" CornerRadius="4" ClipToBounds="True"
                     VerticalAlignment="Top" Background="{DynamicResource SurfaceBackgroundBrush}">
                 <controls:AsyncImage Url="{Binding PosterUrl}" Stretch="UniformToFill"/>
             </Border>
@@ -31,7 +31,7 @@
                     Command="{Binding CloseCommand}"/>
             <Button Grid.Column="3" Content="Add to Library" Classes="accent"
                     Command="{Binding AddCommand}" IsVisible="{Binding !InLibrary}"/>
-            <Border Grid.Column="3" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="6"
+            <Border Grid.Column="3" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="4"
                     Padding="12,7" IsVisible="{Binding InLibrary}">
                 <TextBlock Text="In library" Foreground="{DynamicResource AccentLightBrush}" FontSize="12" FontWeight="SemiBold"/>
             </Border>

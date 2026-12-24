@@ -18,7 +18,7 @@
                                HorizontalAlignment="Right" VerticalAlignment="Center"
                                Text="{Binding Feeds.Count, StringFormat='{}{0} feeds configured'}"/>
                 </Grid>
-                <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="6" Padding="10,7">
+                <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="4" Padding="10,7">
                     <TextBlock FontSize="11" TextWrapping="Wrap"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Text="The episode monitor only checks ENABLED feeds below. Turning a source off means new episodes released only on that source will NOT be detected — you may miss downloads."/>
@@ -46,7 +46,7 @@
                     <DataTemplate>
                         <Border Background="{DynamicResource CardBackgroundBrush}"
                                 BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                BorderThickness="1" CornerRadius="6"
+                                BorderThickness="1" CornerRadius="4"
                                 Padding="12,10" Margin="0,0,0,6">
                             <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto">
 
@@ -154,7 +154,7 @@
                     </ComboBox>
                     <Button Grid.Column="3" Content="Add Feed"
                             Command="{Binding AddFeedCommand}"
-                            Background="{DynamicResource AccentBrush}" Foreground="White"
+                            Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnAccentBrush}"
                             Height="32" Padding="14,0" Margin="8,0,0,0"/>
                 </Grid>
                 <TextBlock Text="{Binding AddFeedError}"

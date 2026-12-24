@@ -15,7 +15,7 @@
             <Setter Property="BorderThickness" Value="2"/>
             <Setter Property="Padding" Value="16,12"/>
             <Setter Property="Margin" Value="6"/>
-            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="CornerRadius" Value="4"/>
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
             <Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="600"/>
@@ -34,7 +34,7 @@
         <Style Selector="Button.count">
             <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="BorderThickness" Value="2"/><Setter Property="CornerRadius" Value="4"/>
             <Setter Property="Padding" Value="20,11"/><Setter Property="FontSize" Value="15"/>
             <Setter Property="FontWeight" Value="600"/><Setter Property="Cursor" Value="Hand"/>
         </Style>
@@ -42,13 +42,13 @@
             <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="BorderThickness" Value="2"/><Setter Property="CornerRadius" Value="4"/>
             <Setter Property="Padding" Value="16,8"/><Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="600"/><Setter Property="Cursor" Value="Hand"/>
         </Style>
         <Style Selector="Button.seg.active">
             <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource InkBrush}"/>
         </Style>
     </UserControl.Styles>
 
@@ -57,13 +57,12 @@
         <!-- ============ SETUP ============ -->
         <ScrollViewer IsVisible="{Binding IsSetup}" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="16" MaxWidth="480" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <TextBlock Text="🎬  Anime Quiz" Classes="h2" FontSize="22" HorizontalAlignment="Center"
-                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+            <controls:PixelSprite Pose="Idle" Scale="2" HorizontalAlignment="Center"/>
             <TextBlock TextWrapping="Wrap" TextAlignment="Center" FontSize="13"
                        Foreground="{DynamicResource TextSecondaryBrush}"
-                       Text="Hear an opening, guess the anime before the timer runs out — you can change your pick until time's up, then the answer replays as video."/>
+                       Text="Hear an opening and guess the show before time runs out. You can change your mind until then."/>
 
-            <TextBlock Text="Difficulty  (how well-known the anime is)" FontSize="13" FontWeight="600"
+            <TextBlock Text="How well known are the shows?" FontSize="13" FontWeight="600"
                        HorizontalAlignment="Center" Margin="0,4,0,0" Foreground="{DynamicResource TextTertiaryBrush}"/>
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                 <Button Classes="seg" Classes.active="{Binding IsEasy}" Content="Easy" Command="{Binding SetEasyCommand}"/>
@@ -80,9 +79,9 @@
                 <Button Classes="seg" Classes.active="{Binding IsTime30}" Content="30s" Command="{Binding SetTimeCommand}" CommandParameter="30"/>
             </StackPanel>
 
-            <CheckBox Content="Ramp difficulty up as the session goes" IsChecked="{Binding Progressive}"
+            <CheckBox Content="Get harder as it goes" IsChecked="{Binding Progressive}"
                       HorizontalAlignment="Center" FontSize="12"/>
-            <CheckBox Content="Preload whole session (no waiting between rounds — bigger download up front)"
+            <CheckBox Content="Fetch every clip first, so there is no waiting between rounds"
                       IsChecked="{Binding Preload}" HorizontalAlignment="Center" FontSize="12"/>
 
             <TextBlock Text="How many rounds?" FontSize="13" FontWeight="600" HorizontalAlignment="Center"
@@ -96,12 +95,12 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <Button Classes="accent" Content="⚡  Quick Start  (10 rounds)" HorizontalAlignment="Center"
+            <Button Classes="accent" Content="Quick start: 10 rounds" HorizontalAlignment="Center"
                     HorizontalContentAlignment="Center" Padding="26,12" FontSize="15" Command="{Binding QuickStartCommand}"/>
             <TextBlock Text="Tip: press 1–4 to pick, Enter for the next round." FontSize="11"
                        HorizontalAlignment="Center" Foreground="{DynamicResource TextTertiaryBrush}"/>
             <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,6" Opacity="0.5"/>
-            <Button Classes="ghost" Content="🏆  OP Battle Royale — pick your favourite" HorizontalAlignment="Center"
+            <Button Classes="ghost" Content="Opening battle: pick your favourite" HorizontalAlignment="Center"
                     Padding="20,10" Command="{Binding OpenBattleCommand}"/>
         </StackPanel>
         </ScrollViewer>
@@ -109,8 +108,8 @@
         <!-- ============ PREPARING (preload) ============ -->
         <StackPanel IsVisible="{Binding IsPreparing}" Spacing="16" MaxWidth="440"
                     HorizontalAlignment="Center" VerticalAlignment="Center">
-            <TextBlock Text="⏳  Preloading the session" Classes="h2" FontSize="20" HorizontalAlignment="Center"
-                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+            <controls:PixelSprite Pose="Patrol" Scale="3" HorizontalAlignment="Center"/>
+                <TextBlock Text="Fetching every clip" Classes="h2" HorizontalAlignment="Center"/>
             <TextBlock Text="{Binding PreloadStatus}" FontSize="13" HorizontalAlignment="Center"
                        Foreground="{DynamicResource TextSecondaryBrush}"/>
             <ProgressBar Minimum="0" Maximum="100" Value="{Binding PreloadProgress}" Height="10" Width="360"
@@ -146,28 +145,26 @@
             </Grid>
 
             <!-- Media -->
-            <Border Grid.Row="2" CornerRadius="12" ClipToBounds="True" Background="#000000" MinHeight="220">
+            <Border Grid.Row="2" CornerRadius="4" ClipToBounds="True" Background="#000000" MinHeight="220">
                 <Panel>
                     <controls:VideoPlayerControl x:Name="Player"/>
                     <!-- Guessing = audio only → show a listening card -->
                     <StackPanel Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center"
                                 IsVisible="{Binding IsGuessing}">
-                        <TextBlock Text="🎵" FontSize="54" HorizontalAlignment="Center"/>
+                        <controls:PixelSprite Pose="Watch" Scale="3" HorizontalAlignment="Center"/>
                         <TextBlock Text="What anime is this opening from?" FontSize="15" FontWeight="600"
                                    HorizontalAlignment="Center" Foreground="#E0E0E0"/>
                     </StackPanel>
                     <StackPanel Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsLoading}">
-                        <TextBlock Text="⏳" FontSize="40" HorizontalAlignment="Center"/>
-                        <ProgressBar IsIndeterminate="True" Width="200" Height="5"/>
+                        <controls:PixelSprite Pose="Search" Scale="3" HorizontalAlignment="Center"/>
                         <TextBlock Text="{Binding LoadStatus}" FontSize="14" FontWeight="600" HorizontalAlignment="Center" Foreground="#FFFFFF"/>
-                        <TextBlock Text="fetching the opening from animethemes…" FontSize="11" HorizontalAlignment="Center" Foreground="#AAAAAA"/>
                     </StackPanel>
                     <StackPanel Spacing="12" MaxWidth="380" HorizontalAlignment="Center" VerticalAlignment="Center"
                                 IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                         <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" TextAlignment="Center" FontSize="13" Foreground="#EEEEEE"/>
                         <Button Classes="accent" Content="Try again" HorizontalAlignment="Center" Command="{Binding NextCommand}"/>
                     </StackPanel>
-                    <Button Classes="ghost" Content="⟲ Replay" Padding="10,5" FontSize="11"
+                    <Button Classes="ghost" Content="Replay" Padding="10,5" FontSize="11"
                             HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="10" Command="{Binding ReplayCommand}"/>
                 </Panel>
             </Border>
@@ -201,7 +198,8 @@
 
         <!-- ============ SUMMARY ============ -->
         <StackPanel IsVisible="{Binding IsSummary}" Spacing="14" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <TextBlock Text="🏁  Session complete" Classes="h2" FontSize="22" HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}"/>
+            <controls:PixelSprite Pose="Cheer" Scale="3" HorizontalAlignment="Center"/>
+                <TextBlock Text="That's the lot!" Classes="h2" HorizontalAlignment="Center"/>
             <TextBlock Text="{Binding SummaryLine}" FontSize="30" FontWeight="Bold" HorizontalAlignment="Center" Foreground="{DynamicResource AccentBrush}"/>
             <TextBlock Text="{Binding SummaryDetail}" FontSize="13" HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
             <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" Margin="0,6,0,0">

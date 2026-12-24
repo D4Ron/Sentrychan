@@ -24,7 +24,7 @@
                 <ItemsControl ItemsSource="{Binding Rows}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="mihon:QueueRowVm">
-                            <Border Padding="12,8" CornerRadius="6" Margin="0,0,0,2" Background="{DynamicResource CardBackgroundBrush}">
+                            <Border Padding="12,8" CornerRadius="4" Margin="0,0,0,2" Background="{DynamicResource CardBackgroundBrush}">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <StackPanel Spacing="4">
                                         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>

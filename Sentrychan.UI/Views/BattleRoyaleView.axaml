@@ -9,7 +9,7 @@
         <Style Selector="Button.count">
             <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="4"/>
             <Setter Property="Padding" Value="22,12"/><Setter Property="FontSize" Value="16"/>
             <Setter Property="FontWeight" Value="600"/><Setter Property="Cursor" Value="Hand"/>
         </Style>
@@ -19,7 +19,7 @@
 
         <!-- SETUP -->
         <StackPanel IsVisible="{Binding IsSetup}" Spacing="16" MaxWidth="460" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <TextBlock Text="🏆  OP Battle Royale" Classes="h2" FontSize="22" HorizontalAlignment="Center"
+            <TextBlock Text="Opening battle" Classes="h2" FontSize="22" HorizontalAlignment="Center"
                        Foreground="{DynamicResource TextPrimaryBrush}"/>
             <TextBlock TextWrapping="Wrap" TextAlignment="Center" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}"
                        Text="A bracket of random openings. Listen to two at a time and keep the one you like more — until a single favourite is crowned."/>
@@ -58,7 +58,7 @@
             </StackPanel>
 
             <!-- Now-playing video/audio host -->
-            <Border Grid.Row="1" CornerRadius="12" ClipToBounds="True" Background="#000000" MinHeight="180">
+            <Border Grid.Row="1" CornerRadius="4" ClipToBounds="True" Background="#000000" MinHeight="180">
                 <Panel>
                     <controls:VideoPlayerControl x:Name="Player"/>
                     <StackPanel Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -71,7 +71,7 @@
 
             <!-- The two contenders -->
             <Grid Grid.Row="2" ColumnDefinitions="*,Auto,*" Margin="0,14,0,0">
-                <Border Grid.Column="0" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="12" Padding="14">
+                <Border Grid.Column="0" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="4" Padding="14">
                     <StackPanel Spacing="10">
                         <TextBlock Text="{Binding LeftName}" FontSize="14" FontWeight="600" TextWrapping="Wrap"
                                    TextAlignment="Center" Height="42" Foreground="{DynamicResource TextPrimaryBrush}"/>
@@ -83,7 +83,7 @@
                 </Border>
                 <TextBlock Grid.Column="1" Text="VS" Classes="h2" FontSize="18" VerticalAlignment="Center"
                            Margin="16,0" Foreground="{DynamicResource TextTertiaryBrush}"/>
-                <Border Grid.Column="2" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="12" Padding="14">
+                <Border Grid.Column="2" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="4" Padding="14">
                     <StackPanel Spacing="10">
                         <TextBlock Text="{Binding RightName}" FontSize="14" FontWeight="600" TextWrapping="Wrap"
                                    TextAlignment="Center" Height="42" Foreground="{DynamicResource TextPrimaryBrush}"/>
@@ -98,7 +98,7 @@
 
         <!-- CHAMPION -->
         <StackPanel IsVisible="{Binding IsChampion}" Spacing="14" MaxWidth="460" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <TextBlock Text="🏆  Your favourite opening" Classes="h2" FontSize="20" HorizontalAlignment="Center"
+            <TextBlock Text="Your favourite opening" Classes="h2" FontSize="20" HorizontalAlignment="Center"
                        Foreground="{DynamicResource TextPrimaryBrush}"/>
             <TextBlock Text="{Binding ChampionName}" Classes="h2" FontSize="22" HorizontalAlignment="Center"
                        TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource AccentBrush}"/>

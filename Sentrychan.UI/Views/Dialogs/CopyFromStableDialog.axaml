@@ -43,7 +43,7 @@
         </StackPanel>
 
         <!-- Why Copy can't go ahead yet, or why it failed. -->
-        <Border x:Name="NoticeBox" IsVisible="False" CornerRadius="8" Padding="12,9"
+        <Border x:Name="NoticeBox" IsVisible="False" CornerRadius="4" Padding="12,9"
                 Background="{DynamicResource AccentSubtleBrush}">
             <TextBlock x:Name="NoticeText" TextWrapping="Wrap" FontSize="12"
                        Foreground="{DynamicResource TextPrimaryBrush}"/>

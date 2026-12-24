@@ -19,7 +19,7 @@
             <ItemsControl ItemsSource="{Binding Entries}" Margin="0,0,14,0">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="upd:ChangelogEntry">
-                        <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="10" Padding="18,14" Margin="0,0,0,12">
+                        <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="4" Padding="18,14" Margin="0,0,0,12">
                             <StackPanel Spacing="8">
                                 <StackPanel Spacing="2">
                                     <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>

@@ -10,7 +10,7 @@
     <ctl:AppDialog.Styles>
         <Style Selector="Border.step">
             <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
-            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="CornerRadius" Value="4"/>
             <Setter Property="Padding" Value="18,14"/>
         </Style>
         <Style Selector="TextBlock.body">
@@ -57,7 +57,7 @@
                         <TextBlock Text="1 · Were you sent sources?" FontSize="14.5" FontWeight="SemiBold"/>
                         <TextBlock Classes="body"
                                    Text="A sources file (.scsources) or a source pack (.dll) sets things up in one go: RSS feeds, preferred release groups, episode search and manga sources. Don't unpack it — but if your computer already did, import the folder it made instead."/>
-                        <Border x:Name="DropZone" CornerRadius="10" Padding="16,18" BorderThickness="1.5"
+                        <Border x:Name="DropZone" CornerRadius="4" Padding="16,18" BorderThickness="1.5"
                                 BorderBrush="{DynamicResource BorderEmphasisBrush}" Background="{DynamicResource AccentSubtleBrush}">
                             <StackPanel Spacing="10" HorizontalAlignment="Center">
                                 <TextBlock Text="Drag the file (or its folder) here" HorizontalAlignment="Center"

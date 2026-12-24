@@ -17,7 +17,7 @@
             <ItemsControl ItemsSource="{Binding Rows}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="6" Padding="12" Margin="0,0,0,8">
+                        <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="4" Padding="12" Margin="0,0,0,8">
                             <Grid ColumnDefinitions="Auto, *, Auto">
                                 <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanDownload}" Margin="0,0,12,0"/>
                                 <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">

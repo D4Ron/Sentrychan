@@ -8,7 +8,7 @@
     <Grid RowDefinitions="*,Auto" Margin="0">
         <!-- Step content -->
         <StackPanel Grid.Row="0" Margin="40,36,40,0" Spacing="18" VerticalAlignment="Center">
-            <Border Width="72" Height="72" CornerRadius="20" HorizontalAlignment="Center"
+            <Border Width="72" Height="72" CornerRadius="4" HorizontalAlignment="Center"
                     Background="{DynamicResource AccentSubtleBrush}">
                 <PathIcon x:Name="StepIcon" Width="34" Height="34"
                           Foreground="{DynamicResource AccentLightBrush}"/>

@@ -21,7 +21,7 @@
                         <Border IsVisible="{Binding !IsSupabaseConfigured}"
                                 Background="#332B2000"
                                 BorderBrush="#CC9900"
-                                BorderThickness="1" CornerRadius="6"
+                                BorderThickness="1" CornerRadius="4"
                                 Padding="14,10">
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Supabase not configured"
@@ -41,11 +41,11 @@
                                     HorizontalContentAlignment="Center"
                                     Height="42"
                                     Background="{DynamicResource AccentBrush}"
-                                    Foreground="White"
-                                    CornerRadius="8"
+                                    Foreground="{DynamicResource OnAccentBrush}"
+                                    CornerRadius="4"
                                     IsEnabled="{Binding IsSupabaseConfigured}">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
-                                    <Border Width="20" Height="20" CornerRadius="10" Background="White">
+                                    <Border Width="20" Height="20" CornerRadius="4" Background="White">
                                         <TextBlock Text="G" FontSize="13" FontWeight="Bold"
                                                    Foreground="#4285F4"
                                                    HorizontalAlignment="Center"
@@ -68,7 +68,7 @@
                             <!-- Avatar card -->
                             <Border Background="{DynamicResource CardBackgroundBrush}"
                                     BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                    BorderThickness="1" CornerRadius="10"
+                                    BorderThickness="1" CornerRadius="4"
                                     Padding="16">
                                 <Grid ColumnDefinitions="48,*,Auto">
                                     <Border Grid.Column="0"
@@ -109,7 +109,7 @@
                             <!-- Cloud Sync -->
                             <Border Background="{DynamicResource CardBackgroundBrush}"
                                     BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                    BorderThickness="1" CornerRadius="10"
+                                    BorderThickness="1" CornerRadius="4"
                                     Padding="16">
                                 <StackPanel Spacing="12">
                                     <TextBlock Text="CLOUD SYNC"
@@ -151,7 +151,7 @@
                                                    Margin="0,4,0,0"/>
                                         <Border MaxHeight="120"
                                                 BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                BorderThickness="1" CornerRadius="6">
+                                                BorderThickness="1" CornerRadius="4">
                                             <ScrollViewer>
                                                 <ItemsControl ItemsSource="{Binding CloudLibrary}">
                                                     <ItemsControl.ItemTemplate>
@@ -191,7 +191,7 @@
                         <Border IsVisible="{Binding IsSignedOut}"
                                 Background="{DynamicResource CardBackgroundBrush}"
                                 BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                BorderThickness="1" CornerRadius="8"
+                                BorderThickness="1" CornerRadius="4"
                                 Padding="16">
                             <TextBlock Text="Sign in to use the friend system."
                                        FontSize="13"
@@ -205,7 +205,7 @@
                             <!-- Add friend -->
                             <Border Background="{DynamicResource CardBackgroundBrush}"
                                     BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                    BorderThickness="1" CornerRadius="10"
+                                    BorderThickness="1" CornerRadius="4"
                                     Padding="14">
                                 <StackPanel Spacing="8">
                                     <TextBlock Text="ADD FRIEND"
@@ -251,7 +251,7 @@
                                         <DataTemplate x:DataType="models:FriendshipEntry">
                                             <Border Background="{DynamicResource CardBackgroundBrush}"
                                                     BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                    BorderThickness="1" CornerRadius="8"
+                                                    BorderThickness="1" CornerRadius="4"
                                                     Padding="12,8" Margin="0,0,0,4">
                                                 <Grid ColumnDefinitions="*,Auto,6,Auto">
                                                     <StackPanel Grid.Column="0" VerticalAlignment="Center">
@@ -301,7 +301,7 @@
                                         <DataTemplate x:DataType="models:FriendshipEntry">
                                             <Border Background="{DynamicResource CardBackgroundBrush}"
                                                     BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                    BorderThickness="1" CornerRadius="8"
+                                                    BorderThickness="1" CornerRadius="4"
                                                     Padding="12,8" Margin="0,0,0,4">
                                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                                     <Border Width="30" Height="30" CornerRadius="15"

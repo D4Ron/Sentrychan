@@ -26,7 +26,7 @@
                 <DataTemplate x:DataType="dialogs:BackendOptionVm">
                     <!-- Each item is a BackendOptionVm -->
                     <Border Padding="12,10"
-                            CornerRadius="6"
+                            CornerRadius="4"
                             Margin="0,0,0,6"
                             BorderThickness="1.5"
                             x:Name="OptionBorder">

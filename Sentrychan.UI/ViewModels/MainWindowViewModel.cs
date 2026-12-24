@@ -989,6 +989,96 @@ public class MainWindowViewModel : ViewModelBase,
         }
     }
 
+    /// <summary>
+    /// Everything that shows different things in secret mode, in one place. Leaving it, whatever
+    /// belongs to it is off the screen before this returns; reloading comes after.
+    /// </summary>
+    private void OnSecretModeChanged(bool secret)
+    {
+        this.RaisePropertyChanged(nameof(IsSecretMode));
+
+        SettingsVm?.SecretModeChanged();
+
+        // What's open may be private: its title, a page of it, a question about it.
+        if (!secret)
+        {
+            LeavingSecretMode?.Invoke();
+            LibrarySearchText = string.Empty;
+            if (IsShowingMangaDetail && IsPrivateManga(MangaDetailVm?.Manga) || IsShowingMangaReader && IsPrivateManga(MangaReaderVm?.Manga))
+                SetCurrentView(_section); // back to its shelf
+            if (IsShowingVault) SetCurrentView(AppView.Library);
+            if (IsShowingSeriesDetail && SeriesDetailVm?.Series.IsCensored == true) SetCurrentView(AppView.Library);
+            VaultVm = null;
+        }
+        // One left behind the page on screen counts too: "Back" would bring it up again.
+        if (!secret && IsPrivateManga(MangaDetailVm?.Manga)) MangaDetailVm = null;
+        if (!secret && IsPrivateManga(MangaReaderVm?.Manga)) MangaReaderVm = null;
+        ReloadForMode();
+
+        if (secret)
+        {
+            // The welcome covers the window first; revealing the shelf under it would fight the
+            // animation for the UI thread.
+            PlayWelcomeCommand.Execute().Subscribe();
+            Avalonia.Threading.DispatcherTimer.RunOnce(() =>
+            {
+                RebuildLibraryLists();
+                _ = FetchAniDbCoversAsync(CancellationToken.None);
+            }, TimeSpan.FromMilliseconds(800));
+        }
+        else RebuildLibraryLists();
+    }
+
+    /// <summary>
+    /// The shelves and lists of both kinds start over: what was searched, opened and scrolled to in
+    /// one mode has no place in the other.
+    /// </summary>
+    private void ReloadForMode()
+    {
+        MangaLibraryVm = null; NovelLibraryVm = null; MihonMangaVm = null; MihonNovelVm = null; LatestArrivalsVm = null;
+        if (IsShowingManga) ShowManga();
+        else if (IsShowingNovels) ShowNovels();
+        else if (IsShowingLatest) ShowLatest();
+        DownloadHubVm?.RefreshForMode();
+        DownloadsVm?.LoadJobsCommand.Execute().Subscribe();
+        SortInbox();
+    }
+
+    /// <summary>For the window: close the dialogs and messages that may be about private things.</summary>
+    public event Action? LeavingSecretMode;
+
+    private static bool IsPrivateManga(Manga? manga) =>
+        manga != null && (manga.IsCensored || (App.Services?.GetService(typeof(IMangaSourceRegistry)) as IMangaSourceRegistry)
+            ?.Sources.FirstOrDefault(s => s.SourceName == manga.Source)?.IsAdultSource == true);
+
+    // New episodes of private shows wait here until secret mode is on.
+    private readonly List<DownloadConfirmVm> _privateConfirms = [];
+
+    private bool IsPrivateSeries(int id) => _allSeries.FirstOrDefault(s => s.Id == id)?.IsCensored == true;
+
+    private void SortInbox()
+    {
+        if (IsSecretMode)
+        {
+            foreach (var card in _privateConfirms) PendingConfirms.Add(card);
+            _privateConfirms.Clear();
+        }
+        else
+            foreach (var card in PendingConfirms.Where(c => IsPrivateSeries(c.SeriesId)).ToList())
+            {
+                PendingConfirms.Remove(card);
+                _privateConfirms.Add(card);
+            }
+        RaiseInbox();
+    }
+
+    private void RaiseInbox()
+    {
+        this.RaisePropertyChanged(nameof(HasPendingConfirms));
+        this.RaisePropertyChanged(nameof(InboxVisible));
+        this.RaisePropertyChanged(nameof(InboxPillVisible));
+    }
+
     private void ShowVault()
     {
         if (!IsSecretMode) return;
@@ -1100,7 +1190,7 @@ public class MainWindowViewModel : ViewModelBase,
         ShowDownloadHubCommand = ReactiveCommand.Create(() =>
         {
             SetCurrentView(AppView.DownloadHub);
-            DownloadHubVm?.RefreshForMode();
+            DownloadHubVm?.Visit();
         });
         AddSeriesCommand = ReactiveCommand.CreateFromTask(OpenAddSeriesAsync);
         AddFeedCommand = ReactiveCommand.CreateFromTask(OpenAddFeedAsync);
@@ -1177,12 +1267,6 @@ public class MainWindowViewModel : ViewModelBase,
             VaultVm = null;
             Sentrychan.UI.Controls.AsyncImage.ClearMemoryCache();
         });
-        themeService.ThemeChanged += secret =>
-        {
-            this.RaisePropertyChanged(nameof(IsSecretMode));
-            if (!secret && IsShowingVault) SetCurrentView(AppView.Library);
-            DownloadsVm?.LoadJobsCommand.Execute().Subscribe(); // private rows show only in secret mode
-        };
         ShowVaultCommand = ReactiveCommand.Create(ShowVault);
 
         ToggleMonitoringCommand = ReactiveCommand.CreateFromTask(ToggleMonitoringAsync);
@@ -1205,7 +1289,7 @@ public class MainWindowViewModel : ViewModelBase,
         ShowDownloadHubCommand = ReactiveCommand.Create(() =>
         {
             SetCurrentView(AppView.DownloadHub);
-            DownloadHubVm?.RefreshForMode();
+            DownloadHubVm?.Visit();
         });
         AddSeriesCommand = ReactiveCommand.CreateFromTask(OpenAddSeriesAsync);
         AddFeedCommand = ReactiveCommand.CreateFromTask(OpenAddFeedAsync);
@@ -1254,40 +1338,7 @@ public class MainWindowViewModel : ViewModelBase,
             FileManagementVm?.Downloads.LoadJobsCommand.Execute().Subscribe();
         });
 
-        _themeService.ThemeChanged += (isSecret) =>
-        {
-            if (isSecret)
-            {
-                // Play the overlay FIRST — it fades in over ~500ms and covers the
-                // whole window. Deferring the censored-section reveal until the
-                // screen is covered stops the mass SeriesCard materialization
-                // (and its poster decodes) from fighting the overlay animation
-                // for the UI thread, which made the animation stutter.
-                PlayWelcomeCommand.Execute().Subscribe();
-
-                _ = Task.Delay(800).ContinueWith(_ =>
-                {
-                    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                    {
-                        this.RaisePropertyChanged(nameof(HasCensored));
-                        this.RaisePropertyChanged(nameof(CurrentPageCountText));
-                    });
-                    // Fetch AniDB covers for censored series in the background
-                    _ = FetchAniDbCoversAsync(CancellationToken.None);
-                });
-            }
-            else
-            {
-                // Deactivation is cheap (section collapses) — update immediately
-                this.RaisePropertyChanged(nameof(HasCensored));
-                this.RaisePropertyChanged(nameof(CurrentPageCountText));
-            }
-
-            // Latest + Search feeds differ by mode (secret mode shows adult feeds) — reload
-            // so the user doesn't have to refresh manually after toggling.
-            LatestArrivalsVm?.RefreshCommand.Execute().Subscribe();
-            DownloadHubVm?.RefreshForMode();
-        };
+        _themeService.ThemeChanged += OnSecretModeChanged;
 
         // Build AccountVm using the injected service
         AccountVm = new AccountViewModel(_accountService!, seriesService);
@@ -1298,6 +1349,8 @@ public class MainWindowViewModel : ViewModelBase,
             App.Services.GetRequiredService<IDownloadBackendRouter>());
         DownloadsVm.WhenAnyValue(d => d.Badge).Subscribe(_ => this.RaisePropertyChanged(nameof(DownloadsBadge)));
         DownloadsVm.FindAnother = FindAnotherReleaseAsync;
+        if (downloadQueue != null)
+            downloadQueue.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = PruneInboxAsync());
         // Populate immediately so the poll loop has rows to merge progress into
         DownloadsVm.LoadJobsCommand.Execute().Subscribe();
         DownloadHubVm = new DownloadHubViewModel(
@@ -1498,6 +1551,7 @@ public class MainWindowViewModel : ViewModelBase,
                 OpenSourcesGuide = ShowSourcesGuideAsync,
                 ImportSources = ImportSourcesAsync,
                 CheckSources = () => ShowSourcesCheckAsync(null, live: false),
+                AiFilterChanged = () => { ReloadForMode(); RebuildLibraryLists(); },
             };
             // Appearance settings that live on the main window follow a save.
             vm.Saved += () =>
@@ -1904,6 +1958,11 @@ public class MainWindowViewModel : ViewModelBase,
             if (!string.IsNullOrEmpty(themeName))
                 Avalonia.Threading.Dispatcher.UIThread.Post(() => _themeService?.ApplyNamedTheme(themeName));
 
+            Controls.PixelSprite.Animate = (await db.AppConfigs.AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Key == SettingsViewModel.AnimationsKey))?.Value != "false";
+            Sentrychan.Core.Vault.AiContent.Hide = (await db.AppConfigs.AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Key == Sentrychan.Core.Vault.AiContent.HideKey))?.Value == "true";
+
             var layout = (await db.AppConfigs.AsNoTracking()
                 .FirstOrDefaultAsync(c => c.Key == "LayoutMode"))?.Value;
             if (!string.IsNullOrEmpty(layout))
@@ -1977,7 +2036,7 @@ public class MainWindowViewModel : ViewModelBase,
 
                 // Populate Continue Watching: active series the user started but hasn't finished
                 var continueWatching = series
-                    .Where(s => s.LastEpisodeNumber > 0
+                    .Where(s => s.LastEpisodeNumber > 0 && !s.IsCensored
                              && s.TotalEpisodes != null
                              && s.LastEpisodeNumber < s.TotalEpisodes
                              && s.MonitoringState == MonitoringState.Active)
@@ -2049,6 +2108,7 @@ public class MainWindowViewModel : ViewModelBase,
             int? wanted = null;
             if (q.Length > 0 && !Sentrychan.Core.Library.ShowSearch.Matches(show, q, out wanted)) continue;
             var s = show.Lead(wanted);
+            if (s.IsCensored && Sentrychan.Core.Vault.AiContent.Hides(show.Title)) continue;
             s.ShowName = show.Title;
             s.ShowBadge = show.Badge;
             s.OpensOnSeason = wanted != null;
@@ -2733,7 +2793,7 @@ public class MainWindowViewModel : ViewModelBase,
             Status                = r.Status,
             Year                  = r.Year,
             TotalChapters         = r.LastChapter,
-            IsCensored            = r.IsAdult,
+            IsCensored            = r.IsAdult || source.IsAdultSource,
             IsNovel               = source.IsNovel
         };
 
@@ -2925,7 +2985,7 @@ public class MainWindowViewModel : ViewModelBase,
         {
             // Dedupe — the monitor can surface the same episode across checks;
             // don't stack identical cards in the inbox.
-            if (PendingConfirms.Any(c => c.SeriesId == notification.SeriesId
+            if (PendingConfirms.Concat(_privateConfirms).Any(c => c.SeriesId == notification.SeriesId
                                       && c.EpisodeNumber == notification.EpisodeNumber))
                 return;
 
@@ -3024,6 +3084,11 @@ public class MainWindowViewModel : ViewModelBase,
                 }
             };
 
+            if (!IsSecretMode && IsPrivateSeries(vm.SeriesId))
+            {
+                _privateConfirms.Add(vm);
+                return;
+            }
             PendingConfirms.Add(vm);
             IsInboxHidden = false;   // auto-unhide when a new episode arrives
             this.RaisePropertyChanged(nameof(HasPendingConfirms));

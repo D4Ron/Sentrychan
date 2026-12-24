@@ -234,7 +234,7 @@
         <Setter Property="Padding" Value="6,1"/><Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
     <Style Selector="Border.count > TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource PixelFont}"/><Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontWeight" Value="ExtraBold"/><Setter Property="FontSize" Value="11.5"/>
         <Setter Property="Foreground" Value="{DynamicResource BarTextBrush}"/>
     </Style>
 
@@ -243,6 +243,32 @@
         <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource InkBrush}"/>
         <Setter Property="BorderThickness" Value="2"/><Setter Property="Padding" Value="4,3,8,3"/>
         <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+
+    <!-- Posters: a printed panel that lifts off the page -->
+    <Style Selector="Border.tile">
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource InkBrush}"/>
+        <Setter Property="BorderThickness" Value="2"/><Setter Property="CornerRadius" Value="4"/><Setter Property="BoxShadow" Value="{DynamicResource HardShadowSmall}"/>
+        <Setter Property="RenderTransform" Value="translate(0px,0px)"/>
+        <Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12"/><BoxShadowsTransition Property="BoxShadow" Duration="0:0:0.12"/></Transitions></Setter>
+    </Style>
+    <Style Selector="Border.tile:pointerover">
+        <Setter Property="RenderTransform" Value="translate(-3px,-3px)"/><Setter Property="BoxShadow" Value="{DynamicResource AccentShadow}"/>
+    </Style>
+    <Style Selector="Button.poster"><Setter Property="Padding" Value="0"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Background" Value="Transparent"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="HorizontalAlignment" Value="Stretch"/></Style>
+    <Style Selector="ProgressBar.edge"><Setter Property="Height" Value="5"/><Setter Property="MinHeight" Value="5"/><Setter Property="CornerRadius" Value="0"/><Setter Property="Background" Value="{DynamicResource InkBrush}"/></Style>
+
+    <!-- A row of tabs out of a list -->
+    <Style Selector="ListBox.tabs"><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="0"/>
+        <Setter Property="ItemsPanel"><ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6"/></ItemsPanelTemplate></Setter></Style>
+    <Style Selector="ListBox.tabs ListBoxItem"><Setter Property="Padding" Value="11,5"/><Setter Property="CornerRadius" Value="4"/><Setter Property="FontWeight" Value="Bold"/></Style>
+    <Style Selector="ListBox.tabs ListBoxItem /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="BorderThickness" Value="2"/><Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/><Setter Property="CornerRadius" Value="4"/></Style>
+    <Style Selector="ListBox.tabs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.tabs ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.tabs ListBoxItem:selected:focus /template/ ContentPresenter#PART_ContentPresenter, ListBox.tabs ListBoxItem:selected:focus:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/><Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource InkBrush}"/></Style>
+
+    <Style Selector="ToggleButton">
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/><Setter Property="BorderThickness" Value="2"/><Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="Padding" Value="12,6"/><Setter Property="FontWeight" Value="Bold"/>
     </Style>
 
     <!-- Tabs and filters -->
@@ -264,7 +290,8 @@
     </Style>
     <Style Selector="TextBlock.h1"><Setter Property="FontSize" Value="23"/></Style>
     <Style Selector="TextBlock.h2"><Setter Property="FontSize" Value="16"/></Style>
-    <Style Selector="TextBlock.pixel"><Setter Property="FontFamily" Value="{StaticResource PixelFont}"/></Style>
+    <!-- Numbers. The pixel face is for labels: at reading size its 2, 3 and 8 are one shape. -->
+    <Style Selector="TextBlock.pixel"><Setter Property="FontWeight" Value="ExtraBold"/><Setter Property="FontFeatures" Value="+tnum"/></Style>
     <Style Selector="TextBlock.hint"><Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/><Setter Property="FontSize" Value="12.5"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
     <!-- The censor bar from over her eyes, holding a title. -->
     <Style Selector="Border.bar">
@@ -413,7 +440,8 @@
         <Setter Property="BorderBrush"     Value="{DynamicResource BorderSubtleBrush}"/>
         <Setter Property="BorderThickness" Value="2"/>
         <Setter Property="CornerRadius"    Value="4"/>
-        <Setter Property="Padding"         Value="10,7"/>
+        <Setter Property="Padding"         Value="10,5"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="CaretBrush"      Value="{DynamicResource AccentLightBrush}"/>
         <Setter Property="SelectionBrush"  Value="{DynamicResource AccentSubtleBrush}"/>
     </Style>
@@ -590,8 +618,8 @@
         <Setter Property="Background" Value="{DynamicResource SurfaceBackgroundBrush}"/>
     </Style>
     <Style Selector="Border.chip > TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource PixelFont}"/>
-        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="FontSize" Value="12"/>
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
     </Style>
     <Style Selector="Border.chip.good > TextBlock">

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -91,22 +91,6 @@ public class LatestArrivalsViewModel : ViewModelBase
             _ = LoadLatestAsync();
         }
     }
-
-    // ── Poster lightbox ────────────────────────────────────────────
-    private string? _previewImageUrl;
-    public string? PreviewImageUrl
-    {
-        get => _previewImageUrl;
-        set
-        {
-            this.RaiseAndSetIfChanged(ref _previewImageUrl, value);
-            this.RaisePropertyChanged(nameof(HasPreview));
-        }
-    }
-    public bool HasPreview => !string.IsNullOrEmpty(_previewImageUrl);
-
-    public void ShowPreview(string? url) => PreviewImageUrl = url;
-    public void ClosePreview() => PreviewImageUrl = null;
 
     public ReactiveCommand<Unit, Unit> RefreshCommand { get; }
     public ReactiveCommand<Unit, Unit> NextPageCommand { get; }
@@ -256,7 +240,7 @@ public class LatestArrivalsViewModel : ViewModelBase
 
             if (feeds.Count == 0)
             {
-                StatusMessage = "No RSS feeds configured or enabled.";
+                StatusMessage = "There are no feeds yet. Add one in Settings → Sources.";
                 return;
             }
 
@@ -297,7 +281,7 @@ public class LatestArrivalsViewModel : ViewModelBase
                     var parsed = await CodeHollow.FeedReader.FeedReader.ReadAsync(feedUrl, ct);
                     foreach (var item in parsed.Items)
                     {
-                        if (string.IsNullOrWhiteSpace(item.Title)) continue;
+                        if (string.IsNullOrWhiteSpace(item.Title) || Sentrychan.Core.Vault.AiContent.Hides(item.Title)) continue;
 
                         int? episode;
                         string group;
@@ -363,7 +347,7 @@ public class LatestArrivalsViewModel : ViewModelBase
 
             if (entries.Count == 0)
             {
-                StatusMessage = "No recent episodes found in feeds.";
+                StatusMessage = "The feeds had nothing for this filter.";
                 return;
             }
 
@@ -394,7 +378,7 @@ public class LatestArrivalsViewModel : ViewModelBase
         catch (OperationCanceledException) { /* reload superseded */ }
         catch (Exception ex)
         {
-            StatusMessage = $"Error loading latest arrivals: {ex.Message}";
+            StatusMessage = $"I couldn't read the feeds: {ex.Message}";
         }
         finally
         {

@@ -92,8 +92,8 @@
                         </StackPanel>
 
                         <Grid ColumnDefinitions="Auto, *">
-                            <Border Grid.Column="0" Width="214" Height="304" CornerRadius="10" ClipToBounds="True"
-                                    Background="{DynamicResource CardBackgroundBrush}" BoxShadow="0 10 30 0 #60000000" VerticalAlignment="Top">
+                            <Border Grid.Column="0" Width="214" Height="304" CornerRadius="4" ClipToBounds="True"
+                                    Background="{DynamicResource CardBackgroundBrush}" VerticalAlignment="Top">
                                 <ctrls:AsyncImage Url="{Binding HeroPoster}" Stretch="UniformToFill"/>
                             </Border>
 
@@ -114,7 +114,7 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Background="{DynamicResource CardHoverBackgroundBrush}" CornerRadius="10" Padding="10,3" Margin="0,0,6,6">
+                                            <Border Background="{DynamicResource CardHoverBackgroundBrush}" CornerRadius="4" Padding="10,3" Margin="0,0,6,6">
                                                 <TextBlock Text="{Binding}" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                             </Border>
                                         </DataTemplate>
@@ -167,7 +167,7 @@
                                             Command="{Binding $parent[UserControl].DataContext.OpenSeasonTabCommand}"
                                             CommandParameter="{Binding}">
                                         <StackPanel Width="156" Spacing="2">
-                                            <Border Name="Poster" Height="222" CornerRadius="8" ClipToBounds="True" Margin="0,0,0,8"
+                                            <Border Name="Poster" Height="222" CornerRadius="4" ClipToBounds="True" Margin="0,0,0,8"
                                                     Background="{DynamicResource CardBackgroundBrush}"
                                                     BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
                                                 <Panel>
@@ -186,12 +186,12 @@
                                                     </Border>
 
                                                     <!-- Jellyfin's corner mark: done, or how many are left -->
-                                                    <Border IsVisible="{Binding IsFinished}" Width="24" Height="24" CornerRadius="12" Margin="6"
+                                                    <Border IsVisible="{Binding IsFinished}" Width="24" Height="24" CornerRadius="4" Margin="6"
                                                             Background="{DynamicResource StatusGreenBrush}" HorizontalAlignment="Right" VerticalAlignment="Top">
                                                         <TextBlock Text="✓" FontSize="13" FontWeight="Bold" Foreground="White"
                                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                     </Border>
-                                                    <Border IsVisible="{Binding HasLeft}" MinWidth="24" Height="24" CornerRadius="12" Margin="6" Padding="6,0"
+                                                    <Border IsVisible="{Binding HasLeft}" MinWidth="24" Height="24" CornerRadius="4" Margin="6" Padding="6,0"
                                                             Background="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Top">
                                                         <TextBlock Text="{Binding LeftText}" FontSize="11" FontWeight="Bold" Foreground="White"
                                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -218,7 +218,7 @@
                         <ItemsControl ItemsSource="{Binding FolderFiles}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Padding="14,10" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="8" Margin="0,0,0,6">
+                                    <Border Padding="14,10" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="4" Margin="0,0,0,6">
                                         <Grid ColumnDefinitions="*, Auto, Auto">
                                             <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                             <TextBlock Grid.Column="1" Text="{Binding Size}" FontSize="11" Margin="14,0" VerticalAlignment="Center"
@@ -270,7 +270,7 @@
                                                 <Border Background="{TemplateBinding Background}"
                                                         BorderBrush="{TemplateBinding BorderBrush}"
                                                         BorderThickness="{TemplateBinding BorderThickness}"
-                                                        CornerRadius="8" ClipToBounds="True">
+                                                        CornerRadius="4" ClipToBounds="True">
                                                     <Panel>
                                                         <ContentPresenter Content="{TemplateBinding Content}"
                                                                           HorizontalContentAlignment="Center"
@@ -396,7 +396,7 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Background="{DynamicResource AccentSubtleBrush}" Padding="10,6" CornerRadius="16" Margin="0,0,8,8">
+                                            <Border Background="{DynamicResource AccentSubtleBrush}" Padding="10,6" CornerRadius="4" Margin="0,0,8,8">
                                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                                     <TextBlock Text="{Binding Alias}" FontSize="12" Foreground="{DynamicResource AccentLightBrush}" VerticalAlignment="Center"/>
                                                     <Button Command="{Binding $parent[UserControl].((vm:SeriesDetailViewModel)DataContext).RemoveAliasCommand}" CommandParameter="{Binding}"
@@ -413,7 +413,7 @@
                             <!-- Metadata -->
                             <StackPanel Spacing="12">
                                 <TextBlock Text="Detailed Metadata" FontSize="16" FontWeight="Bold"/>
-                                <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="8" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
+                                <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="4" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
                                     <Grid ColumnDefinitions="*, *" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
                                         <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,16">
                                             <TextBlock Text="MAL ID" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
@@ -446,7 +446,7 @@
                             <!-- Monitoring Settings -->
                             <StackPanel Spacing="12">
                                 <TextBlock Text="Monitoring Settings" FontSize="16" FontWeight="Bold"/>
-                                <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="8">
+                                <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="4">
                                     <Grid ColumnDefinitions="*, *">
                                         <StackPanel Grid.Column="0" Spacing="8">
                                             <TextBlock Text="QUALITY PREFERENCE" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
@@ -463,7 +463,7 @@
                             <!-- This season's release groups (automatic downloads only) -->
                             <StackPanel Spacing="12">
                                 <TextBlock Text="Release Groups" FontSize="16" FontWeight="Bold"/>
-                                <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="8">
+                                <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="4">
                                     <Grid ColumnDefinitions="*, *" RowDefinitions="Auto, Auto">
                                         <StackPanel Grid.Column="0" Spacing="6">
                                             <TextBlock Text="New episodes" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
@@ -490,7 +490,7 @@
                             <!-- Library naming exceptions -->
                             <StackPanel Spacing="12">
                                 <TextBlock Text="Library Files" FontSize="16" FontWeight="Bold"/>
-                                <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="8">
+                                <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="4">
                                     <Grid ColumnDefinitions="*, *" RowDefinitions="Auto, Auto">
                                         <StackPanel Grid.Column="0" Spacing="4">
                                             <CheckBox IsChecked="{Binding TidyExcluded}" Content="Don't tidy"/>
@@ -524,7 +524,7 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Width="140" Margin="0,0,16,16" CornerRadius="8" ClipToBounds="True" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
+                                    <Border Width="140" Margin="0,0,16,16" CornerRadius="4" ClipToBounds="True" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
                                         <StackPanel>
                                             <ctrls:AsyncImage Url="{Binding Images.Jpg.LargeImageUrl}" Height="200" Stretch="UniformToFill"/>
                                             <TextBlock Text="{Binding Title}" Padding="8,6" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxLines="2" Height="40"/>

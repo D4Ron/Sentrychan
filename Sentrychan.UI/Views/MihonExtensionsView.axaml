@@ -15,7 +15,7 @@
                         IsVisible="{Binding !ConfirmingEnable}"/>
             </StackPanel>
             <Border IsVisible="{Binding ConfirmingEnable}" Background="{DynamicResource CardBackgroundBrush}"
-                    CornerRadius="10" Padding="16,14">
+                    CornerRadius="4" Padding="16,14">
                 <StackPanel Spacing="8">
                     <TextBlock Text="Before you turn this on" FontWeight="SemiBold"/>
                     <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}"

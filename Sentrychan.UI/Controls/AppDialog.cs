@@ -156,6 +156,12 @@ public sealed class DialogHost : Panel
         (first ?? dialog).Focus();
     }
 
+    /// <summary>Closes everything that's open, unanswered.</summary>
+    public void CloseAll()
+    {
+        foreach (var (dialog, _, _) in _open.ToList()) dialog.Close();
+    }
+
     internal void Remove(AppDialog dialog)
     {
         var i = _open.FindIndex(o => o.Dialog == dialog);

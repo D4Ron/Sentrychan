@@ -65,7 +65,7 @@
                     
                     <Border IsVisible="{Binding IsTailscaleDetected}"
                             Background="{DynamicResource AccentSubtleBrush}"
-                            CornerRadius="6" Padding="10 8" Margin="0 0 0 10">
+                            CornerRadius="4" Padding="10 8" Margin="0 0 0 10">
                       <StackPanel Spacing="3">
                         <TextBlock Text="Tailscale detected on this device"
                                    FontSize="11" FontWeight="Bold"

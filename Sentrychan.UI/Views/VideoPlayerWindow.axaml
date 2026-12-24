@@ -48,7 +48,7 @@
 
             <Border IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                     HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Background="#CC000000" CornerRadius="8" Padding="18,12">
+                    Background="#CC000000" CornerRadius="4" Padding="18,12">
                 <TextBlock Text="{Binding Status}" Classes="pl" FontSize="14"/>
             </Border>
 

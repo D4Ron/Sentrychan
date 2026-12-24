@@ -13,7 +13,7 @@
             <!-- The exact torrent filename, so you know precisely what you're getting -->
             <TextBlock Text="Full torrent name" FontSize="11"
                        Foreground="{DynamicResource TextTertiaryBrush}"/>
-            <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="6" Padding="10,8">
+            <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="4" Padding="10,8">
                 <SelectableTextBlock Text="{Binding RawTitle}" FontSize="12"
                                      FontFamily="Consolas,monospace" TextWrapping="Wrap"
                                      Foreground="{DynamicResource TextSecondaryBrush}"/>
@@ -22,7 +22,7 @@
 
         <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="18">
             <!-- Cover -->
-            <Border Grid.Column="0" Width="150" Height="210" CornerRadius="8" ClipToBounds="True"
+            <Border Grid.Column="0" Width="150" Height="210" CornerRadius="4" ClipToBounds="True"
                     VerticalAlignment="Top" Background="{DynamicResource SurfaceBackgroundBrush}">
                 <Panel>
                     <Image Source="avares://Sentrychan.UI/Assets/logo.png" Width="52" Height="52"

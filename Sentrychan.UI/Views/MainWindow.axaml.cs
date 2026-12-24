@@ -90,8 +90,16 @@ public partial class MainWindow : Window
 
                 // Transient feedback toasts (download started / added to library / errors).
                 _toastSub = vm.ToastRequest.Subscribe(Toast.Show);
+                vm.LeavingSecretMode -= CloseWhatIsPrivate;
+                vm.LeavingSecretMode += CloseWhatIsPrivate;
             }
         };
+    }
+
+    private void CloseWhatIsPrivate()
+    {
+        Dialogs.CloseAll();
+        Toast.Children.Clear();
     }
 
     protected override async void OnOpened(EventArgs e)
