@@ -83,7 +83,7 @@ public sealed class MihonExtensionsViewModel : ViewModelBase
     private void RaiseState()
     {
         foreach (var p in new[] { nameof(IsOff), nameof(IsInstalling), nameof(IsReady), nameof(NeedsInstall), nameof(IsRunning),
-                     nameof(CanStart), nameof(StateText), nameof(LastError) })
+                     nameof(CanStart), nameof(StateText), nameof(LastError), nameof(ShowsWorking) })
             this.RaisePropertyChanged(p);
     }
 
@@ -91,20 +91,26 @@ public sealed class MihonExtensionsViewModel : ViewModelBase
     public bool ConfirmingEnable { get => _confirmingEnable; set => this.RaiseAndSetIfChanged(ref _confirmingEnable, value); }
 
     private string _progressText = string.Empty;
-    public string ProgressText { get => _progressText; private set => this.RaiseAndSetIfChanged(ref _progressText, value); }
+    public string ProgressText { get => _progressText; private set { this.RaiseAndSetIfChanged(ref _progressText, value); this.RaisePropertyChanged(nameof(InstallTitle)); } }
 
     private double _progress;
-    public double Progress { get => _progress; private set => this.RaiseAndSetIfChanged(ref _progress, value); }
+    public double Progress { get => _progress; private set { this.RaiseAndSetIfChanged(ref _progress, value); this.RaisePropertyChanged(nameof(InstallProgress)); } }
 
     private bool _progressKnown;
-    public bool ProgressKnown { get => _progressKnown; private set => this.RaiseAndSetIfChanged(ref _progressKnown, value); }
+    public bool ProgressKnown { get => _progressKnown; private set { this.RaiseAndSetIfChanged(ref _progressKnown, value); this.RaisePropertyChanged(nameof(InstallProgress)); } }
 
     private string _message = string.Empty;
     /// <summary>The outcome of the last action, or what went wrong — shown under the section.</summary>
     public string Message { get => _message; private set => this.RaiseAndSetIfChanged(ref _message, value); }
 
     private bool _isBusy;
-    public bool IsBusy { get => _isBusy; private set => this.RaiseAndSetIfChanged(ref _isBusy, value); }
+    public bool IsBusy { get => _isBusy; private set { this.RaiseAndSetIfChanged(ref _isBusy, value); this.RaisePropertyChanged(nameof(ShowsWorking)); } }
+
+    /// <summary>Busy with something that has no progress of its own; the download shows its own.</summary>
+    public bool ShowsWorking => IsBusy && !IsInstalling;
+    public string InstallTitle => string.IsNullOrEmpty(ProgressText) ? "Getting the helper server" : ProgressText;
+    /// <summary>Not a number until the size is known, which leaves the bar out instead of running back and forth.</summary>
+    public double InstallProgress => ProgressKnown ? Progress : double.NaN;
 
     private bool _allowWebChecks;
     public bool AllowWebChecks

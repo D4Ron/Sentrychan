@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Sentrychan.UI.ViewModels"
+             xmlns:controls="using:Sentrychan.UI.Controls"
              x:Class="Sentrychan.UI.Views.MihonExtensionsView"
              x:DataType="vm:MihonExtensionsViewModel">
     <!-- Settings → Sources → Mihon extensions. Picks up the settings page's label/hint styles. -->
@@ -31,13 +32,10 @@
                 </StackPanel>
             </Border>
 
-            <!-- Installing -->
-            <StackPanel Spacing="6" IsVisible="{Binding IsInstalling}">
-                <TextBlock Text="{Binding ProgressText}" FontSize="13"/>
-                <ProgressBar Value="{Binding Progress}" Maximum="100" IsIndeterminate="{Binding !ProgressKnown}"
-                             Height="6" MaxWidth="420" HorizontalAlignment="Left"/>
-                <Button Content="Cancel" Classes="ghost pill" Command="{Binding CancelInstallCommand}"/>
-            </StackPanel>
+            <!-- Installing. This is the only sign of work while it runs (see ShowsWorking below). -->
+            <controls:SentryState IsVisible="{Binding IsInstalling}" Pose="Catch" Scale="2" Title="{Binding InstallTitle}"
+                                  Text="About 330 MB, once. You can go on using the app." Progress="{Binding InstallProgress}"
+                                  ActionText="Cancel" Command="{Binding CancelInstallCommand}"/>
 
             <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding NeedsInstall}">
                 <Button Content="Try the download again" Classes="ghost pill" Command="{Binding EnableCommand}"/>
@@ -130,7 +128,10 @@
                 </StackPanel>
             </StackPanel>
 
-            <ProgressBar IsIndeterminate="True" Height="3" MaxWidth="420" HorizontalAlignment="Left" IsVisible="{Binding IsBusy}"/>
+            <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowsWorking}">
+                <controls:PixelSprite Pose="Patrol" Scale="1"/>
+                <TextBlock Classes="hint" Text="One moment…" VerticalAlignment="Center"/>
+            </StackPanel>
             <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="13"
                        IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                        Foreground="{DynamicResource TextSecondaryBrush}"/>

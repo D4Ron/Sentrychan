@@ -37,7 +37,8 @@ public sealed class PartyPlayer : IDisposable
             var (vlc, player) = await Task.Run(() =>
             {
                 var v = new LibVLC("--no-video-title-show", "--quiet", "--network-caching=1500");
-                return (v, new MediaPlayer(v) { EnableHardwareDecoding = true });
+                // Without this VLC keeps the keys pressed while the pointer is over the picture.
+                return (v, new MediaPlayer(v) { EnableHardwareDecoding = true, EnableKeyInput = false, EnableMouseInput = false });
             });
             if (_disposed) { player.Dispose(); vlc.Dispose(); return; }
             (_vlc, Player) = (vlc, player);
