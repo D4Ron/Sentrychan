@@ -1,9 +1,10 @@
+using Sentrychan.UI.Controls;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 
 namespace Sentrychan.UI.Views.Dialogs;
 
-public partial class EpisodePickerDialog : Window
+public partial class EpisodePickerDialog : AppDialog
 {
     public EpisodePickerDialog()
     {

@@ -48,7 +48,7 @@
                 <Border CornerRadius="8" Background="{DynamicResource AccentBrush}" Padding="6,3"
                         HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="6"
                         IsVisible="{Binding TotalEpisodes, Converter={x:Static ObjectConverters.IsNotNull}}">
-                    <TextBlock FontSize="10" FontWeight="Bold" Foreground="White">
+                    <TextBlock FontSize="11" FontWeight="Bold" Foreground="White">
                         <Run Text="{Binding LastEpisodeNumber}"/><Run Text="/"/><Run Text="{Binding TotalEpisodes}"/>
                     </TextBlock>
                 </Border>
@@ -57,17 +57,17 @@
                 <Border CornerRadius="8" Background="#CC101018" Padding="6,3"
                         HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6"
                         IsVisible="{Binding ShowBadge, Converter={x:Static ObjectConverters.IsNotNull}}">
-                    <TextBlock Text="{Binding ShowBadge}" FontSize="10" FontWeight="Bold" Foreground="White"/>
+                    <TextBlock Text="{Binding ShowBadge}" FontSize="11" FontWeight="Bold" Foreground="White"/>
                 </Border>
 
                 <!-- Poster Overlay (Visible on Hover) -->
                 <Grid Name="PosterOverlay" Opacity="0" Background="{DynamicResource CardHoverOverlayBrush}">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
-                        <Button Content="Detail" FontSize="8.5" FontWeight="600" Padding="7,4" 
+                        <Button Content="Detail" FontSize="11" FontWeight="600" Padding="7,4" 
                                 Background="#20FFFFFF" BorderBrush="#38FFFFFF" BorderThickness="1"
                                 Command="{Binding $parent[controls:SeriesCard].OpenDetailCommand}"
                                 CommandParameter="{Binding}"/>
-                        <Button Content="Poster" FontSize="8.5" FontWeight="600" Classes="ghost" Padding="4"
+                        <Button Content="Poster" FontSize="11" FontWeight="600" Classes="ghost" Padding="4"
                                 Background="#20FFFFFF" BorderBrush="#38FFFFFF" BorderThickness="1"
                                 Click="OnPosterButtonClick">
                             <Button.ContextMenu>
@@ -92,7 +92,7 @@
                 <!-- Adult badge (secret mode only; placeholder, not yet shown) -->
                 <Border Name="AdultBadge" Background="{DynamicResource StatusRedBrush}" Padding="4,2" 
                         CornerRadius="4" Margin="6" HorizontalAlignment="Left" VerticalAlignment="Top" IsVisible="False">
-                    <TextBlock Text="18+" FontSize="9" FontWeight="Bold" Foreground="White"/>
+                    <TextBlock Text="18+" FontSize="11" FontWeight="Bold" Foreground="White"/>
                 </Border>
             </Panel>
 

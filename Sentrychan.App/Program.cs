@@ -1,3 +1,4 @@
+using Avalonia.Media;
 using Avalonia;
 using Avalonia.ReactiveUI;
 using Microsoft.EntityFrameworkCore;

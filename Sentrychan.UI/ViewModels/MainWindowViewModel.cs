@@ -65,19 +65,16 @@ public class MainWindowViewModel : ViewModelBase,
     // Undo state for episode number updates triggered by file movement
     private UndoableEpisodeUpdateEvent? _pendingUndo;
 
-    // Observable that fires when an undo-able toast should be shown.
-    private readonly System.Reactive.Subjects.Subject<(string Title, string Body, string ActionText, ICommand ActionCommand)> _undoToastRequest = new();
-    public IObservable<(string Title, string Body, string ActionText, ICommand ActionCommand)> UndoToastRequest => _undoToastRequest.AsObservable();
+    // Messages for the corner of the window (Controls/ToastHost).
+    private readonly System.Reactive.Subjects.Subject<Controls.ToastMessage> _toastRequest = new();
+    public IObservable<Controls.ToastMessage> ToastRequest => _toastRequest.AsObservable();
 
-    // General (non-undo) toast channel: lightweight, auto-dismissing feedback.
-    private readonly System.Reactive.Subjects.Subject<(string Title, string Body)> _toastRequest = new();
-    public IObservable<(string Title, string Body)> ToastRequest => _toastRequest.AsObservable();
+    /// <summary>Show a short message. Safe to call from any thread. Without a kind, the title decides its mood.</summary>
+    public void ShowToast(string title, string body, Controls.ToastKind? kind = null) =>
+        ShowToast(new Controls.ToastMessage(title, body, kind ?? Controls.ToastMessage.Guess(title)));
 
-    /// <summary>Show a transient toast notification. Safe to call from any thread.</summary>
-    public void ShowToast(string title, string body)
-    {
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => _toastRequest.OnNext((title, body)));
-    }
+    public void ShowToast(Controls.ToastMessage message) =>
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => _toastRequest.OnNext(message));
 
     /// <summary>
     /// Central notification gate. Respects the user's notification level (Off / Important
@@ -676,19 +673,28 @@ public class MainWindowViewModel : ViewModelBase,
     public string MonitorButtonColor => IsMonitoring ? "#F44336" : "#00C853";
     public string PendingButtonText => $"⚠️ Pending ({PendingCount})";
 
-    public string CurrentPageTitle => IsShowingFiles ? "Files"
-        : IsShowingDownloads ? "Downloads"
-        : IsShowingDownloadHub ? "Download Hub"
+    // Which entry of the sidebar is lit: a title's page belongs to the shelf it was opened from.
+    private AppView _section = AppView.Library;
+    public bool IsLibrarySection => _section == AppView.Library;
+    public bool IsMangaSection => _section == AppView.Manga;
+    public bool IsNovelSection => _section == AppView.Novels;
+    public bool IsQuizSection => _section == AppView.Quiz;
+
+    /// <summary>Downloads running or waiting, for the sidebar.</summary>
+    public string? DownloadsBadge => DownloadsVm?.Badge;
+
+    public string CurrentPageTitle => IsShowingFiles ? "Downloads"
+        : IsShowingDownloadHub ? "Search"
         : IsShowingLatest ? "Latest"
         : IsShowingManga ? "Manga"
         : IsShowingNovels ? "Novels"
-        : IsShowingQuiz ? "Anime Quiz"
-        : IsShowingBattle ? "OP Battle Royale"
-        : IsShowingMangaDetail ? "Manga Details"
+        : IsShowingQuiz ? "Quiz"
+        : IsShowingBattle ? "Opening battle"
+        : IsShowingMangaDetail ? (_section == AppView.Novels ? "Novels" : "Manga")
         : IsShowingNews ? "News"
-        : IsShowingSeasonal ? "Discover"
-        : IsShowingSeriesDetail ? "Series Details"
-        : IsShowingWatchParty ? "Watch Party"
+        : IsShowingSeasonal ? "Seasonal"
+        : IsShowingSeriesDetail ? "Library"
+        : IsShowingWatchParty ? "Watch party"
         : IsShowingUnmatchedResolver ? "Unmatched Files"
         : IsShowingVault ? "Vault"
         : IsShowingSettings ? "Settings"
@@ -986,7 +992,7 @@ public class MainWindowViewModel : ViewModelBase,
     private void ShowVault()
     {
         if (!IsSecretMode) return;
-        VaultVm ??= new VaultViewModel(ShowToast)
+        VaultVm ??= new VaultViewModel((title, body) => ShowToast(title, body))
         {
             OpenAlbums = OpenVaultAlbumsAsync,
             OpenLibraryChapter = OpenVaultChapterAsync,
@@ -1290,6 +1296,8 @@ public class MainWindowViewModel : ViewModelBase,
             dbContextFactory,
             downloadQueue,
             App.Services.GetRequiredService<IDownloadBackendRouter>());
+        DownloadsVm.WhenAnyValue(d => d.Badge).Subscribe(_ => this.RaisePropertyChanged(nameof(DownloadsBadge)));
+        DownloadsVm.FindAnother = FindAnotherReleaseAsync;
         // Populate immediately so the poll loop has rows to merge progress into
         DownloadsVm.LoadJobsCommand.Execute().Subscribe();
         DownloadHubVm = new DownloadHubViewModel(
@@ -2144,7 +2152,15 @@ public class MainWindowViewModel : ViewModelBase,
         await _rssMonitor.ManualCheckAsync();
     }
 
-    private async Task LookForEpisodeAsync(Series series)
+    /// <summary>Downloads → Find another: the same search, for the episode that's stuck; what's picked takes its place.</summary>
+    private async Task FindAnotherReleaseAsync(DownloadJob job)
+    {
+        if (job.Series is { } series) await LookForEpisodeAsync(series, job);
+    }
+
+    private Task LookForEpisodeAsync(Series series) => LookForEpisodeAsync(series, null);
+
+    private async Task LookForEpisodeAsync(Series series, DownloadJob? insteadOf)
     {
         if (series == null || App.Services == null) return;
 
@@ -2173,7 +2189,7 @@ public class MainWindowViewModel : ViewModelBase,
 
         var dialog = new Sentrychan.UI.Views.Dialogs.FindEpisodeDialog
         {
-            DataContext = new FindEpisodeViewModel(series, releases, groups, next)
+            DataContext = new FindEpisodeViewModel(series, releases, groups, insteadOf?.EpisodeNumber is > 0 ? insteadOf.EpisodeNumber : next)
         };
         var pick = await dialog.ShowDialog<FindEpisodePick?>(window);
         if (pick == null) return;
@@ -2189,6 +2205,7 @@ public class MainWindowViewModel : ViewModelBase,
         {
             // The user picked this exact release, so no confirmation round-trip via the inbox.
             // A v2 of an episode you already have is a deliberate replacement, not a duplicate.
+            if (insteadOf != null) await _downloadQueue.RemoveAsync([insteadOf.Id]);
             var isReRelease = new ReleaseRowVm(pick.Release).HasVersion;
             var outcome = await _downloadQueue.EnqueueAsync(link, series.Id, pick.Episode, series.Title,
                 pick.Release.Title, CancellationToken.None, allowExistingFile: isReRelease);
@@ -2440,11 +2457,8 @@ public class MainWindowViewModel : ViewModelBase,
                     notification.MalId,
                     notification.NewEpisodeNumber);
 
-            _undoToastRequest.OnNext((
-                $"Updated: {notification.SeriesTitle}",
-                $"Advanced to Episode {notification.NewEpisodeNumber}",
-                "Undo",
-                undoCommand));
+            ShowToast(new Controls.ToastMessage(notification.SeriesTitle, $"Now at episode {notification.NewEpisodeNumber}.",
+                Controls.ToastKind.Good, "Undo", undoCommand));
         });
         return Task.CompletedTask;
     }
@@ -2578,6 +2592,16 @@ public class MainWindowViewModel : ViewModelBase,
         if (view != AppView.Quiz) AnimeQuizVm?.StopPlayback();
         if (view != AppView.Battle) BattleRoyaleVm?.StopPlayback();
         IsShowingUnmatchedResolver = false;
+
+        _section = view switch
+        {
+            AppView.SeriesDetail => AppView.Library,
+            AppView.Battle => AppView.Quiz,
+            AppView.MangaDetail or AppView.MangaReader => _section == AppView.Novels ? AppView.Novels : AppView.Manga,
+            _ => view,
+        };
+        foreach (var name in new[] { nameof(IsLibrarySection), nameof(IsMangaSection), nameof(IsNovelSection), nameof(IsQuizSection), nameof(CurrentPageTitle) })
+            this.RaisePropertyChanged(name);
     }
 
     /// <summary>

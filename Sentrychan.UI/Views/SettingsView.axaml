@@ -562,7 +562,7 @@
                                             <Image Source="avares://Sentrychan.UI/Assets/logo.png" Stretch="UniformToFill"/>
                                         </Border>
                                         <StackPanel VerticalAlignment="Center" Spacing="3">
-                                            <TextBlock Text="Sentrychan" FontSize="20" FontWeight="Bold"/>
+                                            <TextBlock Text="Sentrychan" Classes="h2" FontSize="20"/>
                                             <TextBlock Text="{Binding AppVersion}" FontSize="13"
                                                        Foreground="{DynamicResource TextSecondaryBrush}"/>
                                         </StackPanel>

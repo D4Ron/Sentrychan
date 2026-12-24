@@ -1,18 +1,17 @@
-<Window xmlns="https://github.com/avaloniaui"
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Sentrychan.UI.Controls"
         xmlns:vm="using:Sentrychan.UI.ViewModels"
         x:Class="Sentrychan.UI.Views.Dialogs.TidyLibraryDialog"
         x:DataType="vm:TidyLibraryViewModel"
         Title="Tidy library"
-        Width="980" Height="680" MinWidth="720" MinHeight="420"
-        WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource AppBackgroundBrush}">
+        Width="980" Height="722" MinWidth="720" MinHeight="462">
 
     <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="22">
         <!-- Header -->
         <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,12">
             <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="Tidy library" FontSize="20" FontWeight="Bold"/>
+                <TextBlock Text="Tidy library" Classes="h2" FontSize="20"/>
                 <TextBlock Grid.Column="1" Text="{Binding NamingText}" FontSize="12" VerticalAlignment="Center"
                            Foreground="{DynamicResource TextTertiaryBrush}"/>
             </Grid>
@@ -112,4 +111,4 @@
             </StackPanel>
         </Grid>
     </Grid>
-</Window>
+</controls:AppDialog>

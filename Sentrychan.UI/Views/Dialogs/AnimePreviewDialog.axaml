@@ -1,13 +1,11 @@
-<Window xmlns="https://github.com/avaloniaui"
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Sentrychan.UI.ViewModels"
         xmlns:controls="using:Sentrychan.UI.Controls"
         x:Class="Sentrychan.UI.Views.Dialogs.AnimePreviewDialog"
         x:DataType="vm:AnimePreviewViewModel"
         Title="Anime"
-        Width="540" SizeToContent="Height" MaxHeight="560"
-        WindowStartupLocation="CenterOwner" CanResize="False"
-        Background="{DynamicResource AppBackgroundBrush}">
+        Width="540">
 
     <Grid RowDefinitions="Auto,Auto" Margin="22">
         <Grid Grid.Row="0" ColumnDefinitions="Auto,*" ColumnSpacing="18">
@@ -16,7 +14,7 @@
                 <controls:AsyncImage Url="{Binding PosterUrl}" Stretch="UniformToFill"/>
             </Border>
             <StackPanel Grid.Column="1" Spacing="8">
-                <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="Bold" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Title}" Classes="h2" FontSize="18" TextWrapping="Wrap"/>
                 <TextBlock Text="{Binding MetaLine}" FontSize="12"
                            Foreground="{DynamicResource AccentLightBrush}"/>
                 <ScrollViewer MaxHeight="180">
@@ -39,4 +37,4 @@
             </Border>
         </Grid>
     </Grid>
-</Window>
+</controls:AppDialog>

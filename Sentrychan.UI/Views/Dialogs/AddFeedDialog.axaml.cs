@@ -1,3 +1,4 @@
+using Sentrychan.UI.Controls;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Sentrychan.UI.ViewModels;
@@ -5,7 +6,7 @@ using System.ComponentModel;
 
 namespace Sentrychan.UI.Views.Dialogs;
 
-public partial class AddFeedDialog : Window
+public partial class AddFeedDialog : AppDialog
 {
     public AddFeedDialog()
     {

@@ -1,4 +1,4 @@
-﻿<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Sentrychan.UI.ViewModels"
              x:Class="Sentrychan.UI.Views.NewsView"
@@ -26,7 +26,7 @@
         <!-- Header -->
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,16">
             <StackPanel Grid.Column="0">
-                <TextBlock Text="News" FontSize="22" FontWeight="Bold"/>
+                <TextBlock Text="News" Classes="h2" FontSize="22"/>
                 <TextBlock Text="Latest from the anime world · Anime News Network · click a card to expand"
                            Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13"/>
             </StackPanel>
@@ -67,7 +67,7 @@
                                         <TextBlock Text="{Binding TimeAgo}" FontSize="11"
                                                    Foreground="{DynamicResource TextTertiaryBrush}"
                                                    HorizontalAlignment="Right"/>
-                                        <TextBlock Text="{Binding ExpandHint}" FontSize="10"
+                                        <TextBlock Text="{Binding ExpandHint}" FontSize="11"
                                                    Foreground="{DynamicResource TextTertiaryBrush}"
                                                    HorizontalAlignment="Right"
                                                    IsVisible="{Binding HasSummary}"/>

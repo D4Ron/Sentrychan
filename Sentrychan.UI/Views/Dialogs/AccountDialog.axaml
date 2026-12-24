@@ -1,14 +1,12 @@
-﻿<Window xmlns="https://github.com/avaloniaui"
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Sentrychan.UI.Controls"
         xmlns:vm="using:Sentrychan.UI.ViewModels"
         xmlns:models="using:Sentrychan.Core.Models"
         x:Class="Sentrychan.UI.Views.Dialogs.AccountDialog"
         x:DataType="vm:AccountViewModel"
         Title="Account"
-        Width="460" Height="580"
-        CanResize="False"
-        WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource AppBackgroundBrush}">
+        Width="460" Height="622">
 
     <Grid RowDefinitions="*,Auto" Margin="0,0,0,16">
 
@@ -78,7 +76,7 @@
                                             Background="{DynamicResource AccentBrush}"
                                             VerticalAlignment="Center">
                                         <TextBlock Text="{Binding AvatarInitials}"
-                                                   FontSize="18" FontWeight="Bold"
+                                                   Classes="h2" FontSize="18"
                                                    Foreground="White"
                                                    HorizontalAlignment="Center"
                                                    VerticalAlignment="Center"/>
@@ -93,7 +91,7 @@
                                                    Foreground="{DynamicResource TextTertiaryBrush}"
                                                    TextTrimming="CharacterEllipsis"/>
                                         <!-- User ID (for adding friends) -->
-                                        <TextBlock FontSize="10"
+                                        <TextBlock FontSize="11"
                                                    Foreground="{DynamicResource TextMutedBrush}"
                                                    TextTrimming="CharacterEllipsis"
                                                    ToolTip.Tip="Share this ID so friends can add you">
@@ -115,7 +113,7 @@
                                     Padding="16">
                                 <StackPanel Spacing="12">
                                     <TextBlock Text="CLOUD SYNC"
-                                               FontSize="10" FontWeight="Bold"
+                                               FontSize="11" FontWeight="Bold"
                                                Foreground="{DynamicResource TextMutedBrush}"/>
                                     <ProgressBar IsIndeterminate="True"
                                                  IsVisible="{Binding IsSyncing}"
@@ -148,7 +146,7 @@
                                     <!-- Pulled library preview -->
                                     <StackPanel IsVisible="{Binding HasCloudLibrary}" Spacing="6">
                                         <TextBlock Text="CLOUD LIBRARY"
-                                                   FontSize="10" FontWeight="Bold"
+                                                   FontSize="11" FontWeight="Bold"
                                                    Foreground="{DynamicResource TextMutedBrush}"
                                                    Margin="0,4,0,0"/>
                                         <Border MaxHeight="120"
@@ -211,7 +209,7 @@
                                     Padding="14">
                                 <StackPanel Spacing="8">
                                     <TextBlock Text="ADD FRIEND"
-                                               FontSize="10" FontWeight="Bold"
+                                               FontSize="11" FontWeight="Bold"
                                                Foreground="{DynamicResource TextMutedBrush}"/>
                                     <Grid ColumnDefinitions="*,8,Auto">
                                         <TextBox Grid.Column="0"
@@ -246,7 +244,7 @@
                             <!-- Pending requests -->
                             <StackPanel IsVisible="{Binding HasPending}" Spacing="8">
                                 <TextBlock Text="PENDING REQUESTS"
-                                           FontSize="10" FontWeight="Bold"
+                                           FontSize="11" FontWeight="Bold"
                                            Foreground="{DynamicResource TextMutedBrush}"/>
                                 <ItemsControl ItemsSource="{Binding PendingRequests}">
                                     <ItemsControl.ItemTemplate>
@@ -266,7 +264,7 @@
                                                     </StackPanel>
                                                     <Button Grid.Column="1"
                                                             Content="✓ Accept"
-                                                            Command="{Binding $parent[Window].((vm:AccountViewModel)DataContext).AcceptFriendCommand}"
+                                                            Command="{Binding $parent[controls:AppDialog].((vm:AccountViewModel)DataContext).AcceptFriendCommand}"
                                                             CommandParameter="{Binding}"
                                                             Background="{DynamicResource StatusGreenBrush}"
                                                             Foreground="White"
@@ -276,7 +274,7 @@
                                                             FontSize="11"/>
                                                     <Button Grid.Column="3"
                                                             Content="Remove"
-                                                            Command="{Binding $parent[Window].((vm:AccountViewModel)DataContext).DeclineFriendCommand}"
+                                                            Command="{Binding $parent[controls:AppDialog].((vm:AccountViewModel)DataContext).DeclineFriendCommand}"
                                                             CommandParameter="{Binding}"
                                                             Classes="ghost"
                                                             FontSize="11"
@@ -291,7 +289,7 @@
                             <!-- Friends list -->
                             <StackPanel Spacing="8">
                                 <TextBlock Text="FRIENDS"
-                                           FontSize="10" FontWeight="Bold"
+                                           FontSize="11" FontWeight="Bold"
                                            Foreground="{DynamicResource TextMutedBrush}"/>
                                 <TextBlock Text="No friends yet. Share your User ID!"
                                            IsVisible="{Binding !HasFriends}"
@@ -327,7 +325,7 @@
                             <!-- Activity feed -->
                             <StackPanel IsVisible="{Binding HasActivity}" Spacing="8">
                                 <TextBlock Text="ACTIVITY"
-                                           FontSize="10" FontWeight="Bold"
+                                           FontSize="11" FontWeight="Bold"
                                            Foreground="{DynamicResource TextMutedBrush}"/>
                                 <ItemsControl ItemsSource="{Binding ActivityFeed}">
                                     <ItemsControl.ItemTemplate>
@@ -341,7 +339,7 @@
                                                                TextWrapping="Wrap"/>
                                                     <TextBlock Grid.Column="1"
                                                                Text="{Binding CreatedAt, StringFormat='{}{0:MM/dd HH:mm}'}"
-                                                               FontSize="10"
+                                                               FontSize="11"
                                                                Foreground="{DynamicResource TextMutedBrush}"
                                                                VerticalAlignment="Top"
                                                                Margin="8,0,0,0"/>
@@ -367,4 +365,4 @@
                 Margin="20,0,20,0"
                 Click="CloseButton_Click"/>
     </Grid>
-</Window>
+</controls:AppDialog>

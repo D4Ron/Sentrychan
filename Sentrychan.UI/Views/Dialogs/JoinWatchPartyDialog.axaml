@@ -1,20 +1,15 @@
-<Window xmlns="https://github.com/avaloniaui"
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Sentrychan.UI.Controls"
         xmlns:vm="using:Sentrychan.UI.ViewModels"
         x:Class="Sentrychan.UI.Views.Dialogs.JoinWatchPartyDialog"
         x:DataType="vm:JoinWatchPartyViewModel"
         Title="Join Watch Party"
-        Width="400" Height="400"
-        WindowStartupLocation="CenterOwner"
-        CanResize="False"
-        Background="{DynamicResource AppBackgroundBrush}"
-        CornerRadius="{DynamicResource DialogCornerRadius}"
-        TransparencyLevelHint="Mica"
-        ExtendClientAreaToDecorationsHint="True">
+        Width="400" Height="442">
     
     <Grid RowDefinitions="Auto,*" Margin="16">
         <!-- Header -->
-        <TextBlock Grid.Row="0" Text="Join Watch Party" FontSize="20" FontWeight="Bold" Margin="0,0,0,16"/>
+        <TextBlock Grid.Row="0" Text="Join Watch Party" Classes="h2" FontSize="20" Margin="0,0,0,16"/>
 
         <ScrollViewer Grid.Row="1">
             <StackPanel Spacing="16">
@@ -51,7 +46,7 @@
                                                     <TextBlock Text="{Binding Data.RoomCode}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                                 </StackPanel>
                                                 <Button Grid.Column="1" Content="Join" Classes="accent" Padding="12,4"
-                                                        Command="{Binding $parent[Window].((vm:JoinWatchPartyViewModel)DataContext).JoinNearbyCommand}"
+                                                        Command="{Binding $parent[controls:AppDialog].((vm:JoinWatchPartyViewModel)DataContext).JoinNearbyCommand}"
                                                         CommandParameter="{Binding}"/>
                                             </Grid>
                                         </Border>
@@ -66,7 +61,7 @@
 
                 <!-- Manual Entry Form -->
                 <StackPanel Spacing="12">
-                    <TextBlock Text="MANUAL ENTRY" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                    <TextBlock Text="MANUAL ENTRY" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
                     
                     <Border IsVisible="{Binding IsTailscaleDetected}"
                             Background="{DynamicResource AccentSubtleBrush}"
@@ -77,7 +72,7 @@
                                    Foreground="{DynamicResource AccentLightBrush}" />
                         <TextBlock
                           Text="If the host is also on Tailscale, paste their Tailscale invite link above."
-                          FontSize="10"
+                          FontSize="11"
                           Foreground="{DynamicResource TextTertiaryBrush}"
                           TextWrapping="Wrap" />
                       </StackPanel>
@@ -113,9 +108,9 @@
                     <!-- QR Info -->
                     <StackPanel Spacing="2" Margin="0 4">
                         <TextBlock Text="On mobile: scan the QR code shown on the host's screen,"
-                                   FontSize="10" Foreground="{DynamicResource TextTertiaryBrush}" TextWrapping="Wrap" />
+                                   FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" TextWrapping="Wrap" />
                         <TextBlock Text="then paste the link here to auto-fill."
-                                   FontSize="10" Foreground="{DynamicResource TextTertiaryBrush}" TextWrapping="Wrap" />
+                                   FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" TextWrapping="Wrap" />
                     </StackPanel>
 
                     <!-- Status Message -->
@@ -133,4 +128,4 @@
             </StackPanel>
         </ScrollViewer>
     </Grid>
-</Window>
+</controls:AppDialog>

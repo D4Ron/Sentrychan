@@ -1,13 +1,13 @@
+using Sentrychan.UI.Controls;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.ReactiveUI;
 using ReactiveUI;
 using Sentrychan.UI.ViewModels;
 using System;
 
 namespace Sentrychan.UI.Views.Dialogs;
 
-public partial class FillGapsDialog : ReactiveWindow<FillGapsViewModel>
+public partial class FillGapsDialog : AppDialog<FillGapsViewModel>
 {
     public FillGapsDialog()
     {

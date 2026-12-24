@@ -1,10 +1,11 @@
+using Sentrychan.UI.Controls;
 using Avalonia.Controls;
 using System.ComponentModel;
 using Sentrychan.UI.ViewModels;
 
 namespace Sentrychan.UI.Views.Dialogs;
 
-public partial class JoinWatchPartyDialog : Window
+public partial class JoinWatchPartyDialog : AppDialog
 {
     public JoinWatchPartyDialog()
     {

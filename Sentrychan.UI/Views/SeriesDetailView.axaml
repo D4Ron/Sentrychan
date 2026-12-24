@@ -154,7 +154,7 @@
 
                     <!-- ══ The show: its seasons as posters ══ -->
                     <StackPanel Spacing="16" IsVisible="{Binding IsShowView}">
-                        <TextBlock Text="Seasons" FontSize="20" FontWeight="Bold"/>
+                        <TextBlock Text="Seasons" Classes="h2" FontSize="20"/>
                         <ItemsControl ItemsSource="{Binding SeasonTabs}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -181,7 +181,7 @@
                                                     <!-- Not in the library yet -->
                                                     <Border IsVisible="{Binding CanAdd}" Width="38" Height="38" CornerRadius="19" Background="#99000000"
                                                             HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                        <TextBlock Text="+" FontSize="22" FontWeight="SemiBold" Foreground="White"
+                                                        <TextBlock Text="+" Classes="h2" FontSize="22" Foreground="White"
                                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                     </Border>
 
@@ -235,7 +235,7 @@
 
                     <!-- ══ A season: its episodes ══ -->
                     <StackPanel Spacing="14" IsVisible="{Binding IsSeasonView}">
-                        <TextBlock Text="Episodes" FontSize="20" FontWeight="Bold"/>
+                        <TextBlock Text="Episodes" Classes="h2" FontSize="20"/>
 
                         <!-- Separate TextBlocks: inline Run bindings show nothing in this app. -->
                         <StackPanel Orientation="Horizontal">
@@ -301,11 +301,11 @@
                                                 <TextBlock Text="{Binding EpisodeNumber}" FontSize="14" FontWeight="Bold"
                                                            Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
                                                 <!-- The number groups counting straight through give it. -->
-                                                <TextBlock Text="{Binding AbsoluteText}" FontSize="9" Opacity="0.7"
+                                                <TextBlock Text="{Binding AbsoluteText}" FontSize="11" Opacity="0.7"
                                                            Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"
                                                            IsVisible="{Binding AbsoluteText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                                             </StackPanel>
-                                            <TextBlock Text="✓" FontSize="10" FontWeight="Bold" IsVisible="{Binding IsWatched}" Margin="0,3,5,0"
+                                            <TextBlock Text="✓" FontSize="11" FontWeight="Bold" IsVisible="{Binding IsWatched}" Margin="0,3,5,0"
                                                        HorizontalAlignment="Right" VerticalAlignment="Top" Foreground="{DynamicResource StatusGreenBrush}"/>
                                         </Panel>
                                     </Button>
@@ -370,7 +370,7 @@
                                                     <Grid ColumnDefinitions="*, Auto">
                                                         <TextBlock Grid.Column="0" Text="{Binding RssTitle}" FontSize="12" TextTrimming="CharacterEllipsis"/>
                                                         <Border Grid.Column="1" Padding="6,2" CornerRadius="4" Background="{DynamicResource AccentSubtleBrush}" Margin="8,0,0,0">
-                                                            <TextBlock Text="{Binding Status}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource AccentLightBrush}"/>
+                                                            <TextBlock Text="{Binding Status}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentLightBrush}"/>
                                                         </Border>
                                                     </Grid>
                                                 </Border>
@@ -416,27 +416,27 @@
                                 <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="8" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
                                     <Grid ColumnDefinitions="*, *" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
                                         <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,16">
-                                            <TextBlock Text="MAL ID" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="MAL ID" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
                                             <TextBlock Text="{Binding Series.MalId}" FontSize="14"/>
                                         </StackPanel>
                                         <StackPanel Grid.Row="0" Grid.Column="1" Margin="0,0,0,16">
-                                            <TextBlock Text="STATUS" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="STATUS" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
                                             <TextBlock Text="{Binding Metadata.Status}" FontSize="14"/>
                                         </StackPanel>
                                         <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,0,16">
-                                            <TextBlock Text="STUDIO" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="STUDIO" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
                                             <TextBlock Text="{Binding Metadata.Studios[0].Name}" FontSize="14"/>
                                         </StackPanel>
                                         <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,0,0,16">
-                                            <TextBlock Text="SOURCE" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="SOURCE" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
                                             <TextBlock Text="{Binding Metadata.Source}" FontSize="14"/>
                                         </StackPanel>
                                         <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,0,16">
-                                            <TextBlock Text="RATING" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="RATING" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
                                             <TextBlock Text="{Binding Metadata.Rating}" FontSize="14" TextWrapping="Wrap"/>
                                         </StackPanel>
                                         <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,0,0,16">
-                                            <TextBlock Text="AIRED" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="AIRED" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
                                             <TextBlock Text="{Binding Metadata.Season}" FontSize="14"/>
                                         </StackPanel>
                                     </Grid>
@@ -449,7 +449,7 @@
                                 <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="8">
                                     <Grid ColumnDefinitions="*, *">
                                         <StackPanel Grid.Column="0" Spacing="8">
-                                            <TextBlock Text="QUALITY PREFERENCE" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="QUALITY PREFERENCE" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
                                             <ComboBox ItemsSource="{Binding QualityOptions}" SelectedItem="{Binding QualityPreferenceChoice}" HorizontalAlignment="Stretch"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Spacing="8" Margin="24,0,0,0" VerticalAlignment="Center">
@@ -515,7 +515,7 @@
 
                     <!-- ══ Recommendations ══ -->
                     <StackPanel Spacing="16" IsVisible="{Binding ShowRecommendations}">
-                        <TextBlock Text="You Might Also Like" FontSize="20" FontWeight="Bold"/>
+                        <TextBlock Text="You Might Also Like" Classes="h2" FontSize="20"/>
                         <ItemsControl ItemsSource="{Binding Recommendations}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>

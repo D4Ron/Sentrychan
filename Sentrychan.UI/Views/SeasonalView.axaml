@@ -10,7 +10,7 @@
         <!-- Header -->
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,0,0,20">
             <StackPanel Grid.Column="0">
-                <TextBlock Text="Seasonal Anime" FontSize="22" FontWeight="Bold"/>
+                <TextBlock Text="Seasonal Anime" Classes="h2" FontSize="22"/>
                 <TextBlock Text="Browse upcoming and currently airing anime" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13"/>
         </StackPanel>
         
@@ -74,7 +74,7 @@
                                         <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
                                             <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
                                                 <TextBlock Text="{Binding Anime.Status}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                                <TextBlock Text="{Binding Anime.Broadcast.Formatted}" FontSize="10" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                                <TextBlock Text="{Binding Anime.Broadcast.Formatted}" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
                                             </StackPanel>
                                             <Button Grid.Column="1" Content="+" Classes="accent" Command="{Binding AddToLibraryCommand}" Width="32" Height="32" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" IsVisible="{Binding !IsInLibrary}"/>
                                             <ProgressBar Grid.Column="1" IsIndeterminate="True" Width="24" Height="24" VerticalAlignment="Center" HorizontalAlignment="Center" IsVisible="{Binding IsAdding}"/>

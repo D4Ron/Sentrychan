@@ -1,11 +1,9 @@
-<Window xmlns="https://github.com/avaloniaui"
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Sentrychan.UI.Controls"
         x:Class="Sentrychan.UI.Views.Dialogs.CopyFromStableDialog"
         Title="Welcome to Sentrychan Preview"
-        Width="560" SizeToContent="Height"
-        WindowStartupLocation="CenterOwner"
-        CanResize="False"
-        Background="{DynamicResource AppBackgroundBrush}">
+        Width="560">
 
     <StackPanel Margin="28" Spacing="16">
         <StackPanel Orientation="Horizontal" Spacing="14">
@@ -56,4 +54,4 @@
             <Button x:Name="CopyButton" Content="Copy my library" Classes="accent" Click="OnCopy"/>
         </StackPanel>
     </StackPanel>
-</Window>
+</controls:AppDialog>

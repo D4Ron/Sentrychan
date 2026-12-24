@@ -10,7 +10,7 @@
         <!-- Header -->
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="0,0,0,20">
             <StackPanel Grid.Column="0">
-                <TextBlock Text="Latest" FontSize="22" FontWeight="Bold"/>
+                <TextBlock Text="Latest" Classes="h2" FontSize="22"/>
                 <TextBlock Text="Recent releases from your RSS sources" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13"/>
             </StackPanel>
 

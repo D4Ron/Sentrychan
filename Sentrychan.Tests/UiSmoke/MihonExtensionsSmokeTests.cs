@@ -118,7 +118,7 @@ public sealed class MihonExtensionsSmokeTests : IDisposable
         Assert.Equal(4, vm.Rows.Count); // the hidden one isn't shown
         Assert.Equal("High", vm.Rows[1].SelectedEntry);
         Assert.Equal("High", vm.Rows[1].Summary); // "%s" → the current value
-        Capture(dialog, "mihon-source-settings");
+        Capture(dialog.Host(), "mihon-source-settings");
 
         vm.Rows[0].BoolValue = true;
         await Task.Delay(50);

@@ -39,7 +39,7 @@
             <!-- Header -->
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <StackPanel Grid.Column="0" Spacing="2">
-                    <TextBlock Text="Vault" FontSize="22" FontWeight="Bold"/>
+                    <TextBlock Text="Vault" Classes="h2" FontSize="22"/>
                     <TextBlock Text="{Binding Summary}" Classes="note"/>
                 </StackPanel>
                 <Button Grid.Column="1" Content="Add a folder…" Command="{Binding AddFolderCommand}"
@@ -184,7 +184,7 @@
                                                             <StackPanel Margin="10,8,10,10" Spacing="3">
                                                                 <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold"
                                                                            TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}"/>
-                                                                <TextBlock Text="{Binding Details}" FontSize="10.5" TextWrapping="Wrap"
+                                                                <TextBlock Text="{Binding Details}" FontSize="11" TextWrapping="Wrap"
                                                                            Foreground="{DynamicResource TextTertiaryBrush}"/>
                                                                 <Border Classes="chip" HorizontalAlignment="Left" IsVisible="{Binding IsIncomplete}"
                                                                         ToolTip.Tip="{Binding IncompleteText}">

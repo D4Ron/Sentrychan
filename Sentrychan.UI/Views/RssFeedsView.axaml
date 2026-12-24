@@ -63,7 +63,7 @@
                                         Background="{DynamicResource AccentSubtleBrush}"
                                         VerticalAlignment="Center">
                                     <TextBlock Text="{Binding FeedTypeLabel}"
-                                               FontSize="9" FontWeight="Bold"
+                                               FontSize="11" FontWeight="Bold"
                                                Foreground="{DynamicResource AccentLightBrush}"/>
                                 </Border>
 
@@ -74,7 +74,7 @@
                                                Foreground="{DynamicResource TextPrimaryBrush}"
                                                TextTrimming="CharacterEllipsis"/>
                                     <TextBlock Text="{Binding LastCheckedText}"
-                                               FontSize="9.5"
+                                               FontSize="11"
                                                Foreground="{DynamicResource TextTertiaryBrush}"/>
                                 </StackPanel>
 
@@ -82,7 +82,7 @@
                                 <Border Grid.Column="3" CornerRadius="3" Padding="6,3"
                                         VerticalAlignment="Center" Margin="0,0,8,0">
                                     <TextBlock Text="{Binding HealthStatus}"
-                                               FontSize="9" FontWeight="Bold"
+                                               FontSize="11" FontWeight="Bold"
                                                Foreground="{Binding HealthColor}"/>
                                 </Border>
 
@@ -122,7 +122,7 @@
                                         Background="{DynamicResource AccentSubtleBrush}"
                                         IsVisible="{Binding Feed.PreferredQuality, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                                     <TextBlock Text="{Binding QualityLabel}"
-                                               FontSize="9" FontWeight="Bold"
+                                               FontSize="11" FontWeight="Bold"
                                                Foreground="{DynamicResource AccentLightBrush}"/>
                                 </Border>
                             </Grid>

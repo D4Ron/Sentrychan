@@ -1,23 +1,18 @@
-<Window xmlns="https://github.com/avaloniaui"
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Sentrychan.UI.Controls"
         xmlns:vm="using:Sentrychan.UI.ViewModels"
         xmlns:i="using:Avalonia.Xaml.Interactivity"
         xmlns:ia="using:Avalonia.Xaml.Interactions.Core"
         x:Class="Sentrychan.UI.Views.Dialogs.CreateWatchPartyDialog"
         x:DataType="vm:CreateWatchPartyViewModel"
         Title="Create Watch Party"
-        Width="420" Height="580"
-        WindowStartupLocation="CenterOwner"
-        CanResize="False"
-        Background="{DynamicResource AppBackgroundBrush}"
-        CornerRadius="{DynamicResource DialogCornerRadius}"
-        TransparencyLevelHint="Mica"
-        ExtendClientAreaToDecorationsHint="True">
+        Width="420" Height="622">
     
     <Grid RowDefinitions="*,Auto" Margin="16">
         <!-- Row 0: Header and scrollable form content -->
         <DockPanel Grid.Row="0">
-            <TextBlock DockPanel.Dock="Top" Text="Create Watch Party" FontSize="20" FontWeight="Bold" Margin="0,0,0,16"/>
+            <TextBlock DockPanel.Dock="Top" Text="Create Watch Party" Classes="h2" FontSize="20" Margin="0,0,0,16"/>
             
             <ScrollViewer VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled">
@@ -69,7 +64,7 @@
                                             <Image Source="{Binding Images.Jpg.ImageUrl}" Width="24" Height="34" Stretch="UniformToFill" Margin="0,0,8,0"/>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding Title}" FontSize="12" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Text="{Binding Type}" FontSize="10" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                                <TextBlock Text="{Binding Type}" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
                                             </StackPanel>
                                         </Grid>
                                     </DataTemplate>
@@ -127,7 +122,7 @@
                         <Border Background="{DynamicResource SurfaceBackgroundBrush}" Padding="20" 
                                 CornerRadius="{DynamicResource CardCornerRadius}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
                             <StackPanel Spacing="8" HorizontalAlignment="Center">
-                                <TextBlock Text="INVITE LINK" HorizontalAlignment="Center" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                <TextBlock Text="INVITE LINK" HorizontalAlignment="Center" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
                                 <TextBlock Text="{Binding RoomCode}" FontSize="36" FontWeight="800" LetterSpacing="6" 
                                            Foreground="{DynamicResource AccentLightBrush}" HorizontalAlignment="Center"/>
                             </StackPanel>
@@ -158,7 +153,7 @@
                                            FontWeight="Bold" FontSize="12" />
                                 <Border Background="{DynamicResource AccentSubtleBrush}"
                                         CornerRadius="3" Padding="4 2">
-                                  <TextBlock Text="READY" FontSize="9" FontWeight="Bold"
+                                  <TextBlock Text="READY" FontSize="11" FontWeight="Bold"
                                              Foreground="{DynamicResource StatusGreenBrush}" />
                                 </Border>
                               </StackPanel>
@@ -178,7 +173,7 @@
                                            FontWeight="Bold" FontSize="12" />
                                 <Border Background="{DynamicResource AccentSubtleBrush}"
                                         CornerRadius="3" Padding="4 2">
-                                  <TextBlock Text="FREE" FontSize="9" FontWeight="Bold"
+                                  <TextBlock Text="FREE" FontSize="11" FontWeight="Bold"
                                              Foreground="{DynamicResource AccentLightBrush}" />
                                 </Border>
                               </StackPanel>
@@ -214,7 +209,7 @@
                                            FontWeight="Bold" FontSize="12" />
                                 <Border Background="{DynamicResource CardHoverBackgroundBrush}"
                                         CornerRadius="3" Padding="4 2">
-                                  <TextBlock Text="REQUIRES SETUP" FontSize="9" FontWeight="Bold"
+                                  <TextBlock Text="REQUIRES SETUP" FontSize="11" FontWeight="Bold"
                                              Foreground="{DynamicResource TextTertiaryBrush}" />
                                 </Border>
                               </StackPanel>
@@ -228,7 +223,7 @@
                                         Command="{Binding ToggleTunnelCommand}"
                                         IsEnabled="{Binding IsTunnelConfigured}" />
                                 <TextBlock Text="Configure FRP server in Settings first"
-                                           FontSize="10"
+                                           FontSize="11"
                                            Foreground="{DynamicResource TextTertiaryBrush}"
                                            VerticalAlignment="Center"
                                            IsVisible="{Binding !IsTunnelConfigured}" />
@@ -265,4 +260,4 @@
             </StackPanel>
         </Border>
     </Grid>
-</Window>
+</controls:AppDialog>

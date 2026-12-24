@@ -1,4 +1,4 @@
-﻿<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Sentrychan.UI.ViewModels"
              xmlns:controls="using:Sentrychan.UI.Controls"
@@ -20,7 +20,7 @@
             </Border>
 
             <StackPanel Grid.Column="1" Margin="18,0,0,0" Spacing="8">
-                <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="Bold"
+                <TextBlock Text="{Binding Title}" Classes="h2" FontSize="20"
                            Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
                 <TextBlock Text="{Binding StatusLine}" FontSize="12"
                            Foreground="{DynamicResource TextSecondaryBrush}"/>
@@ -98,7 +98,7 @@
                                             <TextBlock Text="{Binding Heading}" FontSize="12.5"
                                                        Foreground="{DynamicResource TextPrimaryBrush}"
                                                        TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Text="{Binding SubLine}" FontSize="10.5"
+                                            <TextBlock Text="{Binding SubLine}" FontSize="11"
                                                        Foreground="{DynamicResource TextTertiaryBrush}"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6"

@@ -1,11 +1,9 @@
-<Window xmlns="https://github.com/avaloniaui"
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Sentrychan.UI.Controls"
         x:Class="Sentrychan.UI.Views.Dialogs.TutorialDialog"
         Title="How to use Sentrychan"
-        Width="560" Height="440"
-        WindowStartupLocation="CenterScreen"
-        CanResize="False"
-        Background="{DynamicResource AppBackgroundBrush}">
+        Width="560" Height="482">
 
     <Grid RowDefinitions="*,Auto" Margin="0">
         <!-- Step content -->
@@ -39,4 +37,4 @@
             </Grid>
         </Border>
     </Grid>
-</Window>
+</controls:AppDialog>

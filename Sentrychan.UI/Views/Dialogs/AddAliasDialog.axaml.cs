@@ -1,8 +1,9 @@
+using Sentrychan.UI.Controls;
 using Avalonia.Controls;
 
 namespace Sentrychan.UI.Views.Dialogs;
 
-public partial class AddAliasDialog : Window
+public partial class AddAliasDialog : AppDialog
 {
     public string? Alias { get; private set; }
 

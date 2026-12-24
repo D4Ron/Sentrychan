@@ -1,14 +1,11 @@
-<Window xmlns="https://github.com/avaloniaui"
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Sentrychan.UI.ViewModels"
         xmlns:controls="using:Sentrychan.UI.Controls"
         x:Class="Sentrychan.UI.Views.Dialogs.ReleaseDetailsDialog"
         x:DataType="vm:ReleaseDetailsViewModel"
         Title="Release Details"
-        Width="620" SizeToContent="Height" MaxHeight="640"
-        WindowStartupLocation="CenterOwner"
-        CanResize="False"
-        Background="{DynamicResource AppBackgroundBrush}">
+        Width="620">
 
     <Grid RowDefinitions="Auto,*,Auto" Margin="22">
         <StackPanel Grid.Row="0" Spacing="6" Margin="0,0,0,16">
@@ -79,4 +76,4 @@
                     Command="{Binding DownloadCommand}"/>
         </Grid>
     </Grid>
-</Window>
+</controls:AppDialog>

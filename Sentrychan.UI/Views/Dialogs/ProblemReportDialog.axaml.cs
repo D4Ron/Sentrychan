@@ -1,3 +1,4 @@
+using Sentrychan.UI.Controls;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Sentrychan.UI.Services;
@@ -7,7 +8,7 @@ using System.IO;
 namespace Sentrychan.UI.Views.Dialogs;
 
 /// <summary>Makes a problem report on request — or shows one the app already made (its first-start diagnosis).</summary>
-public partial class ProblemReportDialog : Window
+public partial class ProblemReportDialog : AppDialog
 {
     private string? _file;
 

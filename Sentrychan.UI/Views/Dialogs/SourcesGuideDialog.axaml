@@ -1,15 +1,13 @@
-<Window xmlns="https://github.com/avaloniaui"
+<ctl:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Sentrychan.UI.ViewModels"
         xmlns:ctl="using:Sentrychan.UI.Controls"
         x:Class="Sentrychan.UI.Views.Dialogs.SourcesGuideDialog"
         x:DataType="vm:SourcesGuideViewModel"
         Title="Add your sources"
-        Width="740" Height="680" MinWidth="560" MinHeight="420"
-        WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource AppBackgroundBrush}">
+        Width="740" Height="722" MinWidth="560" MinHeight="462">
 
-    <Window.Styles>
+    <ctl:AppDialog.Styles>
         <Style Selector="Border.step">
             <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
             <Setter Property="CornerRadius" Value="10"/>
@@ -31,7 +29,7 @@
         <Style Selector="TextBlock.result.bad">
             <Setter Property="Foreground" Value="{DynamicResource StatusRedBrush}"/>
         </Style>
-    </Window.Styles>
+    </ctl:AppDialog.Styles>
 
     <Grid RowDefinitions="Auto,*,Auto" Margin="26,22">
         <!-- Header -->
@@ -41,7 +39,7 @@
                     <Image Source="avares://Sentrychan.UI/Assets/logo.png" Stretch="UniformToFill"/>
                 </Border>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                    <TextBlock Text="Add your sources" FontSize="20" FontWeight="Bold"/>
+                    <TextBlock Text="Add your sources" Classes="h2" FontSize="20"/>
                     <TextBlock Classes="body"
                                Text="Sentrychan doesn't come with any. It finds and downloads only from sources you add — here are the ways to add them."/>
                 </StackPanel>
@@ -72,7 +70,7 @@
                         </Border>
                         <TextBlock Classes="result" Text="{Binding FileMessage}"
                                    IsVisible="{Binding FileMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-                        <ctl:SourcesCheckView DataContext="{Binding Check}" IsVisible="{Binding $parent[Window].((vm:SourcesGuideViewModel)DataContext).ShowCheck}"/>
+                        <ctl:SourcesCheckView DataContext="{Binding Check}" IsVisible="{Binding $parent[ctl:AppDialog].((vm:SourcesGuideViewModel)DataContext).ShowCheck}"/>
                     </StackPanel>
                 </Border>
 
@@ -131,4 +129,4 @@
             <Button Grid.Column="1" Content="Done" Classes="accent" Click="OnDone"/>
         </Grid>
     </Grid>
-</Window>
+</ctl:AppDialog>

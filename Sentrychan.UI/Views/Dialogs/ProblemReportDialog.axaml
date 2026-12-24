@@ -1,10 +1,9 @@
-<Window xmlns="https://github.com/avaloniaui"
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Sentrychan.UI.Controls"
         x:Class="Sentrychan.UI.Views.Dialogs.ProblemReportDialog"
         Title="Problem report"
-        Width="560" SizeToContent="Height" CanResize="False"
-        WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource AppBackgroundBrush}">
+        Width="560">
     <StackPanel Margin="24,20" Spacing="12">
         <TextBlock x:Name="Heading" Text="Send a problem report" FontSize="19" FontWeight="Bold"/>
         <TextBlock x:Name="Intro" TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}"
@@ -23,4 +22,4 @@
             <Button x:Name="CloseButton" Content="Close" Classes="ghost" Click="OnClose"/>
         </StackPanel>
     </StackPanel>
-</Window>
+</controls:AppDialog>

@@ -1,9 +1,10 @@
+using Sentrychan.UI.Controls;
 using Avalonia.Controls;
 using Sentrychan.UI.ViewModels;
 
 namespace Sentrychan.UI.Views.Dialogs;
 
-public partial class ReleaseDetailsDialog : Window
+public partial class ReleaseDetailsDialog : AppDialog
 {
     public ReleaseDetailsDialog()
     {

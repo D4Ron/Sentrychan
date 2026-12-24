@@ -1,4 +1,4 @@
-using Avalonia.ReactiveUI;
+using Sentrychan.UI.Controls;
 using ReactiveUI;
 using Sentrychan.UI.ViewModels;
 using System;
@@ -6,7 +6,7 @@ using System.Reactive.Linq;
 
 namespace Sentrychan.UI.Views.Dialogs;
 
-public partial class FindEpisodeDialog : ReactiveWindow<FindEpisodeViewModel>
+public partial class FindEpisodeDialog : AppDialog<FindEpisodeViewModel>
 {
     public FindEpisodeDialog()
     {

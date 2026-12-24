@@ -1,3 +1,4 @@
+using Sentrychan.UI.Controls;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Controls;
@@ -10,7 +11,7 @@ namespace Sentrychan.UI.Views.Dialogs;
 /// Edits the category list; in pick mode (<see cref="ForPicking"/>) it also ticks which
 /// categories the chosen titles go on, returning the ticked ids — null when cancelled.
 /// </summary>
-public partial class MangaCategoriesDialog : Window
+public partial class MangaCategoriesDialog : AppDialog
 {
     private HashSet<int>? _initiallyChecked;
 

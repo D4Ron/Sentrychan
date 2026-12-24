@@ -1,167 +1,73 @@
-﻿<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Sentrychan.UI.ViewModels"
              xmlns:models="using:Sentrychan.Core.Models"
+             xmlns:controls="using:Sentrychan.UI.Controls"
              x:Class="Sentrychan.UI.Views.UnmatchedResolverView"
-             x:DataType="vm:UnmatchedResolverViewModel"
-             Background="{DynamicResource AppBackgroundBrush}">
+             x:DataType="vm:UnmatchedResolverViewModel">
+    <Grid RowDefinitions="Auto,*" Margin="20,4,20,0">
+        <WrapPanel ItemSpacing="10" LineSpacing="8" Margin="0,0,0,12">
+            <Border Classes="bar" Height="36" Padding="12,0"><TextBlock Text="{Binding StatusMessage}" FontSize="13" VerticalAlignment="Center"/></Border>
+            <Button Content="File everything I'm sure of" Classes="accent" Command="{Binding AssignAllHighConfidenceCommand}" IsVisible="{Binding Files.Count}"/>
+            <Button Content="Look again" Classes="ghost" Command="{Binding RescanFolderCommand}"/>
+        </WrapPanel>
 
-    <Grid Margin="24" RowDefinitions="Auto,Auto,*">
+        <controls:SentryState Grid.Row="1" Pose="Search" Title="Looking through the files…" IsVisible="{Binding IsLoading}"/>
+        <controls:SentryState Grid.Row="1" Pose="Cheer" Title="Everything has a home!" Text="Files I can't match to a show land here, so you can tell me where they belong.">
+            <controls:SentryState.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="!IsLoading"/>
+                    <Binding Path="!Files.Count"/>
+                </MultiBinding>
+            </controls:SentryState.IsVisible>
+        </controls:SentryState>
 
-        <!-- Header -->
-        <Grid Grid.Row="0" Margin="0,0,0,16">
-            <StackPanel HorizontalAlignment="Left" Spacing="4">
-                <TextBlock Text="Unmatched Files" FontSize="24" FontWeight="Bold"
-                           Foreground="{DynamicResource TextPrimaryBrush}"/>
-                <TextBlock Text="{Binding StatusMessage}"
-                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                <Button Content="Rescan Folder"
-                        Command="{Binding RescanFolderCommand}"
-                        Classes="ghost" FontSize="12"/>
-                <Button Content="✓ Assign All High Confidence"
-                        Command="{Binding AssignAllHighConfidenceCommand}"
-                        Classes="accent" FontSize="12"
-                        IsVisible="{Binding Files.Count}"/>
-            </StackPanel>
-        </Grid>
-
-        <!-- Loading bar -->
-        <ProgressBar Grid.Row="1" IsIndeterminate="True" IsVisible="{Binding IsLoading}"
-                     Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,12"/>
-
-        <!-- Empty state -->
-        <StackPanel Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center"
-                    Spacing="12" IsVisible="{Binding !Files.Count}">
-            <TextBlock Text="✓" FontSize="48" TextAlignment="Center"
-                       Foreground="{DynamicResource AccentBrush}"/>
-            <TextBlock Text="No unmatched files" FontSize="16" FontWeight="SemiBold"
-                       Foreground="{DynamicResource TextSecondaryBrush}" TextAlignment="Center"/>
-            <TextBlock Text="All downloaded files have been matched to library series."
-                       FontSize="12" Foreground="{DynamicResource TextTertiaryBrush}"
-                       TextAlignment="Center"/>
-        </StackPanel>
-
-        <!-- File list -->
-        <ScrollViewer Grid.Row="2" IsVisible="{Binding Files.Count}">
-            <ItemsControl ItemsSource="{Binding Files}">
+        <ScrollViewer Grid.Row="1" IsVisible="{Binding Files.Count}">
+            <ItemsControl ItemsSource="{Binding Files}" Margin="0,0,14,20">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:UnmatchedFileRowVm">
-                        <Border Background="{DynamicResource SurfaceBackgroundBrush}"
-                                BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                BorderThickness="1" CornerRadius="10" Margin="0,0,0,12"
-                                Padding="18,14">
+                        <Border Classes="row" Margin="0,0,0,10">
                             <Border.ContextMenu>
                                 <ContextMenu>
-                                    <MenuItem Header="Open File"
-                                              Command="{Binding $parent[ItemsControl].((vm:UnmatchedResolverViewModel)DataContext).OpenFileCommand}"
-                                              CommandParameter="{Binding}"/>
-                                    <MenuItem Header="Show in Folder"
-                                              Command="{Binding $parent[ItemsControl].((vm:UnmatchedResolverViewModel)DataContext).RevealCommand}"
-                                              CommandParameter="{Binding}"/>
+                                    <MenuItem Header="Open the file" CommandParameter="{Binding}"
+                                              Command="{Binding $parent[ItemsControl].((vm:UnmatchedResolverViewModel)DataContext).OpenFileCommand}"/>
+                                    <MenuItem Header="Show it in its folder" CommandParameter="{Binding}"
+                                              Command="{Binding $parent[ItemsControl].((vm:UnmatchedResolverViewModel)DataContext).RevealCommand}"/>
                                 </ContextMenu>
                             </Border.ContextMenu>
-                            <Grid RowDefinitions="Auto,12,Auto">
-
-                                <!-- File info row -->
-                                <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-                                    <StackPanel Grid.Column="0" Spacing="4">
-                                        <TextBlock Text="{Binding FileName}"
-                                                   FontSize="14" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                                   TextTrimming="CharacterEllipsis"/>
-                                        <StackPanel Orientation="Horizontal" Spacing="12">
-                                            <TextBlock Text="{Binding SizeDisplay}" FontSize="12"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                            <TextBlock Text="{Binding ArrivedAt, StringFormat='{}{0:MMM dd, HH:mm}'}"
-                                                       FontSize="12"
-                                                       Foreground="{DynamicResource TextTertiaryBrush}"/>
+                            <StackPanel Spacing="9">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="{Binding FileName}" FontSize="14" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <TextBlock Classes="hint" Text="{Binding SizeDisplay}"/>
+                                            <TextBlock Classes="hint" Text="{Binding ArrivedAt, StringFormat='{}{0:d MMM, HH:mm}'}"/>
                                         </StackPanel>
                                     </StackPanel>
-
-                                    <!-- Confidence badge -->
-                                    <Border Grid.Column="1" CornerRadius="6" Padding="10,4"
-                                            IsVisible="{Binding HasSuggestion}"
-                                            VerticalAlignment="Top">
-                                        <Border.Background>
-                                            <SolidColorBrush Color="{Binding ConfidenceColor}"/>
-                                        </Border.Background>
-                                        <TextBlock Text="{Binding ConfidenceBadge}"
-                                                   FontSize="11" FontWeight="Bold" Foreground="White"/>
+                                    <Border Grid.Column="1" Classes="count" IsVisible="{Binding HasSuggestion}" VerticalAlignment="Top">
+                                        <TextBlock Text="{Binding ConfidenceBadge}"/>
                                     </Border>
                                 </Grid>
-
-                                <!-- Suggestion + manual assignment row -->
-                                <Grid Grid.Row="2" ColumnDefinitions="*,Auto,120,Auto,Auto,Auto,Auto">
-
-                                    <!-- Series picker -->
-                                    <ComboBox Grid.Column="0"
-                                              ItemsSource="{Binding $parent[ItemsControl].((vm:UnmatchedResolverViewModel)DataContext).LibrarySeries}"
-                                              SelectedIndex="-1"
-                                              PlaceholderText="{Binding SelectedSeriesTitle, FallbackValue='Select series...'}"
-                                              FontSize="13"
-                                              Margin="0,0,8,0">
+                                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="7">
+                                    <ComboBox ItemsSource="{Binding $parent[ItemsControl].((vm:UnmatchedResolverViewModel)DataContext).LibrarySeries}"
+                                              SelectedItem="{Binding SelectedSeries}" PlaceholderText="Which show is it?" HorizontalAlignment="Stretch">
                                         <ComboBox.ItemTemplate>
-                                            <DataTemplate x:DataType="models:Series">
-                                                <TextBlock Text="{Binding Title}" FontSize="13"/>
-                                            </DataTemplate>
+                                            <DataTemplate x:DataType="models:Series"><TextBlock Text="{Binding Title}"/></DataTemplate>
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
-
-                                    <TextBlock Grid.Column="1" Text="Ep" FontSize="13"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               VerticalAlignment="Center" Margin="0,0,6,0"/>
-
-                                    <!-- Episode number input -->
-                                    <NumericUpDown Grid.Column="2"
-                                                   Value="{Binding SelectedEpisode}"
-                                                   Minimum="1" Maximum="9999"
-                                                   FormatString="0"
-                                                   FontSize="13"
-                                                   Margin="0,0,8,0"/>
-
-                                    <!-- Assign button -->
-                                    <Button Grid.Column="3"
-                                            Content="✓ Assign"
-                                            Classes="accent"
-                                            FontSize="12" Padding="12,6"
-                                            Margin="0,0,6,0"
-                                            Command="{Binding $parent[ItemsControl].((vm:UnmatchedResolverViewModel)DataContext).AssignCommand}"
-                                            CommandParameter="{Binding}"/>
-
-                                    <!-- Delete button -->
-                                    <Button Grid.Column="4"
-                                            Content="Delete"
-                                            Classes="ghost"
-                                            FontSize="13" Padding="8,6"
-                                            Margin="0,0,4,0"
-                                            ToolTip.Tip="Delete file permanently"
-                                            Command="{Binding $parent[ItemsControl].((vm:UnmatchedResolverViewModel)DataContext).DeleteFileCommand}"
-                                            CommandParameter="{Binding}"/>
-
-                                    <!-- Add-as-series button: search MAL for this title,
-                                         add it, then auto-organize matching files -->
-                                    <Button Grid.Column="5"
-                                            Content="+ Series"
-                                            Classes="ghost"
-                                            FontSize="12" Padding="8,6"
-                                            Margin="0,0,4,0"
-                                            ToolTip.Tip="Add this show to your library, then auto-match every file of it in _Unmatched"
-                                            Command="{Binding $parent[ItemsControl].((vm:UnmatchedResolverViewModel)DataContext).AddAsSeriesCommand}"
-                                            CommandParameter="{Binding}"/>
-
-                                    <!-- Skip button -->
-                                    <Button Grid.Column="6"
-                                            Content="Skip"
-                                            Classes="ghost"
-                                            FontSize="12" Padding="8,6"
-                                            ToolTip.Tip="Hide from this list (file stays in _Unmatched)"
-                                            Command="{Binding $parent[ItemsControl].((vm:UnmatchedResolverViewModel)DataContext).SkipCommand}"
-                                            CommandParameter="{Binding}"/>
+                                    <TextBlock Grid.Column="1" Text="Episode" VerticalAlignment="Center"/>
+                                    <NumericUpDown Grid.Column="2" Width="112" Value="{Binding SelectedEpisode}" Minimum="0" Maximum="9999" FormatString="0"/>
+                                    <Button Grid.Column="3" Content="File it" Classes="accent" CommandParameter="{Binding}"
+                                            Command="{Binding $parent[ItemsControl].((vm:UnmatchedResolverViewModel)DataContext).AssignCommand}"/>
+                                    <Button Grid.Column="4" Content="New show" Classes="ghost" CommandParameter="{Binding}"
+                                            ToolTip.Tip="Add this show to your library, then file every one of its files"
+                                            Command="{Binding $parent[ItemsControl].((vm:UnmatchedResolverViewModel)DataContext).AddAsSeriesCommand}"/>
+                                    <Button Grid.Column="5" Content="Hide" Classes="ghost" CommandParameter="{Binding}" ToolTip.Tip="Take it off this list. The file stays where it is."
+                                            Command="{Binding $parent[ItemsControl].((vm:UnmatchedResolverViewModel)DataContext).SkipCommand}"/>
+                                    <Button Grid.Column="6" Content="Delete" Classes="ghost" CommandParameter="{Binding}" Foreground="{DynamicResource StatusRedBrush}" ToolTip.Tip="Delete the file"
+                                            Command="{Binding $parent[ItemsControl].((vm:UnmatchedResolverViewModel)DataContext).DeleteFileCommand}"/>
                                 </Grid>
-
-                            </Grid>
+                            </StackPanel>
                         </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>

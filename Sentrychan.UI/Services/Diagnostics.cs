@@ -40,6 +40,12 @@ public static class Diagnostics
         Window.WindowOpenedEvent.AddClassHandler<Window>((w, _) => OnOpened(w));
         Window.WindowClosedEvent.AddClassHandler<Window>((w, _) =>
             _log?.LogInformation("[Window] closed \"{Title}\"", w.Title));
+        // Pop-ups are part of the main window: a picture of it shows them.
+        Controls.AppDialog.AnyOpened += d =>
+        {
+            _log?.LogInformation("[Dialog] opened \"{Title}\" {W}x{H}", d.Title, (int)d.Bounds.Width, (int)d.Bounds.Height);
+            if (MainWindow is { } w) DispatcherTimer.RunOnce(() => Snapshot(w, "dialog"), TimeSpan.FromSeconds(1));
+        };
     }
 
     private static void OnOpened(Window w)

@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Sentrychan.UI.ViewModels"
         xmlns:controls="using:Sentrychan.UI.Controls"
@@ -6,10 +6,7 @@
         x:DataType="vm:MangaResultVm"
         x:CompileBindings="False"
         Title="Manga"
-        Width="560" Height="440"
-        WindowStartupLocation="CenterOwner"
-        CanResize="False"
-        Background="{DynamicResource AppBackgroundBrush}">
+        Width="560" Height="482">
 
     <Grid RowDefinitions="Auto,*,Auto" Margin="24">
         <!-- Header -->
@@ -50,4 +47,4 @@
                     Command="{Binding AddCommand}" IsVisible="{Binding !IsInLibrary}"/>
         </StackPanel>
     </Grid>
-</Window>
+</controls:AppDialog>

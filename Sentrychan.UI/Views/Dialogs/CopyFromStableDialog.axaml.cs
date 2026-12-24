@@ -1,3 +1,4 @@
+using Sentrychan.UI.Controls;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Sentrychan.Core;
@@ -12,7 +13,7 @@ namespace Sentrychan.UI.Views.Dialogs;
 /// staged (the app then restarts to use it), false for "Start fresh", or null if dismissed —
 /// in which case it's offered again next launch.
 /// </summary>
-public partial class CopyFromStableDialog : Window
+public partial class CopyFromStableDialog : AppDialog
 {
     private const string CloseStableFirst =
         "Close Sentrychan first — its library is copied only while it isn't running, so the copy " +
@@ -71,7 +72,7 @@ public partial class CopyFromStableDialog : Window
 
     // A copy finishing after the dialog is gone would be applied on the next launch without the
     // user having seen it succeed.
-    protected override void OnClosing(WindowClosingEventArgs e)
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
         if (_busy) e.Cancel = true;
         base.OnClosing(e);

@@ -1,3 +1,4 @@
+using Sentrychan.UI.Controls;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -9,7 +10,7 @@ using System.Linq;
 namespace Sentrychan.UI.Views.Dialogs;
 
 /// <summary>The sources guide. Closes with where to go next (<see cref="SourcesGuideExit"/>).</summary>
-public partial class SourcesGuideDialog : Window
+public partial class SourcesGuideDialog : AppDialog
 {
     public SourcesGuideDialog()
     {
@@ -30,7 +31,7 @@ public partial class SourcesGuideDialog : Window
         });
     }
 
-    protected override async void OnClosing(WindowClosingEventArgs e)
+    protected override async void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
         base.OnClosing(e);
         if (DataContext is SourcesGuideViewModel vm) await vm.SaveDismissalAsync();

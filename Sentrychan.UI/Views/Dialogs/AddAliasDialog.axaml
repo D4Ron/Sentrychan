@@ -1,12 +1,9 @@
-<Window xmlns="https://github.com/avaloniaui"
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Sentrychan.UI.Controls"
         x:Class="Sentrychan.UI.Views.Dialogs.AddAliasDialog"
         Title="Add Title Alias"
-        Width="400" Height="200"
-        WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource AppBackgroundBrush}"
-        CornerRadius="{DynamicResource DialogCornerRadius}"
-        CanResize="False">
+        Width="400" Height="242">
     <Grid RowDefinitions="Auto,*,Auto" Margin="24">
         <TextBlock Grid.Row="0" Text="Enter alternative title for RSS matching:" 
                    FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,16"/>
@@ -19,4 +16,4 @@
             <Button Content="Add Alias" Name="AddButton" Classes="accent" Width="100"/>
         </StackPanel>
     </Grid>
-</Window>
+</controls:AppDialog>

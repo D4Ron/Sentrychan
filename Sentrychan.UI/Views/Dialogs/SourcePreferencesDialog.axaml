@@ -1,16 +1,15 @@
-<Window xmlns="https://github.com/avaloniaui"
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Sentrychan.UI.Controls"
         xmlns:vm="using:Sentrychan.UI.ViewModels"
         x:Class="Sentrychan.UI.Views.Dialogs.SourcePreferencesDialog"
         x:DataType="vm:SourcePreferencesViewModel"
         Title="{Binding Title}"
-        Width="620" Height="620" MinWidth="460" MinHeight="320"
-        WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource AppBackgroundBrush}">
+        Width="620" Height="662" MinWidth="460" MinHeight="362">
 
     <Grid RowDefinitions="Auto,*,Auto" Margin="22">
         <StackPanel Spacing="4" Margin="0,0,0,12">
-            <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="Bold"/>
+            <TextBlock Text="{Binding Title}" Classes="h2" FontSize="20"/>
             <TextBlock Text="Each change is saved as you make it." FontSize="12.5"
                        Foreground="{DynamicResource TextSecondaryBrush}"/>
         </StackPanel>
@@ -64,4 +63,4 @@
             <Button Grid.Column="1" Content="Done" Classes="accent pill" Click="OnClose"/>
         </Grid>
     </Grid>
-</Window>
+</controls:AppDialog>

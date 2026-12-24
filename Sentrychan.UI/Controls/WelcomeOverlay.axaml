@@ -35,7 +35,7 @@
             </Grid>
             
             <TextBlock Text="Sentrykun" 
-                       FontSize="26" FontWeight="Bold" 
+                       Classes="h2" FontSize="22" 
                        Foreground="{DynamicResource TextPrimaryBrush}" 
                        HorizontalAlignment="Center" Margin="0,18,0,0"/>
             

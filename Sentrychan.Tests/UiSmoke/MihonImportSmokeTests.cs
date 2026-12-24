@@ -61,13 +61,13 @@ public sealed class MihonImportSmokeTests : IDisposable
         Assert.True(vm.CanImport);
         Assert.Single(vm.Unmatched);
         Assert.Contains("Example Source (1)", vm.MissingSources);
-        Save(dialog, "mihon-import-plan");
+        Save(dialog.Host(), "mihon-import-plan");
 
         vm.ImportCommand.Execute().Subscribe();
         for (var i = 0; i < 100 && !vm.IsDone; i++) { await Task.Delay(20); Dispatcher.UIThread.RunJobs(); }
         Assert.True(vm.IsDone);
         Assert.StartsWith("Done: 1 updated", vm.Summary);
-        Save(dialog, "mihon-import-done");
+        Save(dialog.Host(), "mihon-import-done");
         dialog.Close();
     }
 

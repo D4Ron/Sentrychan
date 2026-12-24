@@ -1,9 +1,10 @@
+using Sentrychan.UI.Controls;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 
 namespace Sentrychan.UI.Views.Dialogs;
 
-public partial class TidyLibraryDialog : Window
+public partial class TidyLibraryDialog : AppDialog
 {
     public TidyLibraryDialog()
     {

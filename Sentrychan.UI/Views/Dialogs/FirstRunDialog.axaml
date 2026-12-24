@@ -1,11 +1,9 @@
-<Window xmlns="https://github.com/avaloniaui"
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Sentrychan.UI.Controls"
         x:Class="Sentrychan.UI.Views.Dialogs.FirstRunDialog"
         Title="Welcome to Sentrychan"
-        Width="520" SizeToContent="Height"
-        WindowStartupLocation="CenterOwner"
-        CanResize="False"
-        Background="{DynamicResource AppBackgroundBrush}">
+        Width="520">
 
     <StackPanel Margin="28" Spacing="18">
         <StackPanel Orientation="Horizontal" Spacing="14">
@@ -49,4 +47,4 @@
             <Button Content="Get started" Classes="accent" Click="OnConfirm"/>
         </StackPanel>
     </StackPanel>
-</Window>
+</controls:AppDialog>

@@ -57,7 +57,7 @@
         <!-- ============ SETUP ============ -->
         <ScrollViewer IsVisible="{Binding IsSetup}" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="16" MaxWidth="480" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <TextBlock Text="🎬  Anime Quiz" FontSize="26" FontWeight="Bold" HorizontalAlignment="Center"
+            <TextBlock Text="🎬  Anime Quiz" Classes="h2" FontSize="22" HorizontalAlignment="Center"
                        Foreground="{DynamicResource TextPrimaryBrush}"/>
             <TextBlock TextWrapping="Wrap" TextAlignment="Center" FontSize="13"
                        Foreground="{DynamicResource TextSecondaryBrush}"
@@ -109,7 +109,7 @@
         <!-- ============ PREPARING (preload) ============ -->
         <StackPanel IsVisible="{Binding IsPreparing}" Spacing="16" MaxWidth="440"
                     HorizontalAlignment="Center" VerticalAlignment="Center">
-            <TextBlock Text="⏳  Preloading the session" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center"
+            <TextBlock Text="⏳  Preloading the session" Classes="h2" FontSize="20" HorizontalAlignment="Center"
                        Foreground="{DynamicResource TextPrimaryBrush}"/>
             <TextBlock Text="{Binding PreloadStatus}" FontSize="13" HorizontalAlignment="Center"
                        Foreground="{DynamicResource TextSecondaryBrush}"/>
@@ -201,7 +201,7 @@
 
         <!-- ============ SUMMARY ============ -->
         <StackPanel IsVisible="{Binding IsSummary}" Spacing="14" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <TextBlock Text="🏁  Session complete" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}"/>
+            <TextBlock Text="🏁  Session complete" Classes="h2" FontSize="22" HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}"/>
             <TextBlock Text="{Binding SummaryLine}" FontSize="30" FontWeight="Bold" HorizontalAlignment="Center" Foreground="{DynamicResource AccentBrush}"/>
             <TextBlock Text="{Binding SummaryDetail}" FontSize="13" HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
             <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" Margin="0,6,0,0">

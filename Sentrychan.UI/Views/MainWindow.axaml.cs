@@ -24,7 +24,6 @@ public partial class MainWindow : Window
     private readonly IThemeService? _themeService;
     private IDisposable? _welcomeSub;
     private IDisposable? _toastSub;
-    private IDisposable? _undoToastSub;
 
     public MainWindow()
     {
@@ -86,16 +85,11 @@ public partial class MainWindow : Window
                 // overlay and duplicate every toast.
                 _welcomeSub?.Dispose();
                 _toastSub?.Dispose();
-                _undoToastSub?.Dispose();
 
                 _welcomeSub = vm.PlayWelcomeCommand.Subscribe(_ => WelcomeOverlay.Play());
 
                 // Transient feedback toasts (download started / added to library / errors).
-                // Both subjects already emit on the UI thread (posted via Dispatcher).
-                _toastSub = vm.ToastRequest.Subscribe(t => Toast.Show(t.Title, t.Body));
-
-                // Episode-advance undo toast.
-                _undoToastSub = vm.UndoToastRequest.Subscribe(t => Toast.Show(t.Title, t.Body));
+                _toastSub = vm.ToastRequest.Subscribe(Toast.Show);
             }
         };
     }
@@ -166,8 +160,7 @@ public partial class MainWindow : Window
 
         LogoText.Text = isSecret ? "Sentrykun" : "Sentrychan";
         TopLogoText.Text = LogoText.Text;
-        // The "Preview" badge sits beside the logo text; the title bar and taskbar need the words.
-        Title = BuildInfo.IsPreview ? LogoText.Text + " Preview" : LogoText.Text;
+        Title = LogoText.Text;
 
         // Taskbar icon follows the mode
         try

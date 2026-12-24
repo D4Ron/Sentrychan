@@ -49,7 +49,7 @@ public sealed class NewScreensSmokeTests
 
         var dialog = new SourcesCheckDialog { DataContext = vm };
         dialog.Show();
-        Capture(dialog, "sources-check");
+        Capture(dialog.Host(), "sources-check");
         dialog.Close();
     }
 
@@ -58,22 +58,22 @@ public sealed class NewScreensSmokeTests
     {
         var report = new ProblemReportDialog();
         report.Show();
-        Capture(report, "problem-report");
+        Capture(report.Host(), "problem-report");
         report.Close();
 
         var done = ProblemReportDialog.ForExisting(Path.Combine(Path.GetTempPath(), "Sentrychan-Preview-report-20261005-120000.zip"));
         done.Show();
-        Capture(done, "problem-report-existing");
+        Capture(done.Host(), "problem-report-existing");
         done.Close();
 
         var install = new InstallFinishedDialog();
         install.Show();
-        Capture(install, "install-finished");
+        Capture(install.Host(), "install-finished");
         install.Close();
 
         var fresh = new InstallFinishedDialog(justInstalled: true);
         fresh.Show();
-        Capture(fresh, "install-finished-windows");
+        Capture(fresh.Host(), "install-finished-windows");
         Assert.True(fresh.FindControl<CheckBox>("OpenNow")!.IsVisible);
         fresh.Close();
     }
