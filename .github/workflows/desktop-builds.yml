@@ -49,6 +49,9 @@ jobs:
       - name: Test
         run: dotnet test Sentrychan.Tests -c Release -p:IncludeSources=false --no-build --logger "console;verbosity=normal"
 
+      - name: Test the tools
+        run: python3 -m unittest discover tools/discord
+
   pack:
     name: Pack ${{ matrix.rid }}
     needs: test
