@@ -501,7 +501,11 @@ public class DownloadQueueManager : IDisposable
             {
                 await AdoptDefaultLimitAsync(db, ct);
                 var limit = await ReadLimitAsync(db, ct);
-                var running = (await db.DownloadJobs.Where(j => j.Status == JobStatus.Downloading).ToListAsync(ct))
+                var started = await db.DownloadJobs.Where(j => j.Status == JobStatus.Downloading).ToListAsync(ct);
+                // Marked as running but never handed over (the app was closed in between): these sat in
+                // the list as "downloading" for good.
+                foreach (var lost in started.Where(j => TakesASlot(j) && j.TorrentHash == null)) lost.Status = JobStatus.Pending;
+                var running = started
                     .Where(j => TakesASlot(j) && j.TorrentHash != null).OrderBy(j => j.QueueOrder).ToList();
                 if (limit > 0) foreach (var extra in running.Skip(limit)) extra.Status = JobStatus.Pending;
                 await db.SaveChangesAsync(ct);
@@ -511,6 +515,7 @@ public class DownloadQueueManager : IDisposable
                 try { await backend.RestoreAsync(ct); }
                 catch (Exception ex) { _logger.LogError(ex, "{Backend} couldn't pick up its downloads", backend.Name); }
             }
+            await RequeueUnknownAsync(ct);
             await BalanceLockedAsync(ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { _logger.LogError(ex, "Starting the download queue failed"); }
@@ -520,6 +525,20 @@ public class DownloadQueueManager : IDisposable
         // Every change balances the queue itself; this catches what nothing announces (a torrent
         // removed in qBittorrent's own window).
         _timer ??= new Timer(_ => _ = BalanceAsync(), null, TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(45));
+    }
+
+    /// <summary>
+    /// What the built-in engine couldn't take back (its saved state is gone, the link no longer answers)
+    /// goes through the queue again, which starts it afresh or says why it can't.
+    /// </summary>
+    private async Task RequeueUnknownAsync(CancellationToken ct)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var jobs = await db.DownloadJobs.Where(j => j.Status == JobStatus.Downloading && j.Backend == DownloadBackend.MonoTorrent).ToListAsync(ct);
+        if (jobs.Count == 0) return;
+        var known = (await BackendOf(jobs[0]).GetAllStatusAsync(ct)).Select(s => s.Handle).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var job in jobs.Where(j => j.TorrentHash == null || !known.Contains(j.TorrentHash))) job.Status = JobStatus.Pending;
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>

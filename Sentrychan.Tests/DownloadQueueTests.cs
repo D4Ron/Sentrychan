@@ -94,6 +94,20 @@ public sealed class DownloadQueueTests : IDisposable
     private DownloadJob Job(int ep) => Jobs().Single(j => j.EpisodeNumber == ep);
 
     [Fact]
+    public async Task What_the_engine_lost_is_started_again_instead_of_sitting_there()
+    {
+        using (var db = _factory.CreateDbContext())
+        {
+            db.DownloadJobs.Add(new DownloadJob { SeriesId = 1, EpisodeNumber = 1, RssTitle = "never handed over", DownloadLink = "magnet:?xt=urn:btih:t1", Status = JobStatus.Downloading, Backend = DownloadBackend.MonoTorrent });
+            db.DownloadJobs.Add(new DownloadJob { SeriesId = 1, EpisodeNumber = 2, RssTitle = "unknown to the engine", DownloadLink = "magnet:?xt=urn:btih:t2", TorrentHash = "t2", Status = JobStatus.Downloading, Backend = DownloadBackend.MonoTorrent });
+            db.SaveChanges();
+        }
+        await _queue.StartAsync();
+        Assert.Equal(["t1", "t2"], _engine.Torrents.Keys.Order());
+        Assert.All(Jobs(), j => Assert.Equal(JobStatus.Downloading, j.Status));
+    }
+
+    [Fact]
     public async Task Everything_added_at_once_still_keeps_to_the_limit()
     {
         var outcomes = await Task.WhenAll(Enumerable.Range(1, 12).Select(Add));
