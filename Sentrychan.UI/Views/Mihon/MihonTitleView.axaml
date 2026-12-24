@@ -22,10 +22,10 @@
                 <TextBlock Text="{Binding Description}" FontSize="12" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
                            Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <WrapPanel Margin="0,2,0,0">
-                    <Button Classes="ghost" Content="‹ Back" Command="{Binding BackCommand}" Margin="0,0,6,6"/>
+                    <Button Classes="ghost" Content="Back" Command="{Binding BackCommand}" Margin="0,0,6,6"/>
                     <Button Classes="accent" Content="{Binding ContinueLabel}" Command="{Binding ContinueCommand}"
                             IsEnabled="{Binding CanContinue}" Margin="0,0,6,6"/>
-                    <Button Classes="ghost" Content="Download ▾" IsVisible="{Binding !IsNovel}" Margin="0,0,6,6">
+                    <Button Classes="ghost" Content="Download" IsVisible="{Binding !IsNovel}" Margin="0,0,6,6">
                         <Button.Flyout>
                             <MenuFlyout>
                                 <MenuItem Header="Next chapter" Command="{Binding DownloadNextCommand}" CommandParameter="1"/>
@@ -120,7 +120,7 @@
                     <Button Classes="ghost" Content="Unbookmark" Command="{Binding UnbookmarkSelectedCommand}" Margin="0,0,4,0"/>
                     <Button Classes="ghost" Content="Delete downloads" Command="{Binding DeleteSelectedDownloadsCommand}"
                             IsVisible="{Binding !IsNovel}" Margin="0,0,4,0"/>
-                    <Button Classes="ghost" Content="✕" ToolTip.Tip="Clear selection" Command="{Binding SelectNoneCommand}"/>
+                    <Button Classes="iconx" ToolTip.Tip="Clear selection" Command="{Binding SelectNoneCommand}"/>
                 </WrapPanel>
             </Grid>
         </Border>
@@ -150,8 +150,8 @@
                             </Border.ContextMenu>
                             <Grid ColumnDefinitions="Auto,Auto,*,Auto">
                                 <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                <TextBlock Grid.Column="1" Text="🔖" IsVisible="{Binding IsBookmarked}" VerticalAlignment="Center"
-                                           Margin="0,0,6,0" FontSize="12"/>
+                                <Path Grid.Column="1" Data="M0,0 H9 V13 L4.5,9.5 L0,13 Z" Fill="{DynamicResource AccentBrush}" IsVisible="{Binding IsBookmarked}" VerticalAlignment="Center"
+                                           Margin="0,0,8,0"/>
                                 <Button Grid.Column="2" Background="Transparent" BorderThickness="0" Padding="0"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding ReadCommand}"
                                         Opacity="{Binding IsRead, Converter={x:Static mihon:ReadOpacity.Instance}}">
@@ -173,7 +173,7 @@
                                         <TextBlock Text="{Binding ProgressText}" FontSize="11" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource TextSecondaryBrush}"/>
                                     </StackPanel>
-                                    <Button Classes="ghost" FontSize="11" Padding="7,3" Content="✕" IsVisible="{Binding IsBusy}"
+                                    <Button Classes="iconx" IsVisible="{Binding IsBusy}"
                                             Command="{Binding CancelDownloadCommand}"/>
                                     <Border Classes="chip good" IsVisible="{Binding IsDownloaded}" ToolTip.Tip="{Binding DoneLabel}">
                                         <TextBlock Text="✓"/>

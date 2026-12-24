@@ -87,7 +87,7 @@ public partial class DownloadPickerDialog : AppDialog
                 DisplayName       = name,
                 StatusText        = status,
                 IsAvailable       = available,
-                AvailabilityBadge = available ? "✓ Ready" : "✗ Unavailable",
+                AvailabilityBadge = available ? "Ready" : "Not available",
                 AvailabilityColor = available ? "#10B981" : "#9CA3AF"
             });
         }

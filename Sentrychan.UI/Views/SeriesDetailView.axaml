@@ -100,7 +100,7 @@
                             <StackPanel Grid.Column="1" Margin="32,6,0,0" Spacing="10" VerticalAlignment="Top">
                                 <TextBlock Text="{Binding HeroEyebrow}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"
                                            Foreground="{DynamicResource AccentLightBrush}" IsVisible="{Binding HasEyebrow}"/>
-                                <TextBlock Text="{Binding HeroTitle}" FontSize="34" FontWeight="Bold" TextWrapping="Wrap"
+                                <TextBlock Text="{Binding HeroTitle}" FontSize="28" FontFamily="{StaticResource DisplayFont}" TextWrapping="Wrap"
                                            Foreground="{DynamicResource TextPrimaryBrush}"/>
                                 <TextBlock Text="{Binding HeroMeta}" FontSize="13" FontWeight="SemiBold" Opacity="0.85" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                 <TextBlock Text="{Binding FamilyLine}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource AccentLightBrush}"
@@ -225,7 +225,7 @@
                                             <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                             <TextBlock Grid.Column="1" Text="{Binding Size}" FontSize="11" Margin="14,0" VerticalAlignment="Center"
                                                        Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                            <Button Grid.Column="2" Content="▶ Play" Classes="ghost" Padding="12,4" FontSize="11"
+                                            <Button Grid.Column="2" Content="Play" Classes="ghost" Padding="12,4" FontSize="11"
                                                     Command="{Binding $parent[UserControl].DataContext.PlayFileCommand}"
                                                     CommandParameter="{Binding}"/>
                                         </Grid>

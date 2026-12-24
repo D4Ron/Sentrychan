@@ -78,22 +78,13 @@
         </Border>
 
         <!-- Loading -->
-        <ProgressBar Grid.Row="1" IsIndeterminate="True" Width="180" Height="4"
-                     VerticalAlignment="Center" HorizontalAlignment="Center"
-                     IsVisible="{Binding IsLoading}"/>
+        <controls:SentryState Grid.Row="1" Pose="Read" Title="Getting the pages…" IsVisible="{Binding IsLoading}"/>
 
         <!-- External / licensed fallback -->
-        <StackPanel Grid.Row="1" Spacing="12" MaxWidth="380"
-                    HorizontalAlignment="Center" VerticalAlignment="Center"
-                    IsVisible="{Binding IsExternalOnly}">
-            <TextBlock Text="This chapter isn't readable in-app" FontSize="15" FontWeight="SemiBold"
-                       HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}"/>
-            <TextBlock TextWrapping="Wrap" TextAlignment="Center" FontSize="12"
-                       Foreground="{DynamicResource TextSecondaryBrush}"
-                       Text="The content couldn't be loaded here (a licensed/external release, or the source changed). You can open it on the web instead."/>
-            <Button Classes="accent" HorizontalAlignment="Center" HorizontalContentAlignment="Center"
-                    Content="Open on the web" Command="{Binding OpenExternalCommand}"/>
-        </StackPanel>
+        <controls:SentryState Grid.Row="1" Pose="Error" Title="I can't open this chapter here."
+                              Text="It's licensed or hosted elsewhere, or the source changed. The web page may still have it."
+                              ActionText="Open on the web" Command="{Binding OpenExternalCommand}"
+                              IsVisible="{Binding IsExternalOnly}"/>
 
         <!-- Paged mode: one zoomable page; click zones flip pages -->
         <Grid Grid.Row="1" Name="PagedArea" IsVisible="{Binding ShowPagedImages}"
@@ -115,8 +106,8 @@
             <StackPanel Spacing="10" IsHitTestVisible="False"
                         HorizontalAlignment="Center" VerticalAlignment="Center"
                         IsVisible="{Binding #PagedImage.IsLoading}">
-                <ProgressBar IsIndeterminate="True" Width="160" Height="4"/>
-                <TextBlock Text="Loading page…" FontSize="12" HorizontalAlignment="Center"
+                <controls:PixelSprite Pose="Read" Scale="2" HorizontalAlignment="Center"/>
+                <TextBlock Text="Turning the page…" FontSize="12" HorizontalAlignment="Center"
                            Foreground="{DynamicResource TextTertiaryBrush}"/>
             </StackPanel>
             <!-- Click zones: left third = previous, right two-thirds (incl. centre) = next -->
@@ -161,11 +152,11 @@
                 Background="{DynamicResource SurfaceBackgroundBrush}"
                 BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
             <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                <TextBlock Text="👀  Previewing — not in your library yet" VerticalAlignment="Center"
+                <TextBlock Text="Only having a look: this isn't in your library yet." VerticalAlignment="Center"
                            FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <Button Classes="accent" Content="Add to library"
                         Command="{Binding AddToLibraryCommand}" IsEnabled="{Binding !IsAdding}"/>
-                <Button Classes="seg" Content="✕" Command="{Binding HidePreviewCommand}"
+                <Button Content="Hide" Command="{Binding HidePreviewCommand}"
                         ToolTip.Tip="Hide this reminder"/>
             </StackPanel>
         </Border>
@@ -176,7 +167,7 @@
                 IsVisible="{Binding AddedToLibrary}"
                 Background="{DynamicResource SurfaceBackgroundBrush}"
                 BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
-            <TextBlock Text="✓  Added to your library" VerticalAlignment="Center"
+            <TextBlock Text="Added to your library" VerticalAlignment="Center"
                        FontSize="12" FontWeight="600" Foreground="{DynamicResource StatusGreenBrush}"/>
         </Border>
     </Grid>

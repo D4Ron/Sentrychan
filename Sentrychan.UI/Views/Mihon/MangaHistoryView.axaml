@@ -36,7 +36,7 @@
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                         <Button Classes="accent" FontSize="11.5" Padding="12,5" Content="Resume" Command="{Binding ResumeCommand}"/>
-                                        <Button Classes="ghost" FontSize="11.5" Padding="8,5" Content="✕" ToolTip.Tip="Remove from history"
+                                        <Button Classes="iconx" ToolTip.Tip="Remove from history"
                                                 Command="{Binding RemoveCommand}"/>
                                     </StackPanel>
                                 </Grid>
@@ -45,8 +45,7 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </ScrollViewer>
-            <TextBlock IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                       Foreground="{DynamicResource TextTertiaryBrush}" Text="Nothing read yet."/>
+            <controls:SentryState IsVisible="{Binding IsEmpty}" Pose="Sleep" Title="Nothing read yet." Text="What you read shows up here, with a way back in."/>
         </Panel>
     </DockPanel>
 </UserControl>

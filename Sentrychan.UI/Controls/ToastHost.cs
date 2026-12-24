@@ -56,6 +56,9 @@ public sealed class ToastHost : StackPanel
 
     private sealed class Toast : Border
     {
+        // Styled as the Border it is: "Border.toast" doesn't match a type derived from Border otherwise.
+        protected override Type StyleKeyOverride => typeof(Border);
+
         public ToastMessage Message { get; }
         private readonly DispatcherTimer _timer;
         private readonly Action<Toast> _remove;

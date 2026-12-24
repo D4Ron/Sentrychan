@@ -8,7 +8,6 @@
         Width="700" Height="602" MinWidth="520" MinHeight="402">
     <Grid RowDefinitions="Auto,*,Auto" Margin="24,20">
         <StackPanel Spacing="4" Margin="0,0,0,12">
-            <TextBlock Text="Your sources" FontSize="19" FontWeight="Bold"/>
             <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextTertiaryBrush}"
                        Text="What Sentrychan has to find episodes and manga with, and whether each one works."/>
         </StackPanel>

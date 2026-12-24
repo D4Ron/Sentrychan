@@ -270,6 +270,8 @@
         <Setter Property="ItemsPanel"><ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6"/></ItemsPanelTemplate></Setter></Style>
     <Style Selector="ListBox.tabs ListBoxItem"><Setter Property="Padding" Value="11,5"/><Setter Property="CornerRadius" Value="4"/><Setter Property="FontWeight" Value="Bold"/></Style>
     <Style Selector="ListBox.tabs ListBoxItem /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="BorderThickness" Value="2"/><Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/><Setter Property="CornerRadius" Value="4"/></Style>
+    <!-- The app-wide TextBlock colour would win over the presenter's: dark on yellow has to be said here. -->
+    <Style Selector="ListBox.tabs ListBoxItem:selected TextBlock"><Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/></Style>
     <Style Selector="ListBox.tabs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.tabs ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.tabs ListBoxItem:selected:focus /template/ ContentPresenter#PART_ContentPresenter, ListBox.tabs ListBoxItem:selected:focus:pointerover /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource AccentBrush}"/><Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource InkBrush}"/></Style>
 

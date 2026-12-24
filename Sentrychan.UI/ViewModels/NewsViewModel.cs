@@ -31,7 +31,7 @@ public class NewsItemVm : ViewModelBase
 
     // Collapsed cards clamp the blurb; expanded shows everything the feed gave us.
     public int SummaryMaxLines => IsExpanded ? int.MaxValue : 2;
-    public string ExpandHint => IsExpanded ? "▲ collapse" : "▼ expand";
+    public string ExpandHint => IsExpanded ? "Less" : "More";
 
     public ReactiveCommand<Unit, Unit> OpenCommand { get; }
     public ReactiveCommand<Unit, Unit> ToggleExpandCommand { get; }

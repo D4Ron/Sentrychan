@@ -1543,7 +1543,7 @@ public class MainWindowViewModel : ViewModelBase,
         }
         else if (advanced == 0)
         {
-            ShowToast("Library scan", "Everything in sync ✓");
+            ShowToast("Library scan", "Everything is where it should be.");
         }
     }
 

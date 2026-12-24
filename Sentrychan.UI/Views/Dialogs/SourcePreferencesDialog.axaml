@@ -9,7 +9,6 @@
 
     <Grid RowDefinitions="Auto,*,Auto" Margin="22">
         <StackPanel Spacing="4" Margin="0,0,0,12">
-            <TextBlock Text="{Binding Title}" Classes="h2" FontSize="20"/>
             <TextBlock Text="Each change is saved as you make it." FontSize="12.5"
                        Foreground="{DynamicResource TextSecondaryBrush}"/>
         </StackPanel>

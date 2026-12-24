@@ -176,7 +176,7 @@ public class BattleRoyaleViewModel : ViewModelBase
     private void Play(QuizTheme? theme)
     {
         if (theme == null) return;
-        NowPlaying = $"▶ {theme.Display}";
+        NowPlaying = theme.Display;
         // Bump so the same clip replays even if it was already the current URL.
         CurrentMediaUrl = string.Empty;
         CurrentMediaUrl = theme.LocalAudioPath ?? theme.AudioUrl;

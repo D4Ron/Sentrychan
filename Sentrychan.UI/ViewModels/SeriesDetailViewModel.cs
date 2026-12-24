@@ -719,12 +719,12 @@ public class SeriesDetailViewModel : ViewModelBase
 
     private async Task LoadOnlineDetailsAsync(CancellationToken ct)
     {
-        DetailsStatus = "Loading details from MyAnimeList…";
+        DetailsStatus = "Asking about this show…";
         try
         {
             await LoadMetadataAsync(ct);
             await LoadShowDetailsAsync(ct);
-            DetailsStatus = Metadata == null ? "Neither AniList nor MyAnimeList is answering right now — details will show when one is back." : null;
+            DetailsStatus = Metadata == null ? "AniList and MyAnimeList aren't answering. The details come back when they do." : null;
             if (Metadata == null) return;
             await RefreshSeriesInfoAsync(ct);
             // Spaced from the details request: the API allows a few requests a second.

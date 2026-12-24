@@ -10,11 +10,7 @@
     <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="22">
         <!-- Header -->
         <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,12">
-            <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="Tidy library" Classes="h2" FontSize="20"/>
-                <TextBlock Grid.Column="1" Text="{Binding NamingText}" FontSize="12" VerticalAlignment="Center"
-                           Foreground="{DynamicResource TextTertiaryBrush}"/>
-            </Grid>
+            <TextBlock Text="{Binding NamingText}" Classes="hint"/>
             <TextBlock Text="Nothing moves until you press Move. Each run can be undone. Files that are open, still downloading, or whose new name is taken are never touched."
                        FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
             <TextBlock Text="{Binding Summary}" FontSize="13" FontWeight="SemiBold" Margin="0,6,0,0"/>

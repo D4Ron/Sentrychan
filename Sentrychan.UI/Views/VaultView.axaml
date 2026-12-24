@@ -106,7 +106,7 @@
                                                 <TextBlock Text="{Binding Details}" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                <Button Content="▶ Play" Classes="accent"
+                                                <Button Content="Play" Classes="accent"
                                                         Command="{Binding $parent[UserControl].((vm:VaultViewModel)DataContext).PlayCommand}"
                                                         CommandParameter="{Binding}"/>
                                                 <Button Content="Delete" Classes="ghost" IsVisible="{Binding !ConfirmingDelete}"

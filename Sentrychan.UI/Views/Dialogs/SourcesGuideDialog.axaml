@@ -35,11 +35,8 @@
         <!-- Header -->
         <StackPanel Grid.Row="0" Spacing="10" Margin="0,0,0,14">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
-                <Border Width="48" Height="48" CornerRadius="24" ClipToBounds="True" Background="#0B0D14">
-                    <Image Source="avares://Sentrychan.UI/Assets/logo.png" Stretch="UniformToFill"/>
-                </Border>
+                <ctl:PixelSprite Pose="Search" Scale="2" VerticalAlignment="Center"/>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                    <TextBlock Text="Add your sources" Classes="h2" FontSize="20"/>
                     <TextBlock Classes="body"
                                Text="Sentrychan doesn't come with any. It finds and downloads only from sources you add — here are the ways to add them."/>
                 </StackPanel>

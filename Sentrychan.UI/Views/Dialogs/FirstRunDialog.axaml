@@ -7,11 +7,8 @@
 
     <StackPanel Margin="28" Spacing="18">
         <StackPanel Orientation="Horizontal" Spacing="14">
-            <Border Width="52" Height="52" CornerRadius="26" ClipToBounds="True" Background="#0B0D14">
-                <Image Source="avares://Sentrychan.UI/Assets/logo.png" Stretch="UniformToFill"/>
-            </Border>
+            <controls:PixelSprite Pose="Cheer" Scale="2" VerticalAlignment="Center"/>
             <StackPanel VerticalAlignment="Center" Spacing="2">
-                <TextBlock Text="Welcome to Sentrychan" FontSize="19" FontWeight="Bold"/>
                 <TextBlock Text="Two folders and you're set — the usual places are filled in." FontSize="12.5"
                            Foreground="{DynamicResource TextSecondaryBrush}"/>
             </StackPanel>

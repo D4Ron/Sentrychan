@@ -6,7 +6,7 @@
         xmlns:controls="using:Sentrychan.UI.Controls"
         x:Class="Sentrychan.UI.Views.Dialogs.AddSeriesDialog"
         x:DataType="vm:AddSeriesViewModel"
-        Title="Add Series"
+        Title="Add a show"
         Width="860" Height="642">
 
     <controls:AppDialog.Resources>
@@ -17,10 +17,7 @@
 
         <!-- ── Header ── -->
         <StackPanel Grid.Row="0" Margin="0,0,0,16">
-            <TextBlock Text="Add Series"
-                       Classes="h2" FontSize="22"
-                       Margin="0,0,0,4"/>
-            <TextBlock Text="Search MyAnimeList to find and add a series to your library"
+            <TextBlock Text="Look it up by any of its names, then add it to your library."
                        Foreground="{StaticResource TextSecondaryBrush}"
                        FontSize="13"/>
         </StackPanel>

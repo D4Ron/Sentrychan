@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mihon="using:Sentrychan.UI.ViewModels.Mihon"
+             xmlns:controls="using:Sentrychan.UI.Controls"
              x:Class="Sentrychan.UI.Views.Mihon.MangaQueueView"
              x:DataType="mihon:MangaQueueViewModel">
 
@@ -46,7 +47,7 @@
                                                 IsVisible="{Binding !IsRunning}"/>
                                         <Button Classes="ghost" Content="↓" ToolTip.Tip="Move down" Command="{Binding MoveDownCommand}"
                                                 IsVisible="{Binding !IsRunning}"/>
-                                        <Button Classes="ghost" Content="✕" ToolTip.Tip="Cancel — pages already saved are kept"
+                                        <Button Classes="iconx" ToolTip.Tip="Cancel — pages already saved are kept"
                                                 Command="{Binding CancelCommand}"/>
                                     </StackPanel>
                                 </Grid>
@@ -55,8 +56,7 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </ScrollViewer>
-            <TextBlock IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                       Foreground="{DynamicResource TextTertiaryBrush}" Text="No chapters are downloading."/>
+            <controls:SentryState IsVisible="{Binding IsEmpty}" Pose="Sleep" Title="Nothing in line." Text="Chapters you download wait here, two at a time."/>
         </Panel>
     </DockPanel>
 </UserControl>

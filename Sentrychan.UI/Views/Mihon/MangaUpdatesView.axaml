@@ -56,7 +56,7 @@
                                                         <Border Classes="chip" IsVisible="{Binding IsDownloading}">
                                                             <TextBlock Text="Queued"/>
                                                         </Border>
-                                                        <Button Classes="ghost" FontSize="11" Padding="10,4" Content="↓ Download"
+                                                        <Button Classes="ghost" FontSize="11" Padding="10,4" Content="Download"
                                                                 Command="{Binding DownloadCommand}">
                                                             <Button.IsVisible>
                                                                 <MultiBinding Converter="{x:Static BoolConverters.And}">
@@ -76,9 +76,7 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </ScrollViewer>
-            <TextBlock IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
-                       MaxWidth="440" TextAlignment="Center" Foreground="{DynamicResource TextTertiaryBrush}"
-                       Text="No new chapters yet. Chapters that appear on titles in your library show here, newest first."/>
+            <controls:SentryState IsVisible="{Binding IsEmpty}" Pose="Patrol" Title="No new chapters yet." Text="When a title in your library gets one, it lands here, newest first."/>
         </Panel>
     </DockPanel>
 </UserControl>

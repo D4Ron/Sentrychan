@@ -11,7 +11,7 @@
             <StackPanel Orientation="Horizontal" Spacing="0" Margin="6" HorizontalAlignment="Left" VerticalAlignment="Top">
                 <Border Background="{DynamicResource AccentBrush}" CornerRadius="4,0,0,4" Padding="5,1"
                         IsVisible="{Binding ShowUnread}">
-                    <TextBlock Text="{Binding UnreadText}" FontSize="11" FontWeight="Bold" Foreground="White"/>
+                    <TextBlock Text="{Binding UnreadText}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource OnAccentBrush}"/>
                 </Border>
                 <Border Background="{DynamicResource StatusGreenBrush}" CornerRadius="0,4,4,0" Padding="5,1"
                         IsVisible="{Binding ShowDownloaded}">
@@ -195,15 +195,10 @@
         </Grid>
 
         <!-- Category tabs -->
-        <ListBox DockPanel.Dock="Top" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}"
-                 IsVisible="{Binding ShowTabs}" Background="Transparent" Margin="0,0,0,8">
-            <ListBox.ItemsPanel>
-                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
-            </ListBox.ItemsPanel>
+        <ListBox DockPanel.Dock="Top" Classes="tabs" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}"
+                 IsVisible="{Binding ShowTabs}" Margin="0,0,0,10">
             <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="mihon:CategoryTabVm">
-                    <TextBlock Text="{Binding Header}" FontSize="12.5" Margin="4,0"/>
-                </DataTemplate>
+                <DataTemplate x:DataType="mihon:CategoryTabVm"><TextBlock Text="{Binding Header}"/></DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
 
@@ -223,7 +218,7 @@
                             <TextBlock Text="Remove from library?" IsVisible="{Binding ConfirmingRemove}"/>
                         </Panel>
                     </Button>
-                    <Button Classes="ghost" Content="✕" ToolTip.Tip="Clear selection" Command="{Binding ClearSelectionCommand}"/>
+                    <Button Classes="iconx" ToolTip.Tip="Clear selection" Command="{Binding ClearSelectionCommand}"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -232,8 +227,7 @@
             <ScrollViewer>
                 <ItemsControl x:Name="Shelf" ItemsSource="{Binding Items}"/>
             </ScrollViewer>
-            <TextBlock Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center"
-                       VerticalAlignment="Center" Foreground="{DynamicResource TextTertiaryBrush}"/>
+            <controls:SentryState Pose="Read" Title="{Binding EmptyText}" IsVisible="{Binding IsEmpty}"/>
         </Panel>
     </DockPanel>
 </UserControl>
