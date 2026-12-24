@@ -131,6 +131,28 @@ public class ReleaseMatcherTests
     }
 
     [Fact]
+    public void A_named_part_is_that_part_and_not_the_next_season()
+    {
+        var s1 = A(1, "Night Patrol", 12);
+        var s1p2 = A(2, "Night Patrol Part 2", 12);
+        var s2 = A(3, "Night Patrol 2nd Season", 13);
+        var s2p2 = A(4, "Night Patrol 2nd Season Part 2", 11);
+        var r = new FakeResolver([s1, s1p2, s2, s2p2]).Name("Night Patrol", s1).Name("Night Patrol 2nd Season", s2);
+        var all = new[] { s1, s1p2, s2, s2p2 };
+        string[] On(string release) => all.Select(a => Verdict(r, release, a)).ToArray();
+
+        Assert.Equal(["No", "ep5", "No", "No"], On("[Grp] Night Patrol Part 2 - 05 (1080p).mkv"));
+        Assert.Equal(["No", "No", "No", "ep5"], On("[Grp] Night Patrol S2 Part 2 - 05 (1080p).mkv"));
+        Assert.Equal(["No", "No", "No", "ep5"], On("[Grp] Night Patrol 2nd Season Part 2 - 05 (1080p).mkv"));
+        Assert.Equal(["No", "No", "No", "ep5"], On("[Grp] Night Patrol S2 Part 2 - 18 (1080p).mkv")); // counted through the season
+        Assert.Equal(["No", "No", "ep5", "No"], On("[Grp] Night Patrol S2 - 05 (1080p).mkv"));
+
+        // A show whose groups call its second season "Part 2".
+        var plain = new FakeResolver([s1, s2]).Name("Night Patrol", s1).Name("Night Patrol 2nd Season", s2);
+        Assert.Equal("ep5", Verdict(plain, "[Grp] Night Patrol Part 2 - 05 (1080p).mkv", s2));
+    }
+
+    [Fact]
     public void A_show_MAL_doesnt_split_matches_as_before()
     {
         var show = A(21, "One Piece", 1000); // the database's count runs behind a long show

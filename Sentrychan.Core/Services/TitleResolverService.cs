@@ -306,7 +306,8 @@ public class TitleResolverService : ITitleResolverService
 
         try
         {
-            var elements = AnitomySharp.AnitomySharp.Parse(releaseName);
+            var shaped = Library.ReleaseNameShapes.Prepare(releaseName);
+            var elements = AnitomySharp.AnitomySharp.Parse(shaped.Name);
 
             string title = string.Empty;
             int? episode = null;
@@ -340,13 +341,17 @@ public class TitleResolverService : ITitleResolverService
                 }
             }
 
-            bool isBatch = IsBatchRelease(releaseName, episodeValueCount);
+            if (episode is { } number && Library.ReleaseNameShapes.IsYear(shaped.Name, number)) episode = null;
+
+            bool isBatch = shaped.Range != null || IsBatchRelease(releaseName, episodeValueCount);
             // A batch has no single episode number.
             if (isBatch) episode = null;
 
             // Season expressed inside the title ("2nd Season") that Anitomy kept
+            var seasonIsPart = false;
             if (season == 1)
             {
+                seasonIsPart = shaped.Part != null && ReleaseMatcher.OwnSeason(title) == null;
                 var detected = SeasonDetector.DetectSeason(title);
                 if (detected > 1)
                 {
@@ -355,7 +360,11 @@ public class TitleResolverService : ITitleResolverService
                 }
             }
 
-            return new ParsedRelease(title.Trim(), episode, season, group, resolution, isBatch);
+            return new ParsedRelease(title.Trim(), episode, season, group, resolution, isBatch)
+            {
+                Part = shaped.Part,
+                SeasonIsPart = seasonIsPart,
+            };
         }
         catch (Exception ex)
         {

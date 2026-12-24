@@ -47,8 +47,12 @@ public static partial class ReleaseMatcher
             // have used the season to pick a later entry ("TYBW S04E08" → the fourth cour).
             var seasonBase = resolver.ResolveTitle(parsed.Title) is { MalId: > 0 } titleOnly && IndexOf(chain, titleOnly.MalId) is >= 0 and var b
                 ? b : named;
-            if (SeasonEntry(chain, seasonBase, parsed.Season) is not { } seasonStart) return (ReleaseVerdict.No, null);
-            from = seasonStart;
+            if (parsed.SeasonIsPart && PartEntry(chain, seasonBase, parsed.Part!.Value, parsed.Episode) is { } itsPart) from = itsPart;
+            else
+            {
+                if (SeasonEntry(chain, seasonBase, parsed.Season) is not { } seasonStart) return (ReleaseVerdict.No, null);
+                from = parsed.SeasonIsPart ? seasonStart : PartEntry(chain, seasonStart, parsed.Part ?? 1, parsed.Episode) ?? seasonStart;
+            }
         }
 
         if (parsed.Episode is not { } number)
@@ -101,6 +105,21 @@ public static partial class ReleaseMatcher
             if (OwnSeason(chain[i].CanonicalTitle) == target) return i;
         var j = Array.IndexOf(seasons, target);
         return j >= 0 ? j : null;
+    }
+
+    /// <summary>
+    /// The entry a named part ("S3 Part 2", "Part 2") is: that many entries on from its season's first,
+    /// while they're still the same season. Null when the season has no such part, or when the number is
+    /// past the part's length — then it counts through the season ("S3 Part 2 - 14").
+    /// </summary>
+    internal static int? PartEntry(IReadOnlyList<ResolvedAnime> chain, int seasonStart, int part, int? episode)
+    {
+        if (part < 2) return null;
+        var seasons = SeasonsOf(chain);
+        var first = Array.IndexOf(seasons, seasons[seasonStart]);
+        var at = first + part - 1;
+        if (at >= chain.Count || seasons[at] != seasons[first]) return null;
+        return episode is { } n && Length(chain[at]) is { } length && n > length ? null : at;
     }
 
     /// <summary>Each entry's season number: its own when its title says, else the one before it — plus one, unless it's a later part.</summary>

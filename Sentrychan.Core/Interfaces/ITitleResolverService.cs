@@ -9,6 +9,11 @@ public record ParsedRelease(
     string? Resolution,
     bool IsBatch)
 {
+    /// <summary>"Part 2", "Cour 2": which part of its season it says it is.</summary>
+    public int? Part { get; init; }
+    /// <summary>Only the part said a season: <see cref="Season"/> repeats it, and the season itself isn't stated.</summary>
+    public bool SeasonIsPart { get; init; }
+
     /// <summary>Title with the season marker restored for display ("Mushoku Tensei · S2").</summary>
     public string DisplayTitle => Season > 1 ? $"{Title} S{Season}" : Title;
 }

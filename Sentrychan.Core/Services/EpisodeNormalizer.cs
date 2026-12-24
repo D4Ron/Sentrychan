@@ -28,6 +28,10 @@ public class EpisodeNormalizer : Interfaces.IEpisodeNormalizer
 
     public int? ExtractEpisodeNumber(string title)
     {
+        // The one parser the rest of the app uses; the patterns below are for what it can't make out.
+        var parsed = Library.ReleaseNameParser.Parse(title);
+        if (parsed is { IsEpisodeRange: false, Episode: { } episode }) return episode;
+
         // Check for range first (e.g. 13-14), take the first one
         var rangeMatch = EpisodePatternRange.Match(title);
         if (rangeMatch.Success && int.TryParse(rangeMatch.Groups[1].Value, out var rangeNum))
@@ -46,7 +50,7 @@ public class EpisodeNormalizer : Interfaces.IEpisodeNormalizer
         {
             var match = pattern.Match(title);
             if (match.Success && int.TryParse(match.Groups[1].Value, out var num))
-                if (num is >= 0 and <= 2000)
+                if (num is >= 0 and <= 2000 && num != parsed.Year)
                     return num;
         }
 
