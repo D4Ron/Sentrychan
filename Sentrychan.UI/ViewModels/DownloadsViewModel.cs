@@ -444,7 +444,7 @@ public class DownloadsViewModel : ViewModelBase
         // Removing an active download frees a slot under the concurrency limit.
         var queue = App.Services?.GetService(typeof(Sentrychan.Core.Services.DownloadQueueManager))
             as Sentrychan.Core.Services.DownloadQueueManager;
-        if (queue != null) _ = queue.PromotePendingAsync(CancellationToken.None);
+        if (queue != null) _ = queue.BalanceAsync(CancellationToken.None);
 
         await LoadJobsAsync(CancellationToken.None);
     }

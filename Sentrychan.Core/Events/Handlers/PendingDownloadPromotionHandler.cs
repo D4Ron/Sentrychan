@@ -19,7 +19,7 @@ public class PendingDownloadPromotionHandler : INotificationHandler<NewFileArriv
 
     public Task Handle(NewFileArrivedEvent notification, CancellationToken ct)
     {
-        _ = Task.Run(() => _queue.PromotePendingAsync(CancellationToken.None), CancellationToken.None);
+        _ = Task.Run(() => _queue.BalanceAsync(CancellationToken.None), CancellationToken.None);
         return Task.CompletedTask;
     }
 }

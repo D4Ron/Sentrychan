@@ -45,7 +45,10 @@ public static class SecretStores
     private static readonly Lazy<ISecretStore> _current = new(() => Select(AppPaths.CurrentOs, LibSecretVault.TryLoad, KeychainVault.Create));
 
     /// <summary>The store for this system. Choosing it never throws; using an unavailable one does.</summary>
-    public static ISecretStore Current => _current.Value;
+    public static ISecretStore Current => Override ?? _current.Value;
+
+    /// <summary>A store for tests: a build server has no unlocked keyring to keep a key in.</summary>
+    internal static ISecretStore? Override { get; set; }
 
     /// <summary>The keyring entry's name, per flavour, so stable and preview never share a key.</summary>
     public static string ServiceName => BuildInfo.AppName;

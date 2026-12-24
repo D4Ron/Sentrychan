@@ -1035,7 +1035,7 @@ public class SettingsViewModel : ViewModelBase
             // If the concurrency limit was raised (or removed), held jobs can start now.
             var queue = App.Services?.GetService(typeof(Sentrychan.Core.Services.DownloadQueueManager))
                 as Sentrychan.Core.Services.DownloadQueueManager;
-            if (queue != null) _ = queue.PromotePendingAsync(CancellationToken.None);
+            if (queue != null) _ = queue.BalanceAsync(CancellationToken.None);
 
             // Restart folder watcher in case download path changed
             if (_folderWatcher != null)

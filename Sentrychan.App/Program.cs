@@ -519,24 +519,24 @@ public static class Program
                 await pipeline.OnBackendCompletedAsync(evt.Handle, evt.FilePath, evt.OriginalTitle, CancellationToken.None);
             };
 
-            // A stalled torrent never reaches Seeding, so it would never raise a
-            // completion event — previously it just sat unfinished with nothing shown.
-            // Surface it instead, and say why (0 peers = connectivity, not the release).
+            var downloads = host.Services.GetRequiredService<Sentrychan.Core.Services.DownloadQueueManager>();
+            monoTorrent.DownloadFailed += (handle, reason) => _ = downloads.FailAsync(handle, reason);
+
+            // A stalled torrent lets the next one go first and tries again later. The user hears about
+            // it once, when it has been stuck long enough that waiting alone won't do.
+            var toldAbout = new System.Collections.Concurrent.ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
             monoTorrent.DownloadStalled += (evt) =>
             {
-                var notifier = host.Services.GetRequiredService<INotificationService>();
-                var reason = evt.PeersAvailable == 0
-                    ? "no peers reachable"
-                    : $"{evt.PeersAvailable} peers, no progress";
-                notifier.Notify(
-                    "Sentrychan · download stalled",
-                    $"{Sentrychan.Core.Vault.Privacy.Name(evt.OriginalTitle, evt.Handle)} stuck at {evt.ProgressPercent:F0}% ({reason})");
+                _ = downloads.StepAsideAsync(evt.Handle);
+                if (evt.StalledFor < TimeSpan.FromMinutes(45) || !toldAbout.TryAdd(evt.Handle, 0)) return;
+                host.Services.GetRequiredService<INotificationService>().Notify(
+                    "Nobody is sharing this one",
+                    $"{Sentrychan.Core.Vault.Privacy.Name(evt.OriginalTitle, evt.Handle)} has been at {evt.ProgressPercent:F0}% for a while. " +
+                    "Another release may be quicker: Downloads, then Find another.");
             };
 
             // Downloads that were still running when the app closed pick up where they
             // left off — only now that completion is wired, so none can finish unheard.
-            // Then jobs held under the MaxConcurrentDownloads cap (Pending rows) get the
-            // slots that are left.
             _ = Task.Run(async () =>
             {
                 // The vault holds the list of private downloads; it must be open before any
@@ -546,10 +546,7 @@ public static class Program
                 // The other flavour is running and resuming its own copy of these jobs; two
                 // engines writing the same files would corrupt them.
                 if (InstanceGuard.PausedForOtherInstance) return;
-                try { await monoTorrent.RestoreAsync(CancellationToken.None); }
-                catch (Exception ex) { Console.WriteLine($"Torrent restore failed: {ex.Message}"); }
-                await host.Services.GetRequiredService<Sentrychan.Core.Services.DownloadQueueManager>()
-                          .PromotePendingAsync(CancellationToken.None);
+                await downloads.StartAsync(CancellationToken.None);
             });
 
             // "Sentrychan.App.exe --play <file>": open a video straight in the built-in player

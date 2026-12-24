@@ -124,6 +124,7 @@ public class AppDbContext : DbContext
              .HasConversion<string>();
             e.Property(j => j.Backend)
              .HasConversion<string>();
+            e.Ignore(j => j.QueueOrder);
             e.HasOne(j => j.Series)
              .WithMany(s => s.DownloadJobs)
              .HasForeignKey(j => j.SeriesId)

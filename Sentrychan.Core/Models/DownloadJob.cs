@@ -20,6 +20,23 @@ public class DownloadJob
     public string? FinalFilePath { get; set; }
     public DownloadBackend Backend { get; set; } = DownloadBackend.SystemDefault;
 
+    /// <summary>
+    /// Its place in the queue: waiting downloads start in this order. Null for rows from before the
+    /// queue could be reordered, which keep the order they were added in (see <see cref="QueueOrder"/>).
+    /// </summary>
+    public DateTime? QueuedAt { get; set; }
+
+    /// <summary>Paused by the user: it holds no slot and stays paused across restarts.</summary>
+    public bool IsPaused { get; set; }
+
+    /// <summary>How far it had got when it was last held or paused, 0–100. The live figure comes from the engine.</summary>
+    public double Progress { get; set; }
+
+    /// <summary>Why it failed, in words for the user.</summary>
+    public string? FailureReason { get; set; }
+
+    public DateTime QueueOrder => QueuedAt ?? CreatedAt;
+
     // Navigation — null for standalone downloads
     public Series? Series { get; set; }
 }
