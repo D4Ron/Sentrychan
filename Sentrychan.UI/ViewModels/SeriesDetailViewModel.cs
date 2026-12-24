@@ -259,6 +259,9 @@ public class SeriesDetailViewModel : ViewModelBase
     /// <summary>Opens another season of this show; set by the main window.</summary>
     public Func<Series, Task>? OpenSeason { get; init; }
 
+    /// <summary>Takes an episode to the watch party page.</summary>
+    public Func<Series, int, Task>? WatchTogether { get; init; }
+
     private ObservableCollection<SeasonCardVm> _seasonTabs = new();
     /// <summary>The show's seasons and side folders, this season's selected.</summary>
     public ObservableCollection<SeasonCardVm> SeasonTabs
@@ -557,6 +560,7 @@ public class SeriesDetailViewModel : ViewModelBase
         MarkEpisodeMissingCommand = ReactiveCommand.CreateFromTask<int>(MarkEpisodeMissingAsync);
         SetCurrentEpisodeCommand = ReactiveCommand.CreateFromTask<int>(SetCurrentEpisodeAsync);
         PlayEpisodeCommand = ReactiveCommand.CreateFromTask<int>(PlayEpisodeAsync);
+        WatchTogetherCommand = ReactiveCommand.CreateFromTask<int>(ep => WatchTogether?.Invoke(Series, ep) ?? Task.CompletedTask);
         OpenSeasonTabCommand = ReactiveCommand.CreateFromTask<SeasonCardVm>(OpenSeasonTabAsync);
         ShowOverviewCommand = ReactiveCommand.Create(() => { Page = ShowPage.Show; });
         ContinueCommand = ReactiveCommand.Create(() => { Page = ShowPage.Season; });
@@ -809,6 +813,7 @@ public class SeriesDetailViewModel : ViewModelBase
     public ReactiveCommand<int, System.Reactive.Unit> MarkEpisodeMissingCommand { get; }
     public ReactiveCommand<int, System.Reactive.Unit> SetCurrentEpisodeCommand { get; }
     public ReactiveCommand<int, System.Reactive.Unit> PlayEpisodeCommand { get; }
+    public ReactiveCommand<int, System.Reactive.Unit> WatchTogetherCommand { get; private set; } = null!;
 
     private string? _playStatus;
     public string? PlayStatus { get => _playStatus; set => this.RaiseAndSetIfChanged(ref _playStatus, value); }

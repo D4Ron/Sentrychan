@@ -2,7 +2,7 @@ namespace Sentrychan.Core.Config;
 
 /// <summary>
 /// AniDB UDP API credentials for metadata lookups.
-/// Hardcoded like HyperbeamConfig — no UI exposure needed for a single-user desktop app.
+/// Hardcoded — no UI exposure needed for a single-user desktop app.
 /// Fill in your AniDB username and password below.
 /// </summary>
 public static class AniDbConfig

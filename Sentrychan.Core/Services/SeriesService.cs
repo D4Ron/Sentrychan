@@ -116,15 +116,6 @@ public class SeriesService : ISeriesService
 
             if (series == null) return false;
 
-            // WatchPartySession.HostedSeriesId is DeleteBehavior.Restrict — stale
-            // sessions from old watch parties block the delete with a FOREIGN KEY
-            // error. Remove them first (their participants/messages cascade).
-            var staleSessions = await db.WatchPartySessions
-                .Where(w => w.HostedSeriesId == series.Id)
-                .ToListAsync(ct);
-            if (staleSessions.Count > 0)
-                db.WatchPartySessions.RemoveRange(staleSessions);
-
             db.Series.Remove(series);
             await db.SaveChangesAsync(ct);
             return true;

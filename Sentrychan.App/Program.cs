@@ -168,17 +168,6 @@ public static class Program
                 services.AddSingleton<ITitleAliasService, TitleAliasService>();
                 services.AddSingleton<DownloadQueueManager>();
                 services.AddSingleton<IEpisodeNormalizer, EpisodeNormalizer>();
-                services.AddSingleton<IWatchPartyHostService, WatchPartyHostService>();
-                services.AddSingleton<IWatchPartyClientService, WatchPartyClientService>();
-                services.AddSingleton<IPlayerBridgeService>(sp => new PlayerBridgeService(
-                    sp.GetRequiredService<ILogger<PlayerBridgeService>>(),
-                    sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                    sp.GetRequiredService<ILoggerFactory>()));
-                services.AddSingleton<ISyncEngine, SyncEngine>();
-                services.AddSingleton<IReactionOverlayService, ReactionOverlayService>();
-                services.AddSingleton<IVoiceChatService, VoiceChatService>();
-                services.AddSingleton<ITunnelService, FrpTunnelService>();
-                services.AddSingleton<ILanDiscoveryService, LanDiscoveryService>();
                 services.AddSingleton<AniDbUdpClient>();
                 services.AddSingleton<IAniDbApiService, AniDbApiService>();
                 services.AddSingleton<IThemeService, ThemeService>();
@@ -201,7 +190,6 @@ public static class Program
                 services.AddSingleton<INotificationService>(_ => DesktopNotifications.ForCurrentOs());
                 services.AddSingleton<QuoteService>();
                 services.AddSingleton<IAccountService, SupabaseAccountService>();
-                services.AddSingleton<IHyperbeamService, HyperbeamService>();
                 services.AddSingleton<AniDbCoverService>();
                 services.AddHttpClient("AniDb", client =>
                 {
@@ -286,14 +274,6 @@ public static class Program
                     sp.GetRequiredService<IAniDbApiService>(),
                     sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
                     sp.GetRequiredService<DownloadQueueManager>(),
-                    sp.GetRequiredService<IWatchPartyHostService>(),
-                    sp.GetRequiredService<IWatchPartyClientService>(),
-                    sp.GetRequiredService<IPlayerBridgeService>(),
-                    sp.GetRequiredService<ISyncEngine>(),
-                    sp.GetRequiredService<IReactionOverlayService>(),
-                    sp.GetRequiredService<IVoiceChatService>(),
-                    sp.GetRequiredService<ITunnelService>(),
-                    sp.GetRequiredService<ILanDiscoveryService>(),
                     sp.GetRequiredService<AniDbUdpClient>(),
                     sp.GetRequiredService<IThemeService>(),
                     sp.GetRequiredService<QuoteService>(),
@@ -617,6 +597,7 @@ public static class Program
             throw;
         }
 
+        host.Services.GetRequiredService<MainWindowViewModel>().PartyVm?.ShutDown();
         host.StopAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
     }
 

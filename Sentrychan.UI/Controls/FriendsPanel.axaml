@@ -1,0 +1,75 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Sentrychan.UI.ViewModels"
+             xmlns:models="using:Sentrychan.Core.Models"
+             xmlns:controls="using:Sentrychan.UI.Controls"
+             x:Class="Sentrychan.UI.Controls.FriendsPanel" x:DataType="vm:AccountViewModel" x:Name="Root">
+    <Border Classes="panel" Padding="18,16">
+        <Panel>
+            <StackPanel IsVisible="{Binding IsSignedOut}" Spacing="12" VerticalAlignment="Top">
+                <TextBlock Classes="h2" Text="Friends"/>
+                <TextBlock Classes="body" TextWrapping="Wrap" Text="Sign in to add friends, see what they're watching and get into their parties with one click. A party code works without an account."/>
+                <Button Classes="ghost" Content="Sign in with Google" Command="{Binding SignInWithGoogleCommand}" IsEnabled="{Binding IsSupabaseConfigured}"/>
+                <TextBlock Classes="hint" Text="{Binding SyncStatus}" TextWrapping="Wrap"/>
+            </StackPanel>
+
+            <Grid IsVisible="{Binding IsSignedIn}" RowDefinitions="Auto,Auto,*" RowSpacing="12">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="h2" Text="Friends"/>
+                    <Button Grid.Column="1" Classes="ghost small" Content="Refresh" Command="{Binding LoadFriendsCommand}" IsEnabled="{Binding !IsLoadingFriends}"/>
+                </Grid>
+                <StackPanel Grid.Row="1" Spacing="6">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBox Text="{Binding AddFriendId}" Watermark="Friend's ID or email">
+                            <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SendFriendRequestCommand}"/></TextBox.KeyBindings>
+                        </TextBox>
+                        <Button Grid.Column="1" Classes="accent" Content="Add" Command="{Binding SendFriendRequestCommand}"/>
+                    </Grid>
+                    <TextBlock Classes="hint" Text="{Binding FriendsStatus}" TextWrapping="Wrap" IsVisible="{Binding FriendsStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                    <Button Classes="link" Content="Copy my ID" Click="CopyId_Click"/>
+                </StackPanel>
+                <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="14">
+                        <ItemsControl ItemsSource="{Binding PendingRequests}" IsVisible="{Binding HasPending}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:FriendshipEntry">
+                                    <Border Classes="bubble" Padding="12,9" Margin="0,0,0,6">
+                                        <StackPanel Spacing="7">
+                                            <TextBlock Classes="body" TextWrapping="Wrap" Text="{Binding FriendDisplayName, StringFormat='{}{0} wants to be friends.'}"/>
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Button Classes="accent small" Content="Accept" Command="{Binding #Root.((vm:AccountViewModel)DataContext).AcceptFriendCommand}" CommandParameter="{Binding}"/>
+                                                <Button Classes="ghost small" Content="No thanks" Command="{Binding #Root.((vm:AccountViewModel)DataContext).DeclineFriendCommand}" CommandParameter="{Binding}"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Classes="hint" TextWrapping="Wrap" IsVisible="{Binding !HasFriends}" Text="Nobody here yet. Send a friend your ID, or add theirs."/>
+                        <ItemsControl ItemsSource="{Binding Friends}" IsVisible="{Binding HasFriends}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:FriendshipEntry">
+                                    <StackPanel Margin="0,0,0,9" Background="Transparent">
+                                        <StackPanel.ContextMenu>
+                                            <ContextMenu><MenuItem Header="Remove friend" Command="{Binding #Root.((vm:AccountViewModel)DataContext).RemoveFriendCommand}" CommandParameter="{Binding}"/></ContextMenu>
+                                        </StackPanel.ContextMenu>
+                                        <TextBlock Text="{Binding FriendDisplayName}" FontWeight="ExtraBold"/>
+                                        <TextBlock Classes="hint" Text="{Binding LastSeen}" TextTrimming="CharacterEllipsis" IsVisible="{Binding LastSeen, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel Spacing="5" IsVisible="{Binding HasActivity}">
+                            <TextBlock Classes="label" Text="Lately"/>
+                            <ItemsControl ItemsSource="{Binding ActivityFeed}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:ActivityEntry"><TextBlock Classes="hint" TextWrapping="Wrap" Margin="0,0,0,5" Text="{Binding Line}"/></DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Panel>
+    </Border>
+</UserControl>

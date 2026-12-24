@@ -141,7 +141,10 @@ public class MainWindowViewModel : ViewModelBase,
 
     /// <summary>214 when shown, 0 when hidden or in Top Bar layout.</summary>
     public double SidebarWidth =>
-        IsSidebarLayout && !IsSidebarHidden ? 214 : 0;
+        IsSidebarLayout && !IsSidebarHidden && !IsCinema ? 214 : 0;
+
+    public bool ShowsTopBar => IsTopBarLayout && !IsCinema;
+    public bool ShowsHeader => !IsCinema;
 
     public string SidebarToggleTip => IsSidebarHidden ? "Show sidebar" : "Hide sidebar";
 
@@ -156,6 +159,7 @@ public class MainWindowViewModel : ViewModelBase,
             this.RaiseAndSetIfChanged(ref _layoutMode, value);
             this.RaisePropertyChanged(nameof(IsSidebarLayout));
             this.RaisePropertyChanged(nameof(IsTopBarLayout));
+            this.RaisePropertyChanged(nameof(ShowsTopBar));
             this.RaisePropertyChanged(nameof(SidebarWidth));
         }
     }
@@ -329,12 +333,10 @@ public class MainWindowViewModel : ViewModelBase,
     public ReactiveCommand<Unit, Unit> ShowUnmatchedResolverCommand { get; }
 
     // ── Watch Party ────────────────────────────────────────────────
-    private WatchPartyViewModel? _watchPartyVm;
-    public WatchPartyViewModel? WatchPartyVm
-    {
-        get => _watchPartyVm;
-        set => this.RaiseAndSetIfChanged(ref _watchPartyVm, value);
-    }
+    public PartyViewModel? PartyVm { get; private set; }
+
+    /// <summary>The party's video has the whole screen: no sidebar, no bars.</summary>
+    public bool IsCinema => IsShowingWatchParty && PartyVm?.IsCinema == true;
 
     private bool _isShowingWatchParty;
     public bool IsShowingWatchParty
@@ -1013,6 +1015,7 @@ public class MainWindowViewModel : ViewModelBase,
         // One left behind the page on screen counts too: "Back" would bring it up again.
         if (!secret && IsPrivateManga(MangaDetailVm?.Manga)) MangaDetailVm = null;
         if (!secret && IsPrivateManga(MangaReaderVm?.Manga)) MangaReaderVm = null;
+        if (!secret) PartyVm?.LeavePrivateRoom();
         ReloadForMode();
 
         if (secret)
@@ -1039,6 +1042,7 @@ public class MainWindowViewModel : ViewModelBase,
         if (IsShowingManga) ShowManga();
         else if (IsShowingNovels) ShowNovels();
         else if (IsShowingLatest) ShowLatest();
+        else if (IsShowingWatchParty) ShowWatchParty();
         DownloadHubVm?.RefreshForMode();
         DownloadsVm?.LoadJobsCommand.Execute().Subscribe();
         SortInbox();
@@ -1152,8 +1156,6 @@ public class MainWindowViewModel : ViewModelBase,
     public ReactiveCommand<Unit, Unit> GoBackToLibraryCommand { get; }
     public ReactiveCommand<Unit, Unit> ShowAccountCommand { get; }
     public ReactiveCommand<Unit, Unit> ShowWatchPartyCommand { get; }
-    public ReactiveCommand<Unit, Unit> ShowCreatePartyCommand { get; }
-    public ReactiveCommand<Unit, Unit> ShowJoinPartyCommand { get; }
     public ReactiveCommand<int, Unit>? OpenSeriesDetailByIdCommand { get; private set; }
 
     // ── Account ────────────────────────────────────────────────────
@@ -1212,8 +1214,6 @@ public class MainWindowViewModel : ViewModelBase,
         });
         ShowAccountCommand      = ReactiveCommand.Create(() => { });
         ShowWatchPartyCommand  = ReactiveCommand.Create(() => { });
-        ShowCreatePartyCommand = ReactiveCommand.Create(() => { });
-        ShowJoinPartyCommand   = ReactiveCommand.Create(() => { });
         OpenSeriesDetailByIdCommand = ReactiveCommand.Create<int>(_ => { });
         ShowUnmatchedResolverCommand = ReactiveCommand.Create(() => { });
         ShowFilesCommand = ReactiveCommand.Create(() => SetCurrentView(AppView.Files));
@@ -1228,14 +1228,6 @@ public class MainWindowViewModel : ViewModelBase,
         IAniDbApiService aniDbService,
         IDbContextFactory<AppDbContext> dbContextFactory,
         DownloadQueueManager downloadQueue,
-        IWatchPartyHostService watchPartyHost,
-        IWatchPartyClientService watchPartyClient,
-        IPlayerBridgeService playerBridge,
-        ISyncEngine syncEngine,
-        IReactionOverlayService reactionOverlay,
-        IVoiceChatService voiceChat,
-        ITunnelService tunnelService,
-        ILanDiscoveryService lanDiscovery,
         Sentrychan.Core.Services.AniDb.AniDbUdpClient aniDbClient,
         IThemeService themeService,
         QuoteService quoteService,
@@ -1262,6 +1254,7 @@ public class MainWindowViewModel : ViewModelBase,
         {
             _themeService?.DeactivateSecretMode();
             _themeService?.Lock();
+            PartyVm?.LeavePrivateRoom();
             SetCurrentView(AppView.Library);
             MangaReaderVm = null;
             VaultVm = null;
@@ -1311,8 +1304,6 @@ public class MainWindowViewModel : ViewModelBase,
         });
         ShowAccountCommand    = ReactiveCommand.CreateFromTask(OpenAccountDialogAsync);
         ShowWatchPartyCommand  = ReactiveCommand.Create(ShowWatchParty);
-        ShowCreatePartyCommand = ReactiveCommand.Create(ShowWatchParty);
-        ShowJoinPartyCommand   = ReactiveCommand.Create(ShowWatchParty);
         OpenSeriesDetailByIdCommand = ReactiveCommand.CreateFromTask<int>(async (id, ct) =>
         {
             await using var db = await _dbContextFactory!.CreateDbContextAsync(ct);
@@ -1341,7 +1332,8 @@ public class MainWindowViewModel : ViewModelBase,
         _themeService.ThemeChanged += OnSecretModeChanged;
 
         // Build AccountVm using the injected service
-        AccountVm = new AccountViewModel(_accountService!, seriesService);
+        AccountVm = new AccountViewModel(_accountService!, seriesService) { Tell = (title, body) => NotifyUser(title, body, important: true) };
+        PartyVm = NewParty(AccountVm);
 
         DownloadsVm = new DownloadsViewModel(
             dbContextFactory,
@@ -2220,7 +2212,7 @@ public class MainWindowViewModel : ViewModelBase,
 
     private Task LookForEpisodeAsync(Series series) => LookForEpisodeAsync(series, null);
 
-    private async Task LookForEpisodeAsync(Series series, DownloadJob? insteadOf)
+    private async Task LookForEpisodeAsync(Series series, DownloadJob? insteadOf, int? episode = null)
     {
         if (series == null || App.Services == null) return;
 
@@ -2249,7 +2241,7 @@ public class MainWindowViewModel : ViewModelBase,
 
         var dialog = new Sentrychan.UI.Views.Dialogs.FindEpisodeDialog
         {
-            DataContext = new FindEpisodeViewModel(series, releases, groups, insteadOf?.EpisodeNumber is > 0 ? insteadOf.EpisodeNumber : next)
+            DataContext = new FindEpisodeViewModel(series, releases, groups, insteadOf?.EpisodeNumber is > 0 ? insteadOf.EpisodeNumber : episode ?? next)
         };
         var pick = await dialog.ShowDialog<FindEpisodePick?>(window);
         if (pick == null) return;
@@ -2510,7 +2502,8 @@ public class MainWindowViewModel : ViewModelBase,
             });
 
             // Post activity to cloud feed (fire-and-forget, non-fatal)
-            if (_accountService != null)
+            // Never for a private show, or one the library doesn't know: friends would read its name.
+            if (_accountService != null && _allSeries.FirstOrDefault(s => s.MalId == notification.MalId) is { IsCensored: false })
                 _ = _accountService.PostActivityAsync(
                     "watched_episode",
                     notification.SeriesTitle,
@@ -2649,6 +2642,7 @@ public class MainWindowViewModel : ViewModelBase,
         IsShowingVault = view == AppView.Vault;
         IsShowingSettings = view == AppView.Settings;
         // These keep playing audio while merely hidden — stop them when navigating away.
+        if (view != AppView.WatchParty) PartyVm?.Leave();
         if (view != AppView.Quiz) AnimeQuizVm?.StopPlayback();
         if (view != AppView.Battle) BattleRoyaleVm?.StopPlayback();
         IsShowingUnmatchedResolver = false;
@@ -2862,21 +2856,56 @@ public class MainWindowViewModel : ViewModelBase,
 
     public void ShowWatchParty()
     {
-        if (WatchPartyVm == null)
-        {
-            var services = App.Services;
-            if (services == null) return;
-            WatchPartyVm = new WatchPartyViewModel(
-                services.GetRequiredService<Sentrychan.Core.Interfaces.IWatchPartyClientService>(),
-                services.GetRequiredService<Sentrychan.Core.Interfaces.IWatchPartyHostService>(),
-                services.GetRequiredService<Sentrychan.Core.Interfaces.IPlayerBridgeService>(),
-                services.GetRequiredService<Sentrychan.Core.Interfaces.ISyncEngine>(),
-                services.GetRequiredService<Sentrychan.UI.Interfaces.IReactionOverlayService>(),
-                services.GetRequiredService<Sentrychan.Core.Interfaces.IVoiceChatService>(),
-                services.GetRequiredService<Microsoft.EntityFrameworkCore.IDbContextFactory<Sentrychan.Core.Data.AppDbContext>>(),
-                services.GetRequiredService<Sentrychan.Core.Interfaces.ILanDiscoveryService>());
-        }
         SetCurrentView(AppView.WatchParty);
+        _ = PartyVm?.VisitAsync();
+    }
+
+    private PartyViewModel NewParty(AccountViewModel account)
+    {
+        var logs = App.Services!.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>();
+        var party = new PartyViewModel(_dbContextFactory!, _fileLocator!, new Sentrychan.Core.Party.PartyBeacon(new Microsoft.Extensions.Logging.Logger<Sentrychan.Core.Party.PartyBeacon>(logs)),
+            account, _accountService, new Microsoft.Extensions.Logging.Logger<PartyViewModel>(logs))
+        {
+            CopyText = text => GetMainWindow()?.Clipboard?.SetTextAsync(text) ?? Task.CompletedTask,
+            PickVideo = PickVideoAsync,
+            LookFor = LookForPartyEpisodeAsync,
+            Toast = ShowToast,
+            IsPrivateMode = () => IsSecretMode,
+            GoThere = ShowWatchParty,
+        };
+        party.WhenAnyValue(p => p.IsCinema).Subscribe(_ =>
+        {
+            foreach (var name in new[] { nameof(IsCinema), nameof(SidebarWidth), nameof(ShowsTopBar), nameof(ShowsHeader) }) this.RaisePropertyChanged(name);
+        });
+        return party;
+    }
+
+    private static async Task<string?> PickVideoAsync()
+    {
+        if (GetMainWindow() is not { } window) return null;
+        var files = await window.StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+        {
+            Title = "Pick the episode",
+            FileTypeFilter = [new Avalonia.Platform.Storage.FilePickerFileType("Video") { Patterns = ["*.mkv", "*.mp4", "*.avi", "*.webm", "*.mov", "*.m4v", "*.ts"] }],
+        });
+        return files.FirstOrDefault()?.Path is { IsFile: true } path ? path.LocalPath : null;
+    }
+
+    /// <summary>A guest without the episode: the search dialog for shows they have, the search page for the rest.</summary>
+    private async Task LookForPartyEpisodeAsync(Sentrychan.Core.Party.PartyMedia media)
+    {
+        if (media.MalId != 0 && _allSeries.FirstOrDefault(s => s.MalId == media.MalId) is { } mine) { await LookForEpisodeAsync(mine, null, media.Episode); return; }
+        SetCurrentView(AppView.DownloadHub);
+        if (DownloadHubVm == null) return;
+        DownloadHubVm.Visit();
+        DownloadHubVm.SearchQuery = media.Episode > 0 ? $"{media.Title} {media.Episode:00}" : media.Title;
+        DownloadHubVm.SearchCommand.Execute().Subscribe();
+    }
+
+    private async Task WatchTogetherAsync(Series series, int episode)
+    {
+        SetCurrentView(AppView.WatchParty);
+        if (PartyVm != null) await PartyVm.PrepareAsync(series, episode);
     }
 
     /// <summary>From a card: the show, when it has seasons to choose from.</summary>
@@ -2897,6 +2926,7 @@ public class MainWindowViewModel : ViewModelBase,
         {
             OpenSeason = OpenSeasonAsync,
             OpenShowFirst = openShow,
+            WatchTogether = WatchTogetherAsync,
         };
     }
 

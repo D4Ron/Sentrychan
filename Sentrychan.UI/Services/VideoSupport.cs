@@ -27,6 +27,7 @@ public static class VideoSupport
         }
         try
         {
+            if (AppPaths.CurrentOs == AppPaths.Os.Linux) UseSystemLibVlc();
             LibVLCSharp.Shared.Core.Initialize();
             IsAvailable = true;
         }
@@ -36,6 +37,12 @@ public static class VideoSupport
             Problem = Explain(AppPaths.CurrentOs);
         }
     }
+
+    // The binding asks for "libvlc", which .NET turns into libvlc.so. That name only exists where the
+    // developer package is installed; what a distribution's VLC brings is libvlc.so.5.
+    private static void UseSystemLibVlc() =>
+        NativeLibrary.SetDllImportResolver(typeof(LibVLCSharp.Shared.LibVLC).Assembly, (name, _, _) =>
+            name == "libvlc" && NativeLibrary.TryLoad("libvlc.so.5", out var handle) ? handle : IntPtr.Zero);
 
     // LibVLCSharp only finds out at the first player on Linux; ask up front so the player can say why.
     private static bool SystemLibVlcPresent() =>

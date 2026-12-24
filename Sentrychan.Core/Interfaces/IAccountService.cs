@@ -30,11 +30,8 @@ public interface IAccountService
     /// <summary>A friend just posted something to the shared activity feed.</summary>
     event Action<ActivityEntry>? ActivityReceived;
 
-    /// <summary>A friend just opened a Hyperbeam watch room.</summary>
+    /// <summary>A friend just opened a watch party friends can see. Its <c>EmbedUrl</c> is the party code.</summary>
     event Action<WatchRoomEntry>? WatchRoomWentLive;
-
-    /// <summary>A new episode was posted by anyone; the client filters by library.</summary>
-    event Action<SeriesAiringEntry>? AiringAlertReceived;
 
     /// <summary>
     /// Opens the system browser for Google OAuth, starts a local HTTP listener
@@ -116,29 +113,14 @@ public interface IAccountService
         string eventType, string seriesTitle, int malId,
         int? episode = null, CancellationToken ct = default);
 
-    // ── Airing alerts (server-side fan-out) ────────────────────────
+    // ── Watch parties ──────────────────────────────────────────────
 
-    /// <summary>
-    /// Records a new release into the shared <c>series_airings</c> table so
-    /// every signed-in Sentrychan viewer with this show in their library
-    /// gets a live push notification. Called by the RSS/monitor pipeline
-    /// whenever it detects a new episode.
-    /// </summary>
-    Task PostAiringAsync(
-        int malId, string seriesTitle, int? episode = null,
-        string? resolution = null, string? source = null, string? magnet = null,
-        CancellationToken ct = default);
+    /// <summary>Shows a party to my friends, in place of any earlier one of mine. False when it couldn't be.</summary>
+    Task<bool> AnnouncePartyAsync(string code, string seriesTitle, int malId, int episode, CancellationToken ct = default);
 
-    // ── Watch-room presence (Realtime CRDT) ────────────────────────
+    /// <summary>Takes my party off my friends' lists.</summary>
+    Task ClosePartyAsync(CancellationToken ct = default);
 
-    /// <summary>
-    /// Joins the presence channel for <paramref name="watchRoomId"/> and
-    /// begins tracking this viewer. <paramref name="onSync"/> is invoked
-    /// whenever the merged viewer list changes. Returns a handle whose
-    /// disposal leaves the channel.
-    /// </summary>
-    Task<IAsyncDisposable> JoinWatchRoomPresenceAsync(
-        string watchRoomId,
-        Action<IReadOnlyList<WatchRoomPresence>> onSync,
-        CancellationToken ct = default);
+    /// <summary>The parties my friends have open now.</summary>
+    Task<List<WatchRoomEntry>> GetFriendPartiesAsync(CancellationToken ct = default);
 }

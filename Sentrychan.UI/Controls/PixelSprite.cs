@@ -43,6 +43,13 @@ public sealed class PixelSprite : Control
     public static readonly StyledProperty<int> ScaleProperty =
         AvaloniaProperty.Register<PixelSprite, int>(nameof(Scale), 2);
 
+    /// <summary>0 is the character herself; 1 to <see cref="Guests"/> are watch-party guests in other colours.</summary>
+    public static readonly StyledProperty<int> VariantProperty =
+        AvaloniaProperty.Register<PixelSprite, int>(nameof(Variant));
+
+    public const int Guests = 5;
+
+    public int Variant { get => GetValue(VariantProperty); set => SetValue(VariantProperty, value); }
     public SentryPose Pose { get => GetValue(PoseProperty); set => SetValue(PoseProperty, value); }
     public int Scale { get => GetValue(ScaleProperty); set => SetValue(ScaleProperty, value); }
 
@@ -53,14 +60,17 @@ public sealed class PixelSprite : Control
 
     static PixelSprite()
     {
-        AffectsRender<PixelSprite>(PoseProperty);
+        AffectsRender<PixelSprite>(PoseProperty, VariantProperty);
         AffectsMeasure<PixelSprite>(ScaleProperty);
         PoseProperty.Changed.AddClassHandler<PixelSprite>((s, _) => s._frame = 0);
     }
 
     public PixelSprite() => RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.None);
 
-    private static Bitmap Sheet => IsSentrykun ? _kun ??= Load("sentrykun") : _chan ??= Load("sentrychan");
+    private static readonly Bitmap?[] _guests = new Bitmap?[Guests];
+
+    private Bitmap Sheet => Variant is > 0 and <= Guests ? _guests[Variant - 1] ??= Load($"guest{Variant}")
+        : IsSentrykun ? _kun ??= Load("sentrykun") : _chan ??= Load("sentrychan");
 
     private static Bitmap Load(string name)
     {

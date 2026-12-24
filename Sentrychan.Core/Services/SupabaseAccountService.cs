@@ -52,7 +52,6 @@ public class SupabaseAccountService : IAccountService, IAsyncDisposable
     public event Action<FriendshipEntry>?     FriendRequestAccepted;
     public event Action<ActivityEntry>?       ActivityReceived;
     public event Action<WatchRoomEntry>?      WatchRoomWentLive;
-    public event Action<SeriesAiringEntry>?   AiringAlertReceived;
 
     public SupabaseAccountService(ILogger<SupabaseAccountService> logger)
     {
@@ -178,7 +177,7 @@ public class SupabaseAccountService : IAccountService, IAsyncDisposable
             if (session?.User == null) return false;
 
             await ApplySessionAsync(session, ct);
-            _logger.LogInformation("[Account] Session restored for {Email}", _currentUser?.Email);
+            _logger.LogInformation("[Account] Session restored");
             return true;
         }
         catch (Exception ex)
@@ -223,7 +222,7 @@ public class SupabaseAccountService : IAccountService, IAsyncDisposable
 
         try
         {
-            var entries = series.Select(s => new CloudSeriesEntry
+            var entries = series.Where(s => !s.IsCensored).Select(s => new CloudSeriesEntry
             {
                 UserId         = _currentUser.Id,
                 MalId          = s.MalId,
@@ -380,8 +379,7 @@ public class SupabaseAccountService : IAccountService, IAsyncDisposable
             {
                 var peer = f.PeerIdFor(_currentUser.Id);
                 f.FriendDisplayName ??= profiles.TryGetValue(peer, out var p)
-                    ? (p.DisplayName ?? p.Email)
-                    : TruncateId(peer);
+                    ? NameOf(p) : Nameless;
             }
             return list;
         }
@@ -405,8 +403,7 @@ public class SupabaseAccountService : IAccountService, IAsyncDisposable
             var profiles = await FetchProfilesAsync(list.Select(f => f.RequesterId), ct);
             foreach (var f in list)
                 f.FriendDisplayName ??= profiles.TryGetValue(f.RequesterId, out var p)
-                    ? (p.DisplayName ?? p.Email)
-                    : TruncateId(f.RequesterId);
+                    ? NameOf(p) : Nameless;
             return list;
         }
         catch (Exception ex)
@@ -430,8 +427,7 @@ public class SupabaseAccountService : IAccountService, IAsyncDisposable
             var profiles = await FetchProfilesAsync(list.Select(a => a.UserId), ct);
             foreach (var a in list)
                 a.AuthorDisplayName ??= profiles.TryGetValue(a.UserId, out var p)
-                    ? (p.DisplayName ?? p.Email)
-                    : TruncateId(a.UserId);
+                    ? NameOf(p) : Nameless;
             return list;
         }
         catch (Exception ex)
@@ -493,8 +489,10 @@ public class SupabaseAccountService : IAccountService, IAsyncDisposable
         }
     }
 
-    private static string TruncateId(string id) =>
-        id.Length > 8 ? id[..8] + "…" : id;
+    private const string Nameless = "A friend";
+
+    // Never the email: someone who set no name didn't agree to show their address around.
+    private static string NameOf(UserProfileEntry p) => string.IsNullOrWhiteSpace(p.DisplayName) ? Nameless : p.DisplayName;
 
     // ── Helpers ────────────────────────────────────────────────────
 
@@ -514,7 +512,7 @@ public class SupabaseAccountService : IAccountService, IAsyncDisposable
         _currentUser = user;
         PersistSession(session.AccessToken!, session.RefreshToken!);
         AuthStateChanged?.Invoke(user);
-        _logger.LogInformation("[Account] Signed in: {Email}", user.Email);
+        _logger.LogInformation("[Account] Signed in");
 
         // Attach realtime subscriptions in the background — never block sign-in.
         _ = Task.Run(() => SubscribeRealtimeAsync(user.Id), ct);
@@ -617,7 +615,7 @@ public class SupabaseAccountService : IAccountService, IAsyncDisposable
     /// <summary>
     /// Subscribes to every postgres_changes stream this user should hear about
     /// (friend requests addressed to them, friendship status flips, activity from
-    /// friends, watch rooms going live, and shared airing alerts). Fires the
+    /// friends, and watch parties opening). Fires the
     /// matching public event so view-models can update UI without polling.
     /// Called on sign-in and after session restore.
     /// </summary>
@@ -681,16 +679,6 @@ public class SupabaseAccountService : IAccountService, IAsyncDisposable
             await rooms.Subscribe();
             _subscribedChannels.Add(rooms);
 
-            var airings = _supabase.Realtime.Channel(
-                "realtime", "public", "series_airings");
-            airings.AddPostgresChangeHandler(ListenType.Inserts, (_, change) =>
-            {
-                var m = change.Model<SeriesAiringEntry>();
-                if (m != null) AiringAlertReceived?.Invoke(m);
-            });
-            await airings.Subscribe();
-            _subscribedChannels.Add(airings);
-
             _logger.LogInformation("[Realtime] Subscribed to {N} channels", _subscribedChannels.Count);
         }
         catch (Exception ex)
@@ -716,7 +704,7 @@ public class SupabaseAccountService : IAccountService, IAsyncDisposable
         if (!IsSignedIn || _supabase == null || _currentUser == null) return;
         try
         {
-            var entries = manga.Select(m => new CloudMangaEntry
+            var entries = manga.Where(m => !m.IsCensored).Select(m => new CloudMangaEntry
             {
                 UserId          = _currentUser.Id,
                 Source          = m.Source,
@@ -852,99 +840,74 @@ public class SupabaseAccountService : IAccountService, IAsyncDisposable
         }
     }
 
-    // ── Airing alerts ──────────────────────────────────────────────
+    // ── Watch parties ──────────────────────────────────────────────
 
-    public async Task PostAiringAsync(
-        int malId, string seriesTitle, int? episode = null,
-        string? resolution = null, string? source = null, string? magnet = null,
-        CancellationToken ct = default)
+    // The table was made for an earlier kind of room; a party keeps its code in the address column
+    // and marks itself in the session column, so nothing has to change on the server.
+    private const string PartyMark = "party";
+    private static readonly TimeSpan PartyLifetime = TimeSpan.FromHours(8);
+
+    public async Task<bool> AnnouncePartyAsync(string code, string seriesTitle, int malId, int episode, CancellationToken ct = default)
     {
-        if (!IsSignedIn || _supabase == null) return;
+        if (!IsSignedIn || _supabase == null || _currentUser == null) return false;
         try
         {
-            var entry = new SeriesAiringEntry
+            await ClosePartyAsync(ct);
+            await _supabase.From<WatchRoomEntry>().Insert(new WatchRoomEntry
             {
-                MalId       = malId,
+                HostId = _currentUser.Id,
+                HostName = string.IsNullOrWhiteSpace(_currentUser.DisplayName) ? Nameless : _currentUser.DisplayName,
                 SeriesTitle = seriesTitle,
-                Episode     = episode,
-                Resolution  = resolution,
-                Source      = source,
-                Magnet      = magnet,
-                CreatedAt   = DateTime.UtcNow,
-            };
-            await _supabase.From<SeriesAiringEntry>().Insert(entry);
+                MalId = malId,
+                Episode = episode,
+                HbSessionId = PartyMark,
+                EmbedUrl = code,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow,
+            });
+            return true;
         }
         catch (Exception ex)
         {
-            // Never let a failed alert break the caller (RSS monitor).
-            _logger.LogWarning(ex, "[Airings] PostAiringAsync failed for {Title}", seriesTitle);
+            _logger.LogWarning(ex, "[Party] Couldn't show the party to friends");
+            return false;
         }
     }
 
-    // ── Watch-room presence ────────────────────────────────────────
-
-    public async Task<IAsyncDisposable> JoinWatchRoomPresenceAsync(
-        string watchRoomId,
-        Action<IReadOnlyList<WatchRoomPresence>> onSync,
-        CancellationToken ct = default)
+    public async Task ClosePartyAsync(CancellationToken ct = default)
     {
-        await EnsureInitializedAsync();
-        if (_supabase == null || _currentUser == null)
-            return new PresenceHandle(null, null);
-
+        if (!IsSignedIn || _supabase == null || _currentUser == null) return;
         try
         {
-            // Presence key is per-user so the same viewer opening a second window
-            // still counts once.
-            var channel  = _supabase.Realtime.Channel($"watch-room:{watchRoomId}");
-            var presence = channel.Register<WatchRoomPresence>(_currentUser.Id);
+            // All of mine: a crash leaves the last one standing.
+            await _supabase.From<WatchRoomEntry>()
+                .Where(r => r.HostId == _currentUser.Id && r.IsActive == true)
+                .Set(r => r.IsActive!, false)
+                .Update();
+        }
+        catch (Exception ex) { _logger.LogWarning(ex, "[Party] Couldn't take the party off the list"); }
+    }
 
-            presence.AddPresenceEventHandler(PresenceEventType.Sync, (_, _) =>
-            {
-                try
-                {
-                    var flat = presence.CurrentState
-                        .SelectMany(kv => kv.Value)
-                        .ToList();
-                    onSync(flat);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "[Presence] Sync handler threw");
-                }
-            });
-
-            await channel.Subscribe();
-
-            presence.Track(new WatchRoomPresence
-            {
-                UserId      = _currentUser.Id,
-                DisplayName = _currentUser.DisplayName ?? _currentUser.Email,
-                AvatarUrl   = _currentUser.AvatarUrl,
-                JoinedAt    = DateTime.UtcNow,
-            });
-
-            return new PresenceHandle(channel, presence);
+    public async Task<List<WatchRoomEntry>> GetFriendPartiesAsync(CancellationToken ct = default)
+    {
+        if (!IsSignedIn || _supabase == null || _currentUser == null) return [];
+        try
+        {
+            // The server only returns my own rooms and my friends'.
+            var response = await _supabase.From<WatchRoomEntry>()
+                .Where(r => r.IsActive == true)
+                .Order(r => r.CreatedAt, Supabase.Postgrest.Constants.Ordering.Descending)
+                .Limit(30)
+                .Get();
+            var since = DateTime.UtcNow - PartyLifetime;
+            return (response.Models ?? [])
+                .Where(r => r.HostId != _currentUser.Id && r.HbSessionId == PartyMark && r.CreatedAt.ToUniversalTime() > since)
+                .ToList();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "[Presence] Join failed for room {Id}", watchRoomId);
-            return new PresenceHandle(null, null);
-        }
-    }
-
-    private sealed class PresenceHandle : IAsyncDisposable
-    {
-        private readonly RtChannel? _channel;
-        private readonly RealtimePresence<WatchRoomPresence>? _presence;
-        public PresenceHandle(RtChannel? channel, RealtimePresence<WatchRoomPresence>? presence)
-        { _channel = channel; _presence = presence; }
-
-        public ValueTask DisposeAsync()
-        {
-            try { _presence?.Untrack(); } catch { }
-            try { _channel?.Unsubscribe(); } catch { }
-            return ValueTask.CompletedTask;
+            _logger.LogWarning(ex, "[Party] Couldn't load friends' parties");
+            return [];
         }
     }
 

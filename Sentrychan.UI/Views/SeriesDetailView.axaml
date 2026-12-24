@@ -283,8 +283,11 @@
                                         </Button.Template>
                                         <Button.ContextMenu>
                                             <ContextMenu>
-                                                <MenuItem Header="▶ Play"
+                                                <MenuItem Header="Play"
                                                           Command="{Binding $parent[UserControl].DataContext.PlayEpisodeCommand}"
+                                                          CommandParameter="{Binding EpisodeNumber}"/>
+                                                <MenuItem Header="Watch together…"
+                                                          Command="{Binding $parent[UserControl].DataContext.WatchTogetherCommand}"
                                                           CommandParameter="{Binding EpisodeNumber}"/>
                                                 <Separator/>
                                                 <MenuItem Header="Mark as Downloaded"

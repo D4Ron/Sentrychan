@@ -27,6 +27,14 @@ CHAN = dict(hair=(58, 47, 104, 255), hair_d=(37, 29, 72, 255), hair_l=(122, 104,
 KUN = dict(hair=(40, 40, 58, 255), hair_d=(22, 22, 34, 255), hair_l=(96, 100, 140, 255), top=(34, 34, 46, 255),
            top_d=(20, 20, 30, 255), top_l=(62, 62, 82, 255), shirt=(34, 34, 46, 255), legs=(52, 70, 122, 255), legs_d=(36, 48, 90, 255), shoe=(220, 50, 60, 255), boy=True)
 
+# Guests at a watch party: her outfit and hair in other colours. The file name's number is the variant.
+def recolour(hair, top):
+    dark = lambda c, k: tuple(int(v * k) for v in c) + (255,)
+    light = lambda c, k: tuple(int(v + (255 - v) * k) for v in c) + (255,)
+    return dict(CHAN, hair=hair + (255,), hair_d=dark(hair, .64), hair_l=light(hair, .38), top=top + (255,), top_d=dark(top, .68), top_l=light(top, .3), shoe=top + (255,))
+GUESTS = [recolour((196, 92, 70), (46, 150, 140)), recolour((70, 116, 176), (232, 120, 60)), recolour((214, 122, 160), (74, 88, 170)),
+          recolour((222, 186, 104), (196, 60, 84)), recolour((84, 140, 96), (240, 196, 80))]
+
 GLYPHS = {  # 3x5, row by row
  'A':"010101111101101", 'C':"011100100100011", 'D':"110101101101110", 'E':"111100110100111", 'F':"111100110100100",
  'G':"011100101101011", 'H':"101101111101101", 'I':"111010010010111", 'L':"100100100100111", 'M':"101111111101101",
@@ -424,6 +432,7 @@ if __name__ == '__main__':
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Sentrychan.UI', 'Assets', 'Sprites')
     os.makedirs(here, exist_ok=True)
     sheets = {'sentrychan': sheet(CHAN), 'sentrykun': sheet(KUN)}
+    sheets |= {f'guest{i + 1}': sheet(g) for i, g in enumerate(GUESTS)}
     for name, im in sheets.items():
         im.save(os.path.join(here, name + '.png'), optimize=True)
     if len(sys.argv) > 1:

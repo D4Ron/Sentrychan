@@ -57,16 +57,20 @@ public class ActivityEntry : BaseModel
 
     // ── Display helpers (not persisted) ───────────────────────────
 
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    [Newtonsoft.Json.JsonIgnore]
     public string? AuthorDisplayName { get; set; }
 
+    [Newtonsoft.Json.JsonIgnore]
+    public string Line => $"{AuthorDisplayName ?? "A friend"} {Summary}";
+
+    [Newtonsoft.Json.JsonIgnore]
     public string Summary =>
         EventType switch
         {
             "watched_episode" => Episode.HasValue
-                ? $"watched {SeriesTitle} ep. {Episode}"
+                ? $"watched episode {Episode} of {SeriesTitle}"
                 : $"watched {SeriesTitle}",
-            "added_series"       => $"added {SeriesTitle} to library",
+            "added_series"       => $"added {SeriesTitle}",
             "completed_series"   => $"finished {SeriesTitle}",
             _                    => $"{EventType}: {SeriesTitle}"
         };
