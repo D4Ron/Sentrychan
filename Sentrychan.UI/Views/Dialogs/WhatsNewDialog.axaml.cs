@@ -32,7 +32,7 @@ public partial class WhatsNewDialog : AppDialog
         {
             using var stream = AssetLoader.Open(new Uri("avares://Sentrychan.UI/Assets/changelog.json"));
             using var reader = new System.IO.StreamReader(stream);
-            return Changelog.ForBuild(Changelog.Parse(reader.ReadToEnd()), BuildInfo.IsPreview);
+            return Changelog.Parse(reader.ReadToEnd());
         }
         catch (Exception ex)
         {

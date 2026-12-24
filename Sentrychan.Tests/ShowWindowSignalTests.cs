@@ -5,12 +5,10 @@ namespace Sentrychan.Tests;
 public class ShowWindowSignalTests
 {
     [Fact]
-    public void Names_differ_per_flavour_and_windows_keeps_the_old_event_names()
+    public void Windows_keeps_the_event_name_older_builds_used()
     {
-        Assert.Equal(@"Global\Sentrychan_ShowWindow", ShowWindowSignal.EventName(isPreview: false));
-        Assert.Equal(@"Global\SentrychanPreview_ShowWindow", ShowWindowSignal.EventName(isPreview: true));
-        Assert.NotEqual(ShowWindowSignal.PipeName(false), ShowWindowSignal.PipeName(true));
-        Assert.DoesNotContain('/', ShowWindowSignal.PipeName(false));
+        Assert.Equal(@"Global\Sentrychan_ShowWindow", ShowWindowSignal.EventName);
+        Assert.DoesNotContain('/', ShowWindowSignal.PipeName);
     }
 
     [Fact]

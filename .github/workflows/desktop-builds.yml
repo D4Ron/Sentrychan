@@ -1,7 +1,7 @@
-# Preview builds for macOS and Linux.
+# Test builds for macOS and Linux.
 #
 # Builds and tests on Linux, then packs unsigned macOS (arm64, x64) and Linux (x64 AppImage)
-# previews with Velopack and keeps them as workflow artifacts. It never creates or edits a
+# packages with Velopack and keeps them as workflow artifacts. It never creates or edits a
 # GitHub Release: publishing stays a manual step. The public, source-less build is packed
 # (-p:IncludeSources=false), so the packages connect to nothing on their own.
 #
@@ -10,12 +10,18 @@
 # macOS will ask the user to allow it on first launch (System Settings → Privacy & Security →
 # Open Anyway).
 
-name: Preview desktop builds
+name: Desktop builds
 
 on:
   push:
-    branches: [preview]
+    branches: [main, 'claude/**']
+    paths-ignore: ['docs/**', '**.md']
   workflow_dispatch:
+
+# A newer push makes the older build of the same branch pointless.
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -23,8 +29,8 @@ permissions:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
-  PACK_ID: SentrychanPreview
-  PACK_TITLE: Sentrychan Preview
+  PACK_ID: Sentrychan
+  PACK_TITLE: Sentrychan
 
 jobs:
   test:
@@ -37,14 +43,11 @@ jobs:
         with:
           dotnet-version: 9.0.x
 
-      - name: Build, stable flavour
+      - name: Build
         run: dotnet build Sentrychan.sln -c Release -p:IncludeSources=false
 
-      - name: Build, preview flavour
-        run: dotnet build Sentrychan.sln -c Release -p:Flavor=Preview -p:IncludeSources=false
-
       - name: Test
-        run: dotnet test Sentrychan.Tests -c Release -p:Flavor=Preview -p:IncludeSources=false --no-build --logger "console;verbosity=normal"
+        run: dotnet test Sentrychan.Tests -c Release -p:IncludeSources=false --no-build --logger "console;verbosity=normal"
 
   pack:
     name: Pack ${{ matrix.rid }}
@@ -53,15 +56,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # A channel is one update feed, and an installed app keeps reading the one it was packed
+          # for: macOS needs one per processor.
           - rid: linux-x64
             os: ubuntu-22.04 # the oldest glibc still offered, so the AppImage runs on more systems
-            channel: preview-linux
+            channel: linux
           - rid: osx-arm64
             os: macos-15
-            channel: preview-osx-arm64
+            channel: osx-arm64
           - rid: osx-x64
             os: macos-15-intel
-            channel: preview-osx-x64
+            channel: osx-x64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -81,14 +86,14 @@ jobs:
         shell: bash
         run: |
           base=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Sentrychan.App/Sentrychan.App.csproj | head -1)
-          echo "VERSION=${base}-preview.${{ github.run_number }}" >> "$GITHUB_ENV"
+          echo "VERSION=${base}-test.${{ github.run_number }}" >> "$GITHUB_ENV"
 
       # Test builds (-p:TestBuild=true): these go to testers, so they log in detail, check themselves on
       # their first start and can save a problem report to send back.
       - name: Publish
         run: >
           dotnet publish Sentrychan.App/Sentrychan.App.csproj -c Release -r ${{ matrix.rid }}
-          --self-contained true -p:Flavor=Preview -p:IncludeSources=false -p:TestBuild=true
+          --self-contained true -p:IncludeSources=false -p:TestBuild=true
           -p:Version=$VERSION -o publish
 
       - name: AppImage tools
@@ -163,7 +168,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: sentrychan-preview-${{ matrix.rid }}-${{ env.VERSION }}
+          name: sentrychan-${{ matrix.rid }}-${{ env.VERSION }}
           path: releases/
           retention-days: 30
           if-no-files-found: error

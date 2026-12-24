@@ -61,7 +61,7 @@ public sealed class NewScreensSmokeTests
         Capture(report.Host(), "problem-report");
         report.Close();
 
-        var done = ProblemReportDialog.ForExisting(Path.Combine(Path.GetTempPath(), "Sentrychan-Preview-report-20261005-120000.zip"));
+        var done = ProblemReportDialog.ForExisting(Path.Combine(Path.GetTempPath(), "Sentrychan-report-20261005-120000.zip"));
         done.Show();
         Capture(done.Host(), "problem-report-existing");
         done.Close();

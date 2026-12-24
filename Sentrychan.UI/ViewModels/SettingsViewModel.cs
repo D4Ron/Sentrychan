@@ -350,6 +350,12 @@ public class SettingsViewModel : ViewModelBase
     public ReactiveCommand<Unit, Unit> CheckForUpdatesCommand { get; }
     public ReactiveCommand<Unit, Unit> ApplyUpdateCommand { get; }
 
+    public const string EarlyVersionsKey = "EarlyVersions";
+
+    private bool _earlyVersions;
+    /// <summary>Also offer pre-releases. What installing a separate preview app used to be for. Part of Save.</summary>
+    public bool EarlyVersions { get => _earlyVersions; set => this.RaiseAndSetIfChanged(ref _earlyVersions, value); }
+
     private static IUpdateService? Updater =>
         App.Services?.GetService(typeof(IUpdateService)) as IUpdateService;
 
@@ -686,6 +692,8 @@ public class SettingsViewModel : ViewModelBase
         MaxConcurrentDownloads = limit is > 0 and < 1000 ? limit.ToString() : NoLimit;
         HideAiTagged = await GetConfig(db, Sentrychan.Core.Vault.AiContent.HideKey, "false", ct) == "true";
         Animations = await GetConfig(db, AnimationsKey, "true", ct) == "true";
+        EarlyVersions = await GetConfig(db, EarlyVersionsKey, "false", ct) == "true";
+        if (Updater is { } updater) updater.EarlyVersions = EarlyVersions;
 
         AutoRemoveCompleted = await GetConfig(db,
             Sentrychan.Core.Services.AiringStatusRefreshService.AutoRemoveKey, "false", ct) == "true";
@@ -1035,6 +1043,8 @@ public class SettingsViewModel : ViewModelBase
             await SetConfig(db, Sentrychan.Core.Services.DownloadQueueManager.MaxConcurrentKey,
                 MaxConcurrentDownloads is null or NoLimit ? "0" : MaxConcurrentDownloads, ct);
             await SetConfig(db, AnimationsKey, Animations ? "true" : "false", ct);
+            await SetConfig(db, EarlyVersionsKey, EarlyVersions ? "true" : "false", ct);
+            if (Updater is { } updater) updater.EarlyVersions = EarlyVersions;
             await SetConfig(db, Sentrychan.Core.Services.AiringStatusRefreshService.AutoRemoveKey,
                 AutoRemoveCompleted ? "true" : "false", ct);
             await SetConfig(db, Sentrychan.Core.Services.LocalMangaSourceService.RootConfigKey,

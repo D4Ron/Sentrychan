@@ -539,6 +539,8 @@
                                     <TextBlock Text="{Binding UpdateStatus}" FontSize="13" TextWrapping="Wrap"
                                                Foreground="{DynamicResource TextSecondaryBrush}"
                                                IsVisible="{Binding UpdateStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                    <ToggleSwitch IsChecked="{Binding EarlyVersions}" OnContent="Get new versions early" OffContent="Get new versions early"/>
+                                    <TextBlock Classes="hint" TextWrapping="Wrap" Text="Versions still being tried out, before everyone gets them. Expect a rough edge now and then."/>
                                 </StackPanel>
                             </ctrls:SettingsSection>
 

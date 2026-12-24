@@ -12,25 +12,23 @@ namespace Sentrychan.Core;
 /// </summary>
 public static class ShowWindowSignal
 {
-    public static string EventName(bool isPreview) =>
-        isPreview ? @"Global\SentrychanPreview_ShowWindow" : @"Global\Sentrychan_ShowWindow";
+    public const string EventName = @"Global\Sentrychan_ShowWindow";
 
-    public static string PipeName(bool isPreview) =>
-        (isPreview ? "SentrychanPreview_ShowWindow_" : "Sentrychan_ShowWindow_") + SafeUser();
+    public static string PipeName => "Sentrychan_ShowWindow_" + SafeUser();
 
     private static string SafeUser() =>
         new(Environment.UserName.Where(c => char.IsLetterOrDigit(c) || c is '-' or '_').ToArray());
 
     /// <summary>Asks the running instance to show itself. False when none answered (it may be mid-startup).</summary>
-    public static bool Send(bool isPreview) =>
-        OperatingSystem.IsWindows() ? SendEvent(EventName(isPreview)) : SendPipe(PipeName(isPreview));
+    public static bool Send() =>
+        OperatingSystem.IsWindows() ? SendEvent(EventName) : SendPipe(PipeName);
 
     /// <summary>
     /// Calls <paramref name="onSignal"/> (on a background thread) each time another launch asks.
     /// Never throws: without a listener a second launch simply finds nobody and exits.
     /// </summary>
-    public static IDisposable Listen(bool isPreview, Action onSignal) =>
-        OperatingSystem.IsWindows() ? ListenEvent(EventName(isPreview), onSignal) : ListenPipe(PipeName(isPreview), onSignal);
+    public static IDisposable Listen(Action onSignal) =>
+        OperatingSystem.IsWindows() ? ListenEvent(EventName, onSignal) : ListenPipe(PipeName, onSignal);
 
     // ── Windows: named event ────────────────────────────────────────
 

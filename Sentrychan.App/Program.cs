@@ -27,11 +27,9 @@ public static class Program
 {
     private static string _logDir = string.Empty;
 
-    // Single-instance plumbing. Kept alive for the process lifetime. Per flavour: a preview
-    // launch must not just surface a running stable window and exit. Stable keeps the names
-    // older builds used, so an updated and a not-yet-updated stable still see each other.
+    // Single-instance plumbing. Kept alive for the process lifetime.
     private static System.Threading.Mutex? _instanceMutex;
-    private static readonly string MutexName = InstanceGuard.OwnInstanceMutex;
+    private static readonly string MutexName = InstanceGuard.InstanceMutex;
     private static IDisposable? _showWindowListener;
 
     // Passed to the new process by RestartApp, which starts it before this one has exited.
@@ -68,12 +66,12 @@ public static class Program
         {
             // Ask the running instance to surface its window. It may be mid-startup and not
             // listening yet — then just exit quietly.
-            ShowWindowSignal.Send(BuildInfo.IsPreview);
+            ShowWindowSignal.Send();
             return;
         }
         StartShowWindowListener();
 
-        // Stable and preview may run side by side, but only one of them works the library.
+        // An old Sentrychan Preview may still be installed; only one of the two works the library.
         InstanceGuard.CheckOtherInstance();
 
         AppPaths.EnsureDataDir();
@@ -82,15 +80,15 @@ public static class Program
         _logDir = AppPaths.Logs;
         Directory.CreateDirectory(_logDir);
 
-        // A library copied from stable on the preview's first run is swapped in here, before
-        // anything opens the database (see StableLibraryCopy). If it fails the app starts on
+        // A library brought over from Sentrychan Preview is swapped in here, before
+        // anything opens the database (see PreviewLibraryImport). If it fails the app starts on
         // what it had; the staged copy stays for the next attempt.
         try
         {
-            if (StableLibraryCopy.ApplyStaged(AppPaths.DataDir))
-                Console.WriteLine("[Program] Library copied from Sentrychan is now in place");
+            if (PreviewLibraryImport.ApplyStaged(AppPaths.DataDir))
+                Console.WriteLine("[Program] The library from Sentrychan Preview is now in place");
         }
-        catch (Exception ex) { LogCrash("Applying the library copied from Sentrychan", ex); }
+        catch (Exception ex) { LogCrash("Applying the library from Sentrychan Preview", ex); }
 
         // ── Global crash handling ──────────────────────────────────
         // Without a console (WinExe), an unhandled exception would vanish.
@@ -317,8 +315,8 @@ public static class Program
 
         var startLog = host.Services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("Startup");
         Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(startLog,
-            "[Startup] {App} {Version} ({Flavor}{Test}) on {OS} {Arch}, .NET {Runtime}, data {Data}",
-            BuildInfo.AppName, typeof(Program).Assembly.GetName().Version, BuildInfo.Flavor, BuildInfo.IsTestBuild ? ", test build" : "",
+            "[Startup] {App} {Version}{Test} on {OS} {Arch}, .NET {Runtime}, data {Data}",
+            BuildInfo.AppName, typeof(Program).Assembly.GetName().Version, BuildInfo.IsTestBuild ? " (test build)" : "",
             System.Runtime.InteropServices.RuntimeInformation.OSDescription, System.Runtime.InteropServices.RuntimeInformation.OSArchitecture,
             Environment.Version, AppPaths.DataDir);
         if (BuildInfo.IsTestBuild)
@@ -629,7 +627,7 @@ public static class Program
     /// </summary>
     private static void StartShowWindowListener()
     {
-        _showWindowListener = ShowWindowSignal.Listen(BuildInfo.IsPreview, () =>
+        _showWindowListener = ShowWindowSignal.Listen(() =>
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
                 if (Avalonia.Application.Current?.ApplicationLifetime

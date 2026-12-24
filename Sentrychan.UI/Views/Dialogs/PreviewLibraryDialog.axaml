@@ -1,0 +1,46 @@
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Sentrychan.UI.Controls"
+        x:Class="Sentrychan.UI.Views.Dialogs.PreviewLibraryDialog"
+        Title="One Sentrychan now"
+        Width="560">
+    <StackPanel Margin="22" Spacing="16">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+            <controls:PixelSprite Pose="Cheer" Scale="2" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" x:Name="Intro" Classes="body" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        </Grid>
+
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+            <Border Classes="panel" Padding="14,12">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="title" Text="Sentrychan Preview"/>
+                    <TextBlock x:Name="PreviewHolds" Classes="body" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="PreviewUsed" Classes="hint"/>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Classes="panel" Padding="14,12">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="title" Text="This Sentrychan"/>
+                    <TextBlock x:Name="OwnHolds" Classes="body" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="OwnUsed" Classes="hint"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <TextBlock Classes="hint" TextWrapping="Wrap"
+                   Text="Bringing the Preview's over takes everything: shows, manga, feeds, settings, downloads in progress and the private vault. The library shown here now is set aside in Sentrychan's data folder. Nothing is deleted, and the Preview keeps its own copy until you uninstall it."/>
+
+        <!-- Why it can't go ahead yet, or why it failed. -->
+        <Border x:Name="NoticeBox" IsVisible="False" Classes="panel" Padding="12,9">
+            <StackPanel Spacing="8">
+                <TextBlock x:Name="NoticeText" Classes="body" TextWrapping="Wrap"/>
+                <ProgressBar x:Name="Working" IsIndeterminate="True" IsVisible="False"/>
+            </StackPanel>
+        </Border>
+
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+            <Button x:Name="KeepButton" Content="Keep this one" Click="OnKeep"/>
+            <Button x:Name="BringButton" Content="Bring the Preview's over" Classes="accent" Click="OnBring"/>
+        </StackPanel>
+    </StackPanel>
+</controls:AppDialog>

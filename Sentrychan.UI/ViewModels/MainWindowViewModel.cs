@@ -1631,7 +1631,7 @@ public class MainWindowViewModel : ViewModelBase,
         var usedBefore = await WasUsedBeforeAsync();
         await LoadSeriesAsync();
         await LoadAppearanceAsync();
-        if (await MaybeOfferStableCopyAsync()) return; // restarting into the copied library
+        if (await MaybeOfferPreviewLibraryAsync()) return; // restarting into the copied library
         await MaybeAskStartupOptionsAsync();
         await CheckFirstRunAsync();
         await MaybeShowTutorialAsync();
@@ -1848,45 +1848,44 @@ public class MainWindowViewModel : ViewModelBase,
     }
 
     /// <summary>
-    /// Preview only: on first run, offer to copy the library from stable (see StableLibraryCopy).
-    /// Asked once — "Start fresh" is remembered, closing the dialog asks again next launch — and
-    /// never once this preview has a library of its own. Returns true when the app is restarting
-    /// to open the copy.
+    /// Once, when an old "Sentrychan Preview" left a library behind: go on with that one or this one
+    /// (see PreviewLibraryImport). Closing the dialog asks again next launch. Returns true when the
+    /// app is restarting to open the copy.
     /// </summary>
-    private async Task<bool> MaybeOfferStableCopyAsync()
+    private async Task<bool> MaybeOfferPreviewLibraryAsync()
     {
-        if (!BuildInfo.IsPreview || _dbContextFactory == null) return false;
+        if (_dbContextFactory == null) return false;
         try
         {
             // Copied last session but not restarted since (the restart failed, or was interrupted).
-            if (StableLibraryCopy.IsStaged(AppPaths.DataDir))
+            if (PreviewLibraryImport.IsStaged(AppPaths.DataDir))
             {
-                ShowToast("Library copied", "Restart Sentrychan Preview to open the library copied from Sentrychan.");
+                ShowToast("Library copied", "Restart Sentrychan to open the library from Sentrychan Preview.");
                 return false;
             }
-            if (!StableLibraryCopy.StableDataExists(AppPaths.StableDataDir)) return false;
 
             await using var db = await _dbContextFactory.CreateDbContextAsync();
-            if (await db.AppConfigs.AnyAsync(c => c.Key == StableLibraryCopy.OfferedKey)) return false;
-            if (await db.Series.AnyAsync() || await db.Manga.AnyAsync()) return false;
+            if (await db.AppConfigs.AnyAsync(c => c.Key == PreviewLibraryImport.AnsweredKey)) return false;
+            var preview = await Task.Run(() => PreviewLibraryImport.Peek(AppPaths.PreviewDataDir));
+            if (preview is null or { IsEmpty: true }) return false;
+            var own = new PreviewLibraryImport.Library(await db.Series.CountAsync(), await db.Manga.CountAsync(), await LastUsedAsync(db));
 
             var owner = GetMainWindow();
             if (owner == null) return false;
-
-            var copied = await new Sentrychan.UI.Views.Dialogs.CopyFromStableDialog().ShowDialog<bool?>(owner);
-            if (copied == null) return false;
-
-            if (copied == false)
+            var brought = await new Sentrychan.UI.Views.Dialogs.PreviewLibraryDialog(preview, own).ShowDialog<bool?>(owner);
+            if (brought == null) return false;
+            if (brought == false)
             {
-                db.AppConfigs.Add(new Sentrychan.Core.Models.AppConfig { Key = StableLibraryCopy.OfferedKey, Value = "true" });
+                db.AppConfigs.Add(new Sentrychan.Core.Models.AppConfig { Key = PreviewLibraryImport.AnsweredKey, Value = "true" });
                 await db.SaveChangesAsync();
                 return false;
             }
 
+            Services.LoginItem.ReplacePreview();
             // The copy is swapped in at startup, before the database is opened.
             if (App.Restart == null)
             {
-                ShowToast("Library copied", "Restart Sentrychan Preview to open it.");
+                ShowToast("Library copied", "Restart Sentrychan to open it.");
                 return false;
             }
             App.Restart();
@@ -1894,9 +1893,22 @@ public class MainWindowViewModel : ViewModelBase,
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[StableCopy] {ex.Message}");
+            Console.WriteLine($"[PreviewImport] {ex.Message}");
             return false;
         }
+    }
+
+    // The database file itself was written a moment ago, by this start.
+    private static async Task<DateTime> LastUsedAsync(AppDbContext db)
+    {
+        var times = new List<DateTime?>
+        {
+            await db.DownloadJobs.MaxAsync(j => (DateTime?)j.CreatedAt),
+            await db.WatchHistory.MaxAsync(h => (DateTime?)h.WatchedAt),
+            await db.Series.MaxAsync(x => (DateTime?)x.AddedAt),
+            await db.Manga.MaxAsync(m => (DateTime?)m.AddedAt),
+        };
+        return (times.Max() ?? DateTime.UtcNow).ToLocalTime();
     }
 
     /// <summary>

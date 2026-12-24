@@ -189,7 +189,7 @@
                 </Grid>
             </Border>
 
-            <!-- Stable and preview both running: this one isn't monitoring or downloading.
+            <!-- An old Sentrychan Preview is running too: this one isn't monitoring or downloading.
                  Stays up for the session — it's a state, not a notification. -->
             <Border Grid.Row="2" IsVisible="{Binding IsPausedForOtherInstance}"
                     Background="{DynamicResource AccentSubtleBrush}"

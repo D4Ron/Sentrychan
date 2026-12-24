@@ -9,6 +9,9 @@ public interface IUpdateService
     /// <summary>True only when running as a Velopack-installed app (not a dev/portable run).</summary>
     bool IsSupported { get; }
 
+    /// <summary>Also offer versions still being tried out (GitHub pre-releases).</summary>
+    bool EarlyVersions { get; set; }
+
     /// <summary>Checks GitHub for a newer release; returns its version string, or null if up to date.</summary>
     Task<string?> CheckForUpdateAsync();
 

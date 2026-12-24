@@ -83,10 +83,38 @@ public static class LoginItem
         else if (key.GetValue(BuildInfo.AppName) != null) key.DeleteValue(BuildInfo.AppName);
     }
 
-    private static string AgentLabel => BuildInfo.IsPreview ? "app.sentrychan.preview.login" : "app.sentrychan.login";
+    /// <summary>
+    /// If the old Sentrychan Preview opened at sign-in, this app does from now on, and the Preview no
+    /// longer: both would start, and the second would find the first at work.
+    /// </summary>
+    public static void ReplacePreview()
+    {
+        try
+        {
+            var had = false;
+            if (OperatingSystem.IsWindows())
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
+                had = key.GetValue("Sentrychan Preview") != null;
+                if (had) key.DeleteValue("Sentrychan Preview");
+            }
+            else if (OperatingSystem.IsMacOS())
+            {
+                var plist = PlistFor("app.sentrychan.preview.login");
+                had = File.Exists(plist);
+                if (had) File.Delete(plist);
+            }
+            if (had && IsSupported) Set(true);
+        }
+        catch (Exception ex) { Console.WriteLine($"[LoginItem] {ex.Message}"); }
+    }
 
-    private static string PlistPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "LaunchAgents", AgentLabel + ".plist");
+    private const string AgentLabel = "app.sentrychan.login";
+
+    private static string PlistPath => PlistFor(AgentLabel);
+
+    private static string PlistFor(string label) => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "LaunchAgents", label + ".plist");
 
     /// <summary>The .app the running executable is inside, or null when not run from a bundle.</summary>
     private static string? BundlePath
