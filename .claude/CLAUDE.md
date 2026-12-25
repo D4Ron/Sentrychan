@@ -227,6 +227,14 @@ checks on Windows, filter support inside the external source pack, and a visual 
 
 _Newest first. Date, phase, what's done, what's next, and anything that needs checking on Windows._
 
+- 2026-12-25 — **Mac test build 16 of 1.1.0: video on Apple Silicon.** The VLC package before 3.1.3.2 was Intel only, and LibVLCSharp
+  only looks in the Intel folder, so the player never worked there. `VideoSupport.UseBundledMacLibVlc` picks the folder.
+  - The Mac build now installs its package, starts the app and plays a video, and fails unless pictures reach the screen. Virtual
+    Macs have no OpenGL card, which VLC insists on (black window, "Failure to create CGL context!" in its log), so the build loads
+    `packaging/test/software_gl.c`. That's never part of the app.
+  - The player logs `[Player] After 8 s: … pictures shown`; `SENTRYCHAN_VLC_LOG=<file>` writes VLC's own log.
+  - "Not acquired by Runner" on the arm64 job means GitHub had no machine free: run that job again.
+
 - 2026-12-25 — **v1.1.0 is public** (Windows). Started off screen on a September database and on an empty folder first; the
   delta from 1.0.6 gives the same files as the full package. Next version: 1.1.1 or 1.2.0, with a new changelog entry.
 

@@ -107,7 +107,8 @@ Done on Windows, 2026-12-25: the branch, backups of both data folders, build and
 - [ ] Friend request, accept, seeing what a friend watches, joining their party with one click
 
 ### To check on a Mac
-- [ ] First start of an Apple Silicon package, once CI has made one
+- [x] First start and a playing video on Apple Silicon and Intel: the build does both on the installed app (test build 16)
+- [ ] The same on a real Mac (the build machines draw without a graphics card), with a real episode: sound, subtitles, full screen
 - [ ] Bringing over a Preview library (its key is in the Keychain), and one download bubble when Mihon is turned on
 
 ## Release: decisions for the developer
