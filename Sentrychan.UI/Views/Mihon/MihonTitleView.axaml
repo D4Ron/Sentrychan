@@ -94,6 +94,9 @@
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" Margin="8,0" VerticalAlignment="Center">
                 <TextBlock Text="{Binding DownloadSummary}" FontSize="12" TextTrimming="CharacterEllipsis"
                            Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <TextBlock Text="{Binding MissingText}" Classes="hint warn" FontSize="12" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                           ToolTip.Tip="{Binding MissingText}"
+                           IsVisible="{Binding MissingText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                 <TextBlock Text="{Binding StatusMessage}" FontSize="11.5" TextTrimming="CharacterEllipsis"
                            Foreground="{DynamicResource TextTertiaryBrush}"/>
             </StackPanel>

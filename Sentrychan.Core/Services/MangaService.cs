@@ -137,6 +137,11 @@ public class MangaService : IMangaService
         // every chapter a new database id — dropping each chapter's saved page, and orphaning
         // anything keyed on the id, like a vault download's resume.
         var prior = manga.Chapters.GroupBy(c => c.SourceId).ToDictionary(g => g.Key, g => g.First());
+        var infos = chapters.Select(WithNumber).ToList();
+        // Nothing listed is a source that failed quietly, never a title whose chapters all went.
+        if (infos.Count == 0) return Ordered(manga);
+        var news = NewChapters(manga.Chapters, infos).Select(i => i.SourceId).ToHashSet();
+        FollowChangedIds(prior, infos);
         var listed = new HashSet<string>();
         // Chapters that turn up on a title already synced are news (the Updates page);
         // the first sync of a newly added title is not.
@@ -144,12 +149,12 @@ public class MangaService : IMangaService
         var now = DateTime.UtcNow;
         var order = 0;
 
-        foreach (var info in chapters)
+        foreach (var info in infos)
         {
             if (!listed.Add(info.SourceId)) continue; // a source listing the same chapter twice
             if (!prior.TryGetValue(info.SourceId, out var row))
             {
-                row = new MangaChapter { SourceId = info.SourceId, FetchedAt = isFirstSync ? null : now };
+                row = new MangaChapter { SourceId = info.SourceId, FetchedAt = isFirstSync || !news.Contains(info.SourceId) ? null : now };
                 manga.Chapters.Add(row);
             }
             row.SourceOrder     = order++;
@@ -163,16 +168,89 @@ public class MangaService : IMangaService
             row.PublishedAt     = info.PublishedAt;
         }
 
-        // Chapters the source no longer lists go — unless downloaded, which stay readable.
-        foreach (var gone in manga.Chapters.Where(c => !listed.Contains(c.SourceId) && string.IsNullOrEmpty(c.DownloadedPath)).ToList())
+        // Chapters the source no longer lists go — unless downloaded, which stay readable. When most
+        // of a title vanishes at once the source answered badly (a page of its list, an error), and
+        // removing them would take what was read and bookmarked with them.
+        var cutShort = prior.Count >= 6 && listed.Count * 2 < prior.Count;
+        if (!cutShort) foreach (var gone in manga.Chapters.Where(c => !listed.Contains(c.SourceId) && string.IsNullOrEmpty(c.DownloadedPath)).ToList())
             manga.Chapters.Remove(gone);
 
         // Track the highest chapter the source lists, for the library "X / Y" readout.
-        var maxCh = chapters.Select(c => c.ChapterSort).Where(n => n.HasValue).DefaultIfEmpty(null).Max();
-        if (maxCh.HasValue) manga.TotalChapters = maxCh;
+        var maxCh = infos.Select(c => c.ChapterSort).Where(n => n.HasValue).DefaultIfEmpty(null).Max();
+        if (maxCh.HasValue && !(cutShort && maxCh < manga.TotalChapters)) manga.TotalChapters = maxCh;
         manga.LastCheckedAt = DateTime.UtcNow;
 
         await db.SaveChangesAsync(ct);
-        return manga.Chapters.OrderBy(c => c.ChapterSort ?? double.MaxValue).ToList();
+        return Ordered(manga);
+    }
+
+    private static List<MangaChapter> Ordered(Manga manga) =>
+        manga.Chapters.OrderBy(c => c.ChapterSort ?? double.MaxValue).ToList();
+
+    /// <summary>
+    /// The listed chapters that are news: a number this title didn't have. The same chapter from
+    /// another group, or uploaded again, isn't.
+    /// </summary>
+    public static List<MangaChapterInfo> NewChapters(IReadOnlyCollection<MangaChapter> known, IEnumerable<MangaChapterInfo> listed)
+    {
+        var ids = known.Select(c => c.SourceId).ToHashSet();
+        var numbers = known.Where(c => c.ChapterSort != null).Select(c => (c.ChapterSort, c.Volume ?? "")).ToHashSet();
+        var anyVolume = known.Select(c => c.ChapterSort).ToHashSet();
+        var result = new List<MangaChapterInfo>();
+        foreach (var info in listed.Select(WithNumber))
+        {
+            if (!ids.Add(info.SourceId)) continue;
+            if (info.ChapterSort != null)
+            {
+                // A volume only tells two chapters apart when both sides have one.
+                if (string.IsNullOrEmpty(info.Volume) || numbers.Contains((info.ChapterSort, "")) ? anyVolume.Contains(info.ChapterSort)
+                        : numbers.Contains((info.ChapterSort, info.Volume))) continue;
+                numbers.Add((info.ChapterSort, info.Volume ?? ""));
+                anyVolume.Add(info.ChapterSort);
+            }
+            result.Add(info);
+        }
+        return result;
+    }
+
+    /// <summary>Reads the chapter number out of the name, for a source that sent only the name.</summary>
+    private static MangaChapterInfo WithNumber(MangaChapterInfo info)
+    {
+        if (info.ChapterSort != null) return info;
+        foreach (var name in new[] { info.ChapterNumber, info.Title })
+            if (MangaLibrary.ChapterName.Parse(name) is { Chapter: not null } read
+                && (read.IsMarked || double.TryParse(name, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _)))
+                return info with
+                {
+                    ChapterNumber = read.Number, ChapterSort = read.Chapter,
+                    Volume = info.Volume ?? (read.Volume is { } v ? MangaLibrary.ChapterName.Format(v) : null),
+                };
+        return info;
+    }
+
+    /// <summary>
+    /// A source that rebuilt its site, or replaced an upload, lists a chapter under another id. Its
+    /// row takes the new id, so what was read, bookmarked and downloaded stays with the chapter
+    /// instead of being removed with the old one.
+    /// </summary>
+    private static void FollowChangedIds(Dictionary<string, MangaChapter> prior, List<MangaChapterInfo> infos)
+    {
+        var listed = infos.Select(i => i.SourceId).ToHashSet();
+        var gone = prior.Values.Where(c => !listed.Contains(c.SourceId)).ToList();
+        if (gone.Count == 0) return;
+        foreach (var info in infos.Where(i => !prior.ContainsKey(i.SourceId)).ToList())
+        {
+            if (prior.ContainsKey(info.SourceId)) continue; // listed twice, taken already
+            var same = gone.Where(c => string.Equals(c.Language, info.Language, StringComparison.OrdinalIgnoreCase)
+                && (info.ChapterSort != null
+                    ? c.ChapterSort == info.ChapterSort && (string.IsNullOrEmpty(c.Volume) || string.IsNullOrEmpty(info.Volume) || c.Volume == info.Volume)
+                    : c.ChapterSort == null && !string.IsNullOrEmpty(info.Title) && c.Title == info.Title)).ToList();
+            var row = same.FirstOrDefault(c => c.ScanlationGroup == info.ScanlationGroup) ?? same.FirstOrDefault();
+            if (row == null) continue;
+            gone.Remove(row);
+            prior.Remove(row.SourceId);
+            row.SourceId = info.SourceId;
+            prior[info.SourceId] = row;
+        }
     }
 }

@@ -1,16 +1,18 @@
-using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Sentrychan.Core.Data;
 using Sentrychan.Core.Interfaces;
+using Sentrychan.Core.MangaLibrary;
+using Sentrychan.Core.Vault;
 
 namespace Sentrychan.Core.Services;
 
 /// <summary>
 /// Reads manga from a local folder — the "import what you already have" source, and it
 /// happens to read the exact layout MangaDownloadService writes
-/// ({root}/{Title}/{Chapter n}/001.jpg…). Zero network. Configured via the
-/// "LocalMangaPath" AppConfig; SourceIds are folder paths relative to that root.
+/// ({root}/{Title}/{Chapter n}/001.jpg…). Chapters can also be .cbz/.zip archives, sit in volume
+/// folders, or be a title's own images when it's a single story. Zero network. Configured via the
+/// "LocalMangaPath" AppConfig; SourceIds are paths relative to that root.
 /// </summary>
 public class LocalMangaSourceService : IMangaSourceService
 {
@@ -22,8 +24,10 @@ public class LocalMangaSourceService : IMangaSourceService
     private const int PageSize = IMangaSourceService.DefaultPageSize;
     private static readonly string[] SortValues = ["Title", "Date modified"];
 
-    private static readonly string[] ImageExts = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
-    private static readonly Regex ChapterNum = new(@"(\d+(?:\.\d+)?)", RegexOptions.Compiled);
+    // Separates an archive from the chapter's folder inside it. Not allowed in Windows file names.
+    private const char InArchive = '|';
+
+    private static string UnpackDir => AppPaths.Combine("cache", "comics");
 
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
     private readonly ILogger<LocalMangaSourceService> _logger;
@@ -52,20 +56,8 @@ public class LocalMangaSourceService : IMangaSourceService
         var root = await RootAsync(ct);
         if (root == null || page > 1) return []; // local returns everything on page 1
 
-        var results = new List<MangaSearchResult>();
-        foreach (var dir in Directory.EnumerateDirectories(root))
-        {
-            var name = Path.GetFileName(dir);
-            if (!string.IsNullOrWhiteSpace(query) &&
-                name.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0) continue;
-
-            results.Add(new MangaSearchResult(
-                SourceId: name, Title: name, OriginalTitle: null, Description: null,
-                CoverUrl: FirstImageIn(dir) ?? string.Empty,
-                Status: null, Year: null, LastChapter: null, AltTitles: [], IsAdult: false));
-            if (results.Count >= limit) break;
-        }
-        return results;
+        return Titles(root).Where(t => Matches(t, query))
+            .OrderBy(t => TitleOf(t), NaturalComparer.Instance).Take(limit).Select(ToResult).ToList();
     }
 
     // ── Contract v2 ─────────────────────────────────────────────────
@@ -87,27 +79,39 @@ public class LocalMangaSourceService : IMangaSourceService
         var root = await RootAsync(ct);
         if (root == null || page < 1) return MangaPage.Empty;
 
-        var dirs = Directory.EnumerateDirectories(root)
-            .Select(d => new DirectoryInfo(d))
-            .Where(d => string.IsNullOrWhiteSpace(query) || d.Name.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase));
+        var titles = Titles(root).Where(t => Matches(t, query));
+        titles = sort.Index == 1
+            ? (sort.Ascending ? titles.OrderBy(LastChange) : titles.OrderByDescending(LastChange))
+            : (sort.Ascending ? titles.OrderBy(TitleOf, NaturalComparer.Instance)
+                              : titles.OrderByDescending(TitleOf, NaturalComparer.Instance));
 
-        dirs = sort.Index == 1
-            ? (sort.Ascending ? dirs.OrderBy(LastChange) : dirs.OrderByDescending(LastChange))
-            : (sort.Ascending ? dirs.OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
-                              : dirs.OrderByDescending(d => d.Name, StringComparer.OrdinalIgnoreCase));
-
-        var slice = dirs.Skip((page - 1) * PageSize).Take(PageSize + 1).ToList();
-        var items = slice.Take(PageSize).Select(d => new MangaSearchResult(
-            SourceId: d.Name, Title: d.Name, OriginalTitle: null, Description: null,
-            CoverUrl: FirstImageIn(d.FullName) ?? string.Empty,
-            Status: null, Year: null, LastChapter: null, AltTitles: [], IsAdult: false)).ToList();
-        return new MangaPage(items, slice.Count > PageSize);
+        var slice = titles.Skip((page - 1) * PageSize).Take(PageSize + 1).ToList();
+        return new MangaPage(slice.Take(PageSize).Select(ToResult).ToList(), slice.Count > PageSize);
     }
+
+    /// <summary>A title is a folder in the root, or an archive lying there by itself.</summary>
+    private static IEnumerable<FileSystemInfo> Titles(string root) =>
+        new DirectoryInfo(root).EnumerateDirectories().Where(IsShown).Cast<FileSystemInfo>()
+            .Concat(new DirectoryInfo(root).EnumerateFiles().Where(f => ComicArchive.IsArchive(f.Name)));
+
+    // .cache, .mt_cache and system folders sit in the library too, when that's the folder chosen.
+    private static bool IsShown(DirectoryInfo dir) => !dir.Name.StartsWith('.') && !dir.Attributes.HasFlag(FileAttributes.System);
+
+    private static string TitleOf(FileSystemInfo title) => title is FileInfo ? Path.GetFileNameWithoutExtension(title.Name) : title.Name;
+
+    private static bool Matches(FileSystemInfo title, string? query) =>
+        string.IsNullOrWhiteSpace(query) || TitleOf(title).Contains(query.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private static MangaSearchResult ToResult(FileSystemInfo title) => new(
+        SourceId: title.Name, Title: TitleOf(title), OriginalTitle: null, Description: null,
+        CoverUrl: CoverOf(title) ?? string.Empty,
+        Status: null, Year: null, LastChapter: null, AltTitles: [], IsAdult: false);
 
     // A manga folder's own timestamp only moves when a chapter folder is added or removed;
     // pages written into an existing chapter show on the chapter folder.
-    private static DateTime LastChange(DirectoryInfo dir)
+    private static DateTime LastChange(FileSystemInfo title)
     {
+        if (title is not DirectoryInfo dir) return title.LastWriteTimeUtc;
         try
         {
             return dir.EnumerateDirectories().Select(c => c.LastWriteTimeUtc)
@@ -120,48 +124,89 @@ public class LocalMangaSourceService : IMangaSourceService
     {
         var root = await RootAsync(ct);
         if (root == null) return null;
-        var dir = Path.Combine(root, sourceId);
-        if (!Directory.Exists(dir)) return null;
-        return new MangaSearchResult(sourceId, Path.GetFileName(dir), null, null,
-            FirstImageIn(dir) ?? string.Empty, null, null, null, [], false);
+        var path = Path.Combine(root, sourceId);
+        return Directory.Exists(path) ? ToResult(new DirectoryInfo(path))
+            : File.Exists(path) ? ToResult(new FileInfo(path)) : null;
     }
 
     public async Task<List<MangaChapterInfo>> GetChaptersAsync(string sourceId, string language = "en", CancellationToken ct = default)
     {
         var root = await RootAsync(ct);
         if (root == null) return [];
-        var dir = Path.Combine(root, sourceId);
-        if (!Directory.Exists(dir)) return [];
+        var path = Path.Combine(root, sourceId);
 
-        var chapters = new List<MangaChapterInfo>();
-        foreach (var chDir in Directory.EnumerateDirectories(dir))
+        var found = new List<(string Id, string Name, ChapterName Read, int Pages, DateTime Changed)>();
+        try
         {
-            var pages = CountImages(chDir);
-            if (pages == 0) continue;
-
-            var chName = Path.GetFileName(chDir);
-            var m = ChapterNum.Match(chName);
-            var numStr = m.Success ? m.Groups[1].Value : "";
-            double? sort = double.TryParse(numStr, System.Globalization.NumberStyles.Any,
-                System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
-
-            // Chapter SourceId is the relative "manga/chapter" path.
-            chapters.Add(new MangaChapterInfo(
-                $"{sourceId}/{chName}", numStr, sort, null, chName, "local", "Local", pages, null));
+            if (File.Exists(path)) AddArchive(new FileInfo(path), sourceId, null);
+            else if (Directory.Exists(path)) AddFolder(new DirectoryInfo(path), sourceId, null, depth: 0);
         }
-        return chapters.OrderBy(c => c.ChapterSort ?? double.MaxValue).ToList();
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Half a list would look as if the rest had been removed.
+            _logger.LogWarning(ex, "[LocalManga] Couldn't list the chapters of a title");
+            return [];
+        }
+
+        return ChapterOrder.Sort(found, c => c.Read.Volume, c => c.Read.Chapter, c => c.Name)
+            .Select(c => new MangaChapterInfo(
+                c.Id, c.Read.Number, c.Read.Chapter, c.Read.Volume is { } v ? ChapterName.Format(v) : null,
+                // The number is shown anyway; what's worth adding is the chapter's own title, or the whole name when there's no number.
+                c.Read.Chapter == null ? c.Name : c.Read.ChapterEnd != null ? c.Read.Label : c.Read.Title,
+                "local", "Local", c.Pages, c.Changed))
+            .ToList();
+
+        void Add(string id, string name, double? volume, int pages, DateTime changed)
+        {
+            var read = ChapterName.Parse(name);
+            found.Add((id, name, read.Volume == null && volume != null ? read with { Volume = volume } : read, pages, changed));
+        }
+
+        void AddFolder(DirectoryInfo dir, string id, double? volume, int depth)
+        {
+            var before = found.Count;
+            if (depth < 3)
+            {
+                foreach (var sub in dir.EnumerateDirectories().Where(IsShown))
+                    AddFolder(sub, $"{id}/{sub.Name}", depth == 0 ? null : volume ?? ChapterName.Parse(dir.Name).Volume, depth + 1);
+                foreach (var file in dir.EnumerateFiles().Where(f => ComicArchive.IsArchive(f.Name)))
+                    AddArchive(file, $"{id}/{file.Name}", depth == 0 ? null : volume ?? ChapterName.Parse(dir.Name).Volume);
+            }
+            var pages = CountImages(dir.FullName);
+            // A few images beside the chapters are the cover, not a chapter.
+            if (pages > 0 && (found.Count == before || pages > 3)) Add(id, dir.Name, volume, pages, dir.LastWriteTimeUtc);
+        }
+
+        void AddArchive(FileInfo file, string id, double? volume)
+        {
+            IReadOnlyList<ComicArchive.Part> parts;
+            try { parts = ComicArchive.Parts(file.FullName); }
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning("[LocalManga] {File} can't be opened: {Error}", file.Name, ex.Message);
+                return;
+            }
+            var name = Path.GetFileNameWithoutExtension(file.Name);
+            foreach (var part in parts)
+                Add(part.Folder.Length == 0 ? id : $"{id}{InArchive}{part.Folder}",
+                    part.Folder.Length == 0 ? name : part.Name,
+                    parts.Count > 1 ? volume ?? ChapterName.Parse(name).Volume : volume, part.Pages.Count, file.LastWriteTimeUtc);
+        }
     }
 
     public async Task<List<string>> GetPageUrlsAsync(string chapterSourceId, bool dataSaver = false, CancellationToken ct = default)
     {
         var root = await RootAsync(ct);
         if (root == null) return [];
-        var dir = Path.Combine(root, chapterSourceId);
-        if (!Directory.Exists(dir)) return [];
+        var cut = chapterSourceId.IndexOf(InArchive);
+        var path = Path.Combine(root, cut < 0 ? chapterSourceId : chapterSourceId[..cut]);
+        if (File.Exists(path))
+            return await Task.Run(() => ComicArchive.Unpack(path, cut < 0 ? "" : chapterSourceId[(cut + 1)..], UnpackDir), ct);
+        if (!Directory.Exists(path)) return [];
 
-        return Directory.EnumerateFiles(dir)
-            .Where(IsImage)
-            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+        // Pages 1, 2, 10 — by name alone, 10 came before 2.
+        return Directory.EnumerateFiles(path).Where(ComicArchive.IsPage)
+            .OrderBy(Path.GetFileName, NaturalComparer.Instance)
             .ToList(); // local file paths — AsyncImage loads these directly
     }
 
@@ -169,23 +214,23 @@ public class LocalMangaSourceService : IMangaSourceService
 
     // ── Helpers ─────────────────────────────────────────────────────
 
-    private static bool IsImage(string f) =>
-        ImageExts.Contains(Path.GetExtension(f).ToLowerInvariant());
-
     private static int CountImages(string dir)
     {
-        try { return Directory.EnumerateFiles(dir).Count(IsImage); }
+        try { return Directory.EnumerateFiles(dir).Count(ComicArchive.IsPage); }
         catch { return 0; }
     }
 
-    private static string? FirstImageIn(string dir)
+    private static string? CoverOf(FileSystemInfo title)
     {
+        if (title is FileInfo) return ComicArchive.Cover(title.FullName, UnpackDir);
         try
         {
-            return Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
-                .Where(IsImage)
-                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
-                .FirstOrDefault();
+            // The title's own image is its cover; otherwise the first page of the first chapter.
+            return Directory.EnumerateFiles(title.FullName).Where(ComicArchive.IsPage).OrderBy(Path.GetFileName, NaturalComparer.Instance).FirstOrDefault()
+                ?? Directory.EnumerateFiles(title.FullName, "*", SearchOption.AllDirectories).Where(ComicArchive.IsPage)
+                    .OrderBy(f => f, NaturalComparer.Instance).FirstOrDefault()
+                ?? Directory.EnumerateFiles(title.FullName, "*", SearchOption.AllDirectories).Where(ComicArchive.IsArchive)
+                    .OrderBy(f => f, NaturalComparer.Instance).Select(f => ComicArchive.Cover(f, UnpackDir)).FirstOrDefault();
         }
         catch { return null; }
     }

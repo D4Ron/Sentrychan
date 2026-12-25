@@ -188,8 +188,8 @@ public class MangaReaderViewModel : ViewModelBase
         ToggleModeCommand = ReactiveCommand.Create(() => SetMode(!IsLongStrip));
         SetPagedCommand   = ReactiveCommand.Create(() => SetMode(false));
         SetWebtoonCommand = ReactiveCommand.Create(() => SetMode(true));
-        NextChapterCommand = ReactiveCommand.CreateFromTask(() => GoToChapterAsync(_chapterIndex + 1, fromStart: true));
-        PrevChapterCommand = ReactiveCommand.CreateFromTask(() => GoToChapterAsync(_chapterIndex - 1, fromStart: true));
+        NextChapterCommand = ReactiveCommand.CreateFromTask(() => GoToChapterAsync(Step(+1), fromStart: true));
+        PrevChapterCommand = ReactiveCommand.CreateFromTask(() => GoToChapterAsync(Step(-1), fromStart: true));
         IncreaseFontCommand = ReactiveCommand.Create(() => SetFont(_novelFontSize + 1));
         DecreaseFontCommand = ReactiveCommand.Create(() => SetFont(_novelFontSize - 1));
         ZoomInCommand     = ReactiveCommand.Create(() => ZoomBy(0.25));
@@ -324,11 +324,8 @@ public class MangaReaderViewModel : ViewModelBase
             return null;
 
         var files = System.IO.Directory.EnumerateFiles(chapter.DownloadedPath)
-            .Where(f => f.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)
-                     || f.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)
-                     || f.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
-                     || f.EndsWith(".webp", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+            .Where(Sentrychan.Core.MangaLibrary.ComicArchive.IsPage)
+            .OrderBy(System.IO.Path.GetFileName, Sentrychan.Core.Vault.NaturalComparer.Instance)
             .ToList();
         return files.Count > 0 ? files : null;
     }
@@ -339,11 +336,11 @@ public class MangaReaderViewModel : ViewModelBase
         if (IsNovel)
         {
             await PersistAsync(markRead: true);
-            await GoToChapterAsync(_chapterIndex + 1, fromStart: true);
+            await GoToChapterAsync(Step(+1), fromStart: true);
             return;
         }
 
-        if (IsExternalOnly) { await GoToChapterAsync(_chapterIndex + 1, fromStart: true); return; }
+        if (IsExternalOnly) { await GoToChapterAsync(Step(+1), fromStart: true); return; }
 
         if (_pageIndex < Pages.Count - 1)
         {
@@ -354,17 +351,20 @@ public class MangaReaderViewModel : ViewModelBase
         {
             // Past the last page → mark read and roll into the next chapter.
             await PersistAsync(markRead: true);
-            await GoToChapterAsync(_chapterIndex + 1, fromStart: true);
+            await GoToChapterAsync(Step(+1), fromStart: true);
         }
     }
 
     private async Task PrevPageAsync()
     {
-        if (IsNovel) { await GoToChapterAsync(_chapterIndex - 1, fromStart: true); return; }
+        if (IsNovel) { await GoToChapterAsync(Step(-1), fromStart: true); return; }
 
         if (_pageIndex > 0) { PageIndex--; await PersistAsync(markRead: false); }
-        else await GoToChapterAsync(_chapterIndex - 1, fromStart: false);
+        else await GoToChapterAsync(Step(-1), fromStart: false);
     }
+
+    /// <summary>The next chapter by number: a source can list one several times, from different groups.</summary>
+    private int Step(int direction) => Sentrychan.Core.MangaLibrary.ChapterOrder.Step(_chapters, _chapterIndex, direction);
 
     private async Task GoToChapterAsync(int index, bool fromStart)
     {

@@ -297,6 +297,7 @@ public partial class MangaDetailViewModel : ViewModelBase
             }
             UpdateContinueState();
             UpdateDownloadSummary();
+            UpdateProgressText();
             RebuildVisible();
         });
     }
@@ -326,8 +327,15 @@ public partial class MangaDetailViewModel : ViewModelBase
         UpdateProgressText();
     }
 
+    private string? _missingText;
+    /// <summary>Chapters the source skips, so a jump in the story isn't a surprise halfway through.</summary>
+    public string? MissingText { get => _missingText; private set => this.RaiseAndSetIfChanged(ref _missingText, value); }
+
     private void UpdateProgressText()
     {
+        var missing = Manga.IsNovel ? null : Sentrychan.Core.MangaLibrary.ChapterOrder.Missing(Chapters.Select(c =>
+            (Sentrychan.Core.MangaLibrary.ChapterName.Parse(c.Chapter.Volume).Chapter, c.Chapter.ChapterSort, (double?)null)));
+        MissingText = missing == null ? null : $"Not at this source: {missing}";
         var read = Manga.LastReadChapter;
         var total = Manga.TotalChapters;
         ProgressText = total.HasValue

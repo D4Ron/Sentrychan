@@ -134,6 +134,7 @@ public class MangaSourceV1FallbackTests
     }
 }
 
+[Collection(EnvironmentCollection.Name)]
 public sealed class LocalMangaSourceTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("sentrychan-localmanga-").FullName;
@@ -203,6 +204,55 @@ public sealed class LocalMangaSourceTests : IDisposable
         filters.Find<SortFilter>("Sort by")!.State = new SortSelection(0, Ascending: false);
         var page = await s.SearchAsync("Title 1", 1, filters);
         Assert.Equal(["Title 12", "Title 11", "Title 10"], page.Items.Select(i => i.Title));
+    }
+
+    private void Page(params string[] relative)
+    {
+        foreach (var r in relative)
+        {
+            var path = Path.Combine(Manga, r.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "x");
+        }
+    }
+
+    [Fact]
+    public async Task Volume_folders_archives_and_a_cover_are_told_apart()
+    {
+        var s = Source(0);
+        Page("Saga/cover.jpg", "Saga/Vol 1/Ch 1/1.jpg", "Saga/Vol 1/Ch 1/10.jpg", "Saga/Vol 1/Ch 1/2.jpg",
+             "Saga/Vol 2/Ch 1/1.jpg", "Saga/Vol 1/Ch 2 - Home/1.jpg", ".cache/ab/1.jpg");
+        using (var zip = System.IO.Compression.ZipFile.Open(Path.Combine(Manga, "Saga", "Vol.2 Ch.2.cbz"), System.IO.Compression.ZipArchiveMode.Create))
+            using (var e = zip.CreateEntry("1.jpg").Open()) e.WriteByte(1);
+
+        Assert.Equal("Saga", Assert.Single((await s.GetPopularAsync(1)).Items).Title); // .cache isn't a title
+        var chapters = await s.GetChaptersAsync("Saga");
+        Assert.Equal([("1", "1"), ("1", "2"), ("2", "1"), ("2", "2")], chapters.Select(c => (c.Volume!, c.ChapterNumber)));
+        Assert.Equal("Home", chapters[1].Title);
+        Assert.Equal("Saga/Vol 1/Ch 1", chapters[0].SourceId);
+        Assert.Equal(["1.jpg", "2.jpg", "10.jpg"], (await s.GetPageUrlsAsync(chapters[0].SourceId)).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task A_title_can_be_one_story_or_one_archive()
+    {
+        var s = Source(0);
+        Page("Short/1.jpg", "Short/2.jpg");
+        using (var zip = System.IO.Compression.ZipFile.Open(Path.Combine(Manga, "Omnibus.cbz"), System.IO.Compression.ZipArchiveMode.Create))
+            foreach (var name in new[] { "Ch 1/1.jpg", "Ch 2/1.jpg", "Ch 10/1.jpg" })
+                using (var e = zip.CreateEntry(name).Open()) e.WriteByte(1);
+        // The unpacked pages go to the data folder.
+        var before = Environment.GetEnvironmentVariable(Sentrychan.Core.AppPaths.DataDirVariable);
+        Environment.SetEnvironmentVariable(Sentrychan.Core.AppPaths.DataDirVariable, Path.Combine(_root, "data"));
+        try
+        {
+            Assert.Equal(["Omnibus", "Short"], (await s.GetPopularAsync(1)).Items.Select(i => i.Title));
+            Assert.Equal(("Short", 2), (await s.GetChaptersAsync("Short")).Select(c => (c.Title!, c.Pages)).Single());
+            var parts = await s.GetChaptersAsync("Omnibus.cbz");
+            Assert.Equal(["1", "2", "10"], parts.Select(c => c.ChapterNumber));
+            Assert.Single(await s.GetPageUrlsAsync(parts[2].SourceId));
+        }
+        finally { Environment.SetEnvironmentVariable(Sentrychan.Core.AppPaths.DataDirVariable, before); }
     }
 }
 

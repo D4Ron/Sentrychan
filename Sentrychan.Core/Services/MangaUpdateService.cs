@@ -51,22 +51,23 @@ public class MangaUpdateService
                 if (infos.Count == 0) continue;
 
                 var knownIds = manga.Chapters.Select(c => c.SourceId).ToHashSet();
-                var newOnes  = infos.Where(i => !knownIds.Contains(i.SourceId)).ToList();
+                var newOnes  = MangaService.NewChapters(manga.Chapters, infos);
 
                 // Only alert when this isn't the first time we've seen the manga's
                 // chapters — the initial sync isn't "new chapters".
                 bool hadChaptersBefore = manga.Chapters.Count > 0;
 
-                if (newOnes.Count > 0)
+                // Ids that changed are worth a sync too, without being news.
+                if (infos.Any(i => !knownIds.Contains(i.SourceId)))
                 {
                     await _mangaService.SyncChaptersAsync(manga.Id, infos, ct);
-                    if (hadChaptersBefore)
+                    if (hadChaptersBefore && newOnes.Count > 0)
                     {
                         withNew++;
                         var latest = newOnes.OrderByDescending(c => c.ChapterSort ?? double.MinValue).First();
                         var msg = newOnes.Count == 1
-                            ? $"Chapter {latest.ChapterNumber} is available"
-                            : $"{newOnes.Count} new chapters (up to {latest.ChapterNumber})";
+                            ? $"{(latest.ChapterSort != null ? $"Chapter {latest.ChapterNumber}" : latest.Title ?? "A chapter")} is available"
+                            : $"{newOnes.Count} new chapters{(latest.ChapterSort != null ? $" (up to {latest.ChapterNumber})" : "")}";
                         updates.Add(($"New chapter — {manga.Title}", msg));
                         _logger.LogInformation("[MangaUpdate] {Title}: {N} new chapters", manga.Title, newOnes.Count);
                     }

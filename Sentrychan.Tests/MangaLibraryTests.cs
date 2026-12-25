@@ -50,6 +50,60 @@ public sealed class MangaLibraryServiceTests : IDisposable
         (await _manga.GetByIdAsync(mangaId))!.Chapters.OrderBy(c => c.ChapterSort).ToList();
 
     [Fact]
+    public async Task A_chapter_whose_id_changed_keeps_what_was_read_and_is_not_news()
+    {
+        var m = await AddAsync("Moved", 8);
+        var old = await ChaptersAsync(m.Id);
+        await _manga.SaveReadingPositionAsync(old[2].Id, 7, markRead: true);
+
+        // The site was rebuilt: every id is new, and there's one new chapter.
+        var listed = Enumerable.Range(1, 9).Select(i => Info(i) with { SourceId = $"new-{i}" }).ToList();
+        Assert.Equal("new-9", Assert.Single(MangaService.NewChapters(old, listed)).SourceId);
+        await _manga.SyncChaptersAsync(m.Id, listed);
+
+        var now = await ChaptersAsync(m.Id);
+        Assert.Equal(old.Select(c => c.Id), now.Take(8).Select(c => c.Id));
+        Assert.Equal("new-3", now[2].SourceId);
+        Assert.True(now[2].IsRead);
+        Assert.Equal(9d, Assert.Single(now, c => c.FetchedAt != null).ChapterSort);
+    }
+
+    [Fact]
+    public async Task Another_groups_version_is_listed_but_is_not_news()
+    {
+        var m = await AddAsync("Twice", 3);
+        await _manga.SyncChaptersAsync(m.Id, [Info(1), Info(2), Info(3), Info(3) with { SourceId = "c3b", ScanlationGroup = "Other" }]);
+        var now = await ChaptersAsync(m.Id);
+        Assert.Equal(4, now.Count);
+        Assert.All(now, c => Assert.Null(c.FetchedAt));
+    }
+
+    [Fact]
+    public async Task A_list_cut_short_or_empty_removes_nothing()
+    {
+        var m = await AddAsync("Flaky", 10);
+        Assert.Equal(10, (await _manga.SyncChaptersAsync(m.Id, [])).Count);
+        await _manga.SyncChaptersAsync(m.Id, [Info(1), Info(2)]);
+        Assert.Equal(10, (await ChaptersAsync(m.Id)).Count);
+        Assert.Equal(10, (await _manga.GetByIdAsync(m.Id))!.TotalChapters);
+        // One chapter taken down is believed.
+        await _manga.SyncChaptersAsync(m.Id, Enumerable.Range(1, 9).Select(i => Info(i)));
+        Assert.Equal(9, (await ChaptersAsync(m.Id)).Count);
+    }
+
+    [Fact]
+    public async Task A_source_that_sends_only_a_name_still_gets_numbers()
+    {
+        var m = await AddAsync("Named", 0);
+        await _manga.SyncChaptersAsync(m.Id, [
+            new("a", "Vol. 2 Ch. 15 - Home", null, null, null, "en", null, 1, null),
+            new("b", "", null, null, "Notice about 3 things", "en", null, 1, null)]);
+        var now = await ChaptersAsync(m.Id);
+        Assert.Equal(("15", 15d, "2"), now.Where(c => c.SourceId == "a").Select(c => (c.ChapterNumber, c.ChapterSort!.Value, c.Volume!)).Single());
+        Assert.Null(now.Single(c => c.SourceId == "b").ChapterSort);
+    }
+
+    [Fact]
     public async Task Categories_are_created_renamed_reordered_and_deleted()
     {
         var a = await _lib.CreateCategoryAsync("Reading");
