@@ -499,7 +499,7 @@ public static class Program
 
             // Vault images (downloaded adult chapters) are decrypted in memory on display.
             var vaultService = host.Services.GetRequiredService<Sentrychan.Core.Vault.VaultService>();
-            Sentrychan.UI.Controls.AsyncImage.VaultReader = id => vaultService.ReadAllAsync(id);
+            Sentrychan.UI.Controls.AsyncImage.VaultReader = id => vaultService.ReadImageAsync(id);
 
             host.StartAsync().GetAwaiter().GetResult();
 

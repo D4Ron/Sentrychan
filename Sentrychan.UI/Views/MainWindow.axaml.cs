@@ -55,6 +55,12 @@ public partial class MainWindow : Window
                 await vm.AddOwnTorrentsAsync(torrents);
                 return;
             }
+            if (vm is { IsShowingVault: true, VaultVm: { } vaultPage })
+            {
+                e.Handled = true;
+                await vaultPage.AddPathsAsync(paths);
+                return;
+            }
             if (!SourcesFileActions.LooksLikeSources(paths))
             {
                 vm.ShowToast("Nothing to import", "Drop a torrent, a sources file, a source pack (.dll), or the folder one was unpacked to.");

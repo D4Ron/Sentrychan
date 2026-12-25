@@ -1,0 +1,41 @@
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Sentrychan.UI.Controls"
+        xmlns:vm="using:Sentrychan.UI.ViewModels"
+        x:Class="Sentrychan.UI.Views.Dialogs.CleanupDialog"
+        x:DataType="vm:CleanupViewModel"
+        Title="Clean up"
+        Width="680" Height="600" MinWidth="480" MinHeight="360">
+    <Grid RowDefinitions="Auto,*,Auto" Margin="22,16,22,20" RowSpacing="12">
+        <TextBlock Classes="hint" Text="What's ticked can go without losing anything. The rest is yours to decide. Your episodes are never touched."/>
+
+        <Panel Grid.Row="1">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding Rows}" Margin="0,0,14,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CleanupRowVm">
+                            <Border Classes="row" Margin="0,0,0,8" ToolTip.Tip="{Binding Examples}">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                    <CheckBox IsChecked="{Binding Selected}" VerticalAlignment="Top" MinWidth="0" AutomationProperties.Name="{Binding Title}"/>
+                                    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Title}" FontWeight="Bold" TextWrapping="Wrap"/>
+                                        <TextBlock Classes="hint" Text="{Binding Explanation}"/>
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2" Classes="pixel" Text="{Binding Amount}" VerticalAlignment="Top" Margin="0,6,0,0"/>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+            <controls:SentryState IsVisible="{Binding IsClean}" Pose="Sleep" Title="Nothing to clean up" Text="Everything here is in use."/>
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" VerticalAlignment="Top"/>
+        </Panel>
+
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+            <TextBlock Text="{Binding Status}" Classes="hint" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Classes="ghost" Content="Close" Click="OnClose"/>
+            <Button Grid.Column="2" Classes="accent" Content="{Binding CleanText}" Command="{Binding CleanCommand}"/>
+        </Grid>
+    </Grid>
+</controls:AppDialog>

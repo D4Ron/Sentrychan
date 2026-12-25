@@ -6,10 +6,12 @@ using Microsoft.Extensions.DependencyInjection;
 using ReactiveUI;
 using Sentrychan.Core.Data;
 using Sentrychan.Core.Interfaces;
+using Sentrychan.Core.MangaLibrary;
 using Sentrychan.Core.Models;
 using Sentrychan.Core.Services;
 using Sentrychan.Core.Vault;
 using Sentrychan.UI.Services;
+using Sentrychan.UI.Views.Dialogs;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -24,9 +26,26 @@ namespace Sentrychan.UI.ViewModels;
 
 public sealed class VaultItemVm : ViewModelBase
 {
-    public VaultItemVm(VaultEntry entry) => Entry = entry;
+    public VaultItemVm(VaultEntry entry, VaultViewModel owner) => (Entry, Owner) = (entry, owner);
 
     public VaultEntry Entry { get; }
+    /// <summary>The page, for the commands in this row's menu: a menu opens outside the page's tree.</summary>
+    public VaultViewModel Owner { get; }
+
+    private string? _thumbUrl;
+    /// <summary>The still kept in the vault, or null until there is one.</summary>
+    public string? ThumbUrl { get => _thumbUrl; private set => this.RaiseAndSetIfChanged(ref _thumbUrl, value); }
+    public void StillMade()
+    {
+        ThumbUrl = Controls.AsyncImage.VaultScheme + VaultService.ThumbnailPrefix + Entry.Id + ".jpg";
+        this.RaisePropertyChanged(nameof(Details)); // the length is known now too
+    }
+
+    public bool IsFinished => Entry.DurationSeconds > 0 && Entry.PositionSeconds >= Entry.DurationSeconds - 30;
+    public bool IsStarted => Entry.PositionSeconds > 0 && !IsFinished;
+    public double Percent => Entry.DurationSeconds > 0 ? Math.Clamp(Entry.PositionSeconds / Entry.DurationSeconds * 100, 0, 100) : 0;
+    public string MarkText => IsFinished ? "Mark as not watched" : "Mark as watched";
+    public string PlayText => IsStarted ? "Go on" : "Play";
     public string Title => Entry.Title;
     public string Details
     {
@@ -34,24 +53,38 @@ public sealed class VaultItemVm : ViewModelBase
         {
             var parts = new List<string> { VaultService.FormatSize(Entry.Size), Entry.AddedAt.ToLocalTime().ToString("d MMM yyyy") };
             if (Entry.DurationSeconds > 0 && Entry.PositionSeconds > 0)
-                parts.Add(Entry.PositionSeconds >= Entry.DurationSeconds - 30
+                parts.Add(IsFinished
                     ? "watched"
                     : $"{Entry.PositionSeconds / Entry.DurationSeconds:P0} watched");
             return string.Join("  ·  ", parts);
         }
     }
-
-    private bool _confirmingDelete;
-    public bool ConfirmingDelete { get => _confirmingDelete; set => this.RaiseAndSetIfChanged(ref _confirmingDelete, value); }
 }
 
 /// <summary>One chapter or imported album: a collection of encrypted pages.</summary>
 public sealed class VaultAlbumVm : ViewModelBase
 {
+    public required VaultViewModel Owner { get; init; }
     public required string Key { get; init; }
     public required string Title { get; init; }
     public required string Group { get; init; }
+
+    /// <summary>What the name says it is: "[Group] Title v02 c015" reads as "Volume 2, Chapter 15".</summary>
+    public ChapterName Read { get; init; } = new();
+    public string ShownTitle => Read is { IsMarked: true, Label: { } label } ? Read.Title is { } own ? $"{label}: {own}" : label : Title;
     public double? Sort { get; init; }
+    public double? Volume { get; init; }
+    public DateTime? OpenedAt { get; init; }
+
+    /// <summary>Imported by the user, so theirs to name. A downloaded chapter goes by its title in the library.</summary>
+    public bool IsImported => ChapterId == null && Key.StartsWith("album-", StringComparison.Ordinal);
+    public bool IsRead { get; init; }
+    public bool IsFinished => IsRead || (LastPage > 0 && LastPage + 1 >= PageCount) || (PageCount == 1 && OpenedAt != null);
+    public bool CanMark => IsImported && PageCount > 1;
+    public bool IsStarted => LastPage > 0 && !IsFinished;
+    public double Percent => PageCount > 1 ? LastPage * 100.0 / (PageCount - 1) : 0;
+    public string MarkText => IsFinished ? "Mark as not read" : "Mark as read";
+    public string ReadText => IsStarted ? "Go on" : "Read";
     public int PageCount { get; init; }
     public long Size { get; init; }
     public int LastPage { get; init; }
@@ -80,27 +113,62 @@ public sealed class VaultAlbumVm : ViewModelBase
     {
         get
         {
-            var read = LastPage <= 0 ? ""
-                : LastPage + 1 >= PageCount ? "  ·  finished"
+            var read = IsFinished ? "  ·  finished"
+                : LastPage <= 0 ? ""
                 : $"  ·  page {LastPage + 1} of {PageCount}";
             var pages = ExpectedPages > PageCount ? $"{PageCount} of {ExpectedPages} pages" : $"{PageCount} page{(PageCount == 1 ? "" : "s")}";
             return $"{pages}  ·  {VaultService.FormatSize(Size)}{read}";
         }
     }
-
-    private bool _confirmingDelete;
-    public bool ConfirmingDelete { get => _confirmingDelete; set => this.RaiseAndSetIfChanged(ref _confirmingDelete, value); }
 }
 
 /// <summary>The albums of one title (or one imported folder).</summary>
 public sealed class VaultGroupVm : ViewModelBase
 {
+    // Every cover is decrypted to be shown, so a title with hundreds of chapters starts with a few.
+    private const int First = 12;
+
+    public required VaultViewModel Owner { get; init; }
     public required string Name { get; init; }
     public List<VaultAlbumVm> Albums { get; init; } = [];
-    public string Details => $"{Albums.Count} {(Albums.Count == 1 ? "item" : "items")}  ·  {VaultService.FormatSize(Albums.Sum(a => a.Size))}";
+    public string Details
+    {
+        get
+        {
+            var finished = Albums.Count(a => a.IsFinished);
+            return $"{Albums.Count} {(Albums.Count == 1 ? "item" : "items")}  ·  {VaultService.FormatSize(Albums.Sum(a => a.Size))}"
+                   + (finished > 0 ? $"  ·  {finished} finished" : "");
+        }
+    }
 
-    private bool _confirmingDelete;
-    public bool ConfirmingDelete { get => _confirmingDelete; set => this.RaiseAndSetIfChanged(ref _confirmingDelete, value); }
+    /// <summary>Chapters missing between the first and the last.</summary>
+    public string? Missing => ChapterOrder.Missing(Albums.Where(a => !a.IsImported || a.Read.IsMarked)
+        .Select(a => (a.Volume, a.Sort < 0 ? null : a.Sort, a.Read.ChapterEnd))) is { } gaps ? $"Missing chapters {gaps}" : null;
+
+    public bool CanRename => Albums.Any(a => a.IsImported);
+    public bool HasFinished => Albums.Any(a => a.IsFinished);
+
+    private bool _showsAll;
+    public bool ShowsAll
+    {
+        get => _showsAll;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _showsAll, value);
+            this.RaisePropertyChanged(nameof(Shown));
+            this.RaisePropertyChanged(nameof(MoreText));
+        }
+    }
+    public IReadOnlyList<VaultAlbumVm> Shown => _showsAll || Albums.Count <= First ? Albums : FromPlace();
+    public bool HasMore => Albums.Count > First;
+    public string MoreText => _showsAll ? "Show fewer" : $"Show all {Albums.Count}";
+
+    // The few that are shown are the ones to read next, not always the first.
+    private List<VaultAlbumVm> FromPlace()
+    {
+        var at = Albums.FindLastIndex(a => a.IsStarted || a.IsFinished);
+        return Albums.Skip(Math.Clamp(at, 0, Albums.Count - First)).Take(First).ToList();
+    }
 }
 
 /// <summary>
@@ -108,7 +176,7 @@ public sealed class VaultGroupVm : ViewModelBase
 /// manga, the import of media already on disk, and the controls that keep secret mode
 /// private — the unlock code, the key backup, and the image-cache purge.
 /// </summary>
-public sealed class VaultViewModel : ViewModelBase
+public sealed partial class VaultViewModel : ViewModelBase
 {
     private readonly Action<string, string> _toast;
     private readonly VaultService? _vault;
@@ -119,19 +187,16 @@ public sealed class VaultViewModel : ViewModelBase
     /// <summary>Opens a library chapter (manga id, chapter id) in the normal reader.</summary>
     public Func<int, int, Task<bool>>? OpenLibraryChapter { get; set; }
 
-    public VaultViewModel(Action<string, string> toast)
+    public VaultViewModel(Action<string, string> toast, VaultService? vault = null)
     {
         _toast = toast;
-        _vault = App.Services?.GetService<VaultService>();
+        _vault = vault ?? App.Services?.GetService<VaultService>();
 
         PlayCommand          = ReactiveCommand.CreateFromTask<VaultItemVm>(PlayAsync);
         DeleteCommand        = ReactiveCommand.CreateFromTask<VaultItemVm>(DeleteAsync);
-        CancelDeleteCommand  = ReactiveCommand.Create<VaultItemVm>(i => i.ConfirmingDelete = false);
         ReadAlbumCommand     = ReactiveCommand.CreateFromTask<VaultAlbumVm>(ReadAlbumAsync);
         DeleteAlbumCommand   = ReactiveCommand.CreateFromTask<VaultAlbumVm>(DeleteAlbumAsync);
-        CancelDeleteAlbumCommand = ReactiveCommand.Create<VaultAlbumVm>(a => a.ConfirmingDelete = false);
         DeleteGroupCommand   = ReactiveCommand.CreateFromTask<VaultGroupVm>(DeleteGroupAsync);
-        CancelDeleteGroupCommand = ReactiveCommand.Create<VaultGroupVm>(g => g.ConfirmingDelete = false);
         AddFolderCommand     = ReactiveCommand.CreateFromTask(AddFolderAsync);
         AddFilesCommand      = ReactiveCommand.CreateFromTask(AddFilesAsync);
         ConfirmImportCommand = ReactiveCommand.CreateFromTask(ImportAsync);
@@ -146,6 +211,7 @@ public sealed class VaultViewModel : ViewModelBase
 
         this.WhenAnyValue(x => x.Filter).Skip(1).Throttle(TimeSpan.FromMilliseconds(200))
             .ObserveOn(RxApp.MainThreadScheduler).Subscribe(_ => ApplyFilter());
+        this.WhenAnyValue(x => x.SortBy, x => x.UnfinishedOnly).Skip(1).Subscribe(_ => ApplyFilter());
     }
 
     public ObservableCollection<VaultItemVm> Videos { get; } = new();
@@ -155,7 +221,7 @@ public sealed class VaultViewModel : ViewModelBase
     private List<VaultGroupVm> _allGroups = [];
 
     private int _selectedTab;
-    /// <summary>0 Videos · 1 Manga &amp; images · 2 Privacy.</summary>
+    /// <summary>0 Videos · 1 Manga &amp; images · 2 Upkeep · 3 Privacy.</summary>
     public int SelectedTab { get => _selectedTab; set => this.RaiseAndSetIfChanged(ref _selectedTab, value); }
 
     private string _filter = string.Empty;
@@ -193,7 +259,8 @@ public sealed class VaultViewModel : ViewModelBase
     public bool NoAlbums => !IsUnavailable && _allGroups.Count == 0;
     public bool HasVideos => _allVideos.Count > 0;
     public bool HasAlbums => _allGroups.Count > 0;
-    public bool NoFilterMatch => (_allVideos.Count > 0 || _allGroups.Count > 0) && Videos.Count == 0 && Groups.Count == 0;
+    public bool NoVideoMatch => _allVideos.Count > 0 && Videos.Count == 0;
+    public bool NoFilterMatch => _allGroups.Count > 0 && Groups.Count == 0;
 
     public bool UsingBuiltInCode => !SecretPin.IsSet;
 
@@ -208,12 +275,9 @@ public sealed class VaultViewModel : ViewModelBase
 
     public ReactiveCommand<VaultItemVm, Unit> PlayCommand { get; }
     public ReactiveCommand<VaultItemVm, Unit> DeleteCommand { get; }
-    public ReactiveCommand<VaultItemVm, Unit> CancelDeleteCommand { get; }
     public ReactiveCommand<VaultAlbumVm, Unit> ReadAlbumCommand { get; }
     public ReactiveCommand<VaultAlbumVm, Unit> DeleteAlbumCommand { get; }
-    public ReactiveCommand<VaultAlbumVm, Unit> CancelDeleteAlbumCommand { get; }
     public ReactiveCommand<VaultGroupVm, Unit> DeleteGroupCommand { get; }
-    public ReactiveCommand<VaultGroupVm, Unit> CancelDeleteGroupCommand { get; }
     public ReactiveCommand<Unit, Unit> AddFolderCommand { get; }
     public ReactiveCommand<Unit, Unit> AddFilesCommand { get; }
     public ReactiveCommand<Unit, Unit> ConfirmImportCommand { get; }
@@ -257,19 +321,23 @@ public sealed class VaultViewModel : ViewModelBase
         var all = _vault.Entries;
 
         _allVideos = all.Where(e => e.Kind == VaultKind.Video && !AiContent.Hides(e.Title))
-            .OrderBy(e => e.Title, NaturalComparer.Instance)
-            .Select(e => new VaultItemVm(e)).ToList();
+            .Select(e => new VaultItemVm(e, this)).ToList();
 
+        foreach (var v in _allVideos.Where(v => _vault.HasThumbnail(v.Entry.Id))) v.StillMade();
+
+        // Loading again (after a delete, or coming back from the reader) keeps open what was open.
+        var open = _allGroups.Where(g => g.ShowsAll).Select(g => g.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var albums = await BuildAlbumsAsync(all);
         _allGroups = albums
             .Where(a => !AiContent.Hides(a.Title) && !AiContent.Hides(a.Group))
             .GroupBy(a => a.Group, StringComparer.OrdinalIgnoreCase)
             .Select(g => new VaultGroupVm
             {
+                Owner = this,
                 Name = g.Key,
-                Albums = g.OrderBy(a => a.Sort ?? double.MaxValue).ThenBy(a => a.Title, NaturalComparer.Instance).ToList(),
+                Albums = ChapterOrder.Sort(g, a => a.Volume, a => a.Sort, a => a.Title),
+                ShowsAll = open.Contains(g.Key),
             })
-            .OrderByDescending(g => g.Albums.Max(a => a.AddedAt))
             .ToList();
 
         ApplyFilter();
@@ -281,7 +349,12 @@ public sealed class VaultViewModel : ViewModelBase
 
         VideosHeader = _allVideos.Count > 0 ? $"Videos · {_allVideos.Count}" : "Videos";
         MangaHeader = albums.Count > 0 ? $"Manga & images · {albums.Count}" : "Manga & images";
-        Summary = $"{VaultService.FormatSize(all.Sum(e => e.Size))} encrypted  ·  opens only on this PC, for this Windows account";
+        Summary = $"{VaultService.FormatSize(all.Sum(e => e.Size))} encrypted"
+                  + (_vault.FreeBytes() is { } free ? $"  ·  {VaultService.FormatSize(free)} free on its drive" : "")
+                  + "  ·  opens only on this PC, for this account";
+        NeedsKeyBackup = all.Count > 0 && _vault.KeyBackedUpAt == null;
+        UpdatePlaces();
+        StartThumbnails();
 
         // Land on whatever has content, the first time.
         if (!_tabChosen && _allVideos.Count == 0 && albums.Count > 0) SelectedTab = 1;
@@ -370,12 +443,20 @@ public sealed class VaultViewModel : ViewModelBase
             }
 
             var first = pages[0];
+            var read = ChapterName.Parse(info?.Title);
+            var imported = keyId == null;
             list.Add(new VaultAlbumVm
             {
+                Owner = this,
                 Key = key,
                 Title = info?.Title ?? "Untitled",
                 Group = info?.Group ?? "Other",
-                Sort = info?.Sort,
+                Read = read,
+                // Read from the name each time: albums imported earlier were numbered by the first number in it.
+                Sort = imported ? read.Chapter ?? (info?.Sort < 0 ? info.Sort : null) : info?.Sort,
+                Volume = read.Volume ?? info?.Volume,
+                OpenedAt = info?.OpenedAt,
+                IsRead = lib?.Chapter.IsRead == true,
                 PageCount = pages.Count,
                 ExpectedPages = info?.ExpectedPages ?? (lib is { Chapter.Pages: > 0 } lp ? lp.Chapter.Pages : null),
                 DownloadUnfinished = lib is { } lc && string.IsNullOrEmpty(lc.Chapter.DownloadedPath),
@@ -393,20 +474,35 @@ public sealed class VaultViewModel : ViewModelBase
 
     private void ApplyFilter()
     {
-        var q = Filter?.Trim() ?? "";
-        bool Match(string s) => q.Length == 0 || s.Contains(q, StringComparison.OrdinalIgnoreCase);
+        var words = (Filter ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        bool Match(string s) => words.All(w => s.Contains(w, StringComparison.OrdinalIgnoreCase));
 
         Videos.Clear();
-        foreach (var v in _allVideos.Where(v => Match(v.Title))) Videos.Add(v);
+        foreach (var v in Sorted(_allVideos.Where(v => Match(v.Title) && !(UnfinishedOnly && v.IsFinished)),
+                     v => v.Title, v => v.Entry.AddedAt, v => v.Entry.OpenedAt, v => v.Entry.Size)) Videos.Add(v);
 
         Groups.Clear();
-        foreach (var g in _allGroups)
+        foreach (var g in Sorted(_allGroups, g => g.Name, g => g.Albums.Max(a => a.AddedAt), g => g.Albums.Max(a => a.OpenedAt), g => g.Albums.Sum(a => a.Size)))
         {
-            if (Match(g.Name)) { Groups.Add(g); continue; }
-            var hits = g.Albums.Where(a => Match(a.Title)).ToList();
-            if (hits.Count > 0) Groups.Add(new VaultGroupVm { Name = g.Name, Albums = hits });
+            // The title's name counts for each of its chapters: "saga 12" finds chapter 12 of Saga.
+            var hits = g.Albums.Where(a => (Match(g.Name) || Match($"{g.Name} {a.Title} {a.ShownTitle}")) && !(UnfinishedOnly && a.IsFinished)).ToList();
+            if (hits.Count == g.Albums.Count) Groups.Add(g);
+            else if (hits.Count > 0) Groups.Add(new VaultGroupVm { Owner = this, Name = g.Name, Albums = hits });
         }
+        this.RaisePropertyChanged(nameof(NoVideoMatch));
         this.RaisePropertyChanged(nameof(NoFilterMatch));
+    }
+
+    private IEnumerable<T> Sorted<T>(IEnumerable<T> items, Func<T, string> name, Func<T, DateTime> added, Func<T, DateTime?> opened, Func<T, long> size)
+    {
+        var byName = items.OrderBy(name, NaturalComparer.Instance);
+        return SortBy switch
+        {
+            SortNewest => byName.OrderByDescending(added),
+            SortOpened => byName.OrderByDescending(i => opened(i) ?? DateTime.MinValue),
+            SortLargest => byName.OrderByDescending(size),
+            _ => byName,
+        };
     }
 
     // ── Videos ────────────────────────────────────────────────────────
@@ -421,56 +517,51 @@ public sealed class VaultViewModel : ViewModelBase
 
     private async Task DeleteAsync(VaultItemVm item)
     {
-        if (_vault == null) return;
-        if (!item.ConfirmingDelete) { item.ConfirmingDelete = true; return; }
-        await _vault.RemoveAsync(item.Entry.Id);
-        await LoadAsync();
+        if (_vault == null || !await Confirm($"Delete “{item.Title}”?", "It's removed from the vault for good. There's no Recycle Bin for the vault.", "Delete for good")) return;
+        await ChangeAsync(() => _vault.RemoveAsync(item.Entry.Id));
     }
 
     // ── Manga & images ────────────────────────────────────────────────
 
     private async Task ReadAlbumAsync(VaultAlbumVm album)
     {
+        if (_vault != null) await _vault.TouchAsync(album.Key);
         // A chapter of a title still in the library opens like any chapter: progress is
         // tracked and the reader flows on into the next one.
         if (album.MangaId is { } mangaId && album.ChapterId is { } chapterId && OpenLibraryChapter != null
             && await OpenLibraryChapter(mangaId, chapterId))
             return;
 
-        var group = _allGroups.FirstOrDefault(g => g.Albums.Contains(album));
+        var group = _allGroups.FirstOrDefault(g => g.Albums.Any(a => a.Key == album.Key));
         var albums = group?.Albums ?? [album];
-        if (OpenAlbums != null) await OpenAlbums(albums, albums.IndexOf(album));
+        if (OpenAlbums != null) await OpenAlbums(albums, albums.FindIndex(a => a.Key == album.Key));
     }
 
     private async Task DeleteAlbumAsync(VaultAlbumVm album)
     {
-        if (_vault == null) return;
-        if (!album.ConfirmingDelete) { album.ConfirmingDelete = true; return; }
-        await RemoveAlbumAsync(album);
-        await LoadAsync();
+        if (!await Confirm($"Delete “{album.ShownTitle}”?", $"{album.Group}, {album.PageCount} pages. It's removed from the vault for good.", "Delete for good")) return;
+        await ChangeAsync(() => RemoveAlbumsAsync([album]));
     }
 
     private async Task DeleteGroupAsync(VaultGroupVm group)
     {
-        if (_vault == null) return;
-        if (!group.ConfirmingDelete) { group.ConfirmingDelete = true; return; }
-        IsBusy = true;
-        try { foreach (var a in group.Albums) await RemoveAlbumAsync(a); }
-        finally { IsBusy = false; }
-        Status = $"Deleted {group.Albums.Count} item(s).";
-        await LoadAsync();
+        // A search narrows the group to what matches, and only that goes.
+        if (!await Confirm($"Delete all {group.Albums.Count} of “{group.Name}”?",
+                $"{VaultService.FormatSize(group.Albums.Sum(a => a.Size))}. They're removed from the vault for good.", "Delete them for good")) return;
+        if (await ChangeAsync(() => RemoveAlbumsAsync(group.Albums))) Status = $"Deleted {group.Albums.Count} from “{group.Name}”.";
     }
 
-    private async Task RemoveAlbumAsync(VaultAlbumVm album)
+    private async Task RemoveAlbumsAsync(IReadOnlyList<VaultAlbumVm> albums)
     {
+        var downloads = App.Services?.GetService<IMangaDownloadService>();
         // A library chapter also forgets it was downloaded, so its row offers Download again.
-        if (album.ChapterId is { } id && App.Services?.GetService<IMangaDownloadService>() is { } downloads)
-            await downloads.DeleteChapterDownloadAsync(new MangaChapter
+        foreach (var album in albums.Where(a => a.ChapterId != null && downloads != null))
+            await downloads!.DeleteChapterDownloadAsync(new MangaChapter
             {
-                Id = id, DownloadedPath = MangaDownloadService.VaultPathPrefix + album.Key,
+                Id = album.ChapterId!.Value, DownloadedPath = MangaDownloadService.VaultPathPrefix + album.Key,
             });
-        else
-            await _vault!.RemoveCollectionAsync(album.Key);
+        var rest = albums.Where(a => a.ChapterId == null || downloads == null).Select(a => a.Key).ToList();
+        if (rest.Count > 0) await _vault!.RemoveManyAsync([], rest);
     }
 
     // ── Importing ─────────────────────────────────────────────────────
@@ -483,6 +574,7 @@ public sealed class VaultViewModel : ViewModelBase
         {
             this.RaiseAndSetIfChanged(ref _pendingPlan, value);
             this.RaisePropertyChanged(nameof(HasPlan));
+            this.RaisePropertyChanged(nameof(CanNamePlan));
         }
     }
     public bool HasPlan => _pendingPlan != null;
@@ -504,6 +596,18 @@ public sealed class VaultViewModel : ViewModelBase
 
     private string _importProgress = string.Empty;
     public string ImportProgress { get => _importProgress; set => this.RaiseAndSetIfChanged(ref _importProgress, value); }
+
+    private double _importPercent;
+    public double ImportPercent { get => _importPercent; set => this.RaiseAndSetIfChanged(ref _importPercent, value); }
+
+    private string _planNotes = string.Empty;
+    /// <summary>What's in the picked folder but won't be imported, and why.</summary>
+    public string PlanNotes { get => _planNotes; set => this.RaiseAndSetIfChanged(ref _planNotes, value); }
+
+    private string _planGroup = string.Empty;
+    /// <summary>The title the albums will be listed under; can be changed before importing when there's one.</summary>
+    public string PlanGroup { get => _planGroup; set => this.RaiseAndSetIfChanged(ref _planGroup, value); }
+    public bool CanNamePlan => _pendingPlan is { Albums.Count: > 0 } p && p.Albums.Select(a => a.Group).Distinct().Count() == 1;
 
     private CancellationTokenSource? _importCts;
 
@@ -531,19 +635,29 @@ public sealed class VaultViewModel : ViewModelBase
         var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
             Title = "Choose a folder to move into the vault",
-            AllowMultiple = false,
+            AllowMultiple = true,
         });
-        if (folders.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
+        await PlanAsync(folders.Select(f => f.TryGetLocalPath()).OfType<string>().ToList());
+    }
 
-        await _vault.EnsureReadyAsync();
+    /// <summary>Folders and files dropped on the page.</summary>
+    public async Task AddPathsAsync(IReadOnlyList<string> paths)
+    {
+        if (_vault == null || IsImporting || !await CanImportAsync()) return;
+        await PlanAsync(paths);
+    }
+
+    private async Task PlanAsync(IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 0) return;
         IsBusy = true;
-        Status = "Looking through the folder…";
+        Status = "Looking through it…";
         try
         {
-            var plan = await Task.Run(() => new VaultImporter(_vault).PlanFolder(path));
-            await ShowPlanAsync(plan, Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar)));
+            var plan = await Task.Run(() => new VaultImporter(_vault!).PlanPaths(paths));
+            await ShowPlanAsync(plan, paths.Count == 1 && Directory.Exists(paths[0]) ? Path.GetFileName(paths[0].TrimEnd(Path.DirectorySeparatorChar)) : null);
         }
-        catch (Exception ex) { Status = $"Couldn't read that folder: {ex.Message}"; }
+        catch (Exception ex) { Status = $"Couldn't read that: {ex.Message}"; }
         finally { IsBusy = false; }
     }
 
@@ -564,22 +678,24 @@ public sealed class VaultViewModel : ViewModelBase
                 },
             ],
         });
-        var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
-        if (paths.Count == 0) return;
-
-        await _vault.EnsureReadyAsync();
-        var plan = await Task.Run(() => new VaultImporter(_vault).PlanFiles(paths));
-        await ShowPlanAsync(plan, null);
+        await PlanAsync(files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList());
     }
 
     private async Task ShowPlanAsync(VaultImportPlan plan, string? folderName)
     {
+        static string Names(IReadOnlyList<string> names) => string.Join(", ", names.Take(3)) + (names.Count > 3 ? $" and {names.Count - 3} more" : "");
+        var notes = new List<string>();
+        if (plan.AlreadyStored.Count > 0) notes.Add($"In the vault already, left where {(plan.AlreadyStored.Count == 1 ? "it is" : "they are")}: {Names(plan.AlreadyStored)}.");
+        if (plan.Unreadable.Count > 0) notes.Add($"Can't be opened, so not imported or hidden: {Names(plan.Unreadable)}. Comics have to be .cbz or .zip.");
+        PlanNotes = string.Join("\n", notes);
+
         if (plan.IsEmpty)
         {
             PendingPlan = null;
-            Status = "Nothing to import there — no videos, images or .cbz/.zip archives.";
+            Status = notes.Count > 0 ? $"Nothing to import. {PlanNotes}" : "Nothing to import there: no videos, images or .cbz/.zip archives.";
             return;
         }
+        PlanGroup = plan.Albums.FirstOrDefault()?.Group ?? string.Empty;
 
         PlanSummary = folderName == null ? $"Import {plan.Describe()}?" : $"Import “{folderName}”: {plan.Describe()}?";
 
@@ -588,7 +704,9 @@ public sealed class VaultViewModel : ViewModelBase
             .Concat(plan.Videos.Select(Path.GetFileName)).OfType<string>().ToList();
         PlanPreview = string.Join("\n", names.Take(6)) + (names.Count > 6 ? $"\n… and {names.Count - 6} more" : "");
 
-        PlanWarning = await WarningForAsync(plan);
+        PlanWarning = _vault?.FreeBytes() is { } free && free < plan.TotalBytes
+            ? $"The vault's drive has {VaultService.FormatSize(free)} free, and this needs {VaultService.FormatSize(plan.TotalBytes)}."
+            : await WarningForAsync(plan);
         Status = string.Empty;
         PendingPlan = plan;
     }
@@ -617,12 +735,16 @@ public sealed class VaultViewModel : ViewModelBase
     private async Task ImportAsync()
     {
         if (_vault == null || PendingPlan is not { } plan) return;
+        if (CanNamePlan && PlanGroup.Trim() is { Length: > 0 } name)
+            for (var i = 0; i < plan.Albums.Count; i++) plan.Albums[i] = plan.Albums[i] with { Group = name };
+        ImportPercent = 0;
         IsImporting = true;
         _importCts = new CancellationTokenSource();
         try
         {
             var progress = new Progress<string>(s => ImportProgress = s);
-            var result = await Task.Run(() => new VaultImporter(_vault).ImportAsync(plan, DeleteOriginals, progress, _importCts.Token));
+            var overall = new Progress<double>(p => ImportPercent = p * 100);
+            var result = await Task.Run(() => new VaultImporter(_vault).ImportAsync(plan, DeleteOriginals, progress, _importCts.Token, overall));
 
             var bits = new List<string>();
             if (result.Videos > 0) bits.Add($"{result.Videos} video(s)");
@@ -699,6 +821,7 @@ public sealed class VaultViewModel : ViewModelBase
 
         await _vault.ExportKeyAsync(path, Passphrase);
         Passphrase = null;
+        NeedsKeyBackup = false;
         Status = "Key backup saved. Keep it and its passphrase somewhere safe — without both, the vault can't be opened on a new PC.";
     }
 

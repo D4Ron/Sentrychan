@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-25b",
+    "title": "Chapters read properly, and a clean-up",
+    "changes": [
+      "Local manga understands far more names: volumes and chapters in one name (\"v02 c015\"), half chapters, several chapters in one file, .cbz and .zip comics, and folders per volume. Covers and pages come in the right order.",
+      "The title page says which chapters a source doesn't have (\"Not at this source: 4–6\"), and Next chapter goes to the next number instead of the same chapter from another group.",
+      "What you've read stays read when a source renames its chapters or answers with an empty list, and you're only told about chapters that are really new.",
+      "Settings → Library → Clean up shows what's been left behind and how much room it takes: entries for files that are gone, empty folders, unused posters, old logs, saved images, chapters you've read. You choose what goes, and your own files go to the Recycle Bin.",
+      "Files to sort forgets files you've moved or deleted yourself."
+    ]
+  },
+  {
     "id": "2026-12-25",
     "title": "Seasons counted from the very first episode",
     "changes": [

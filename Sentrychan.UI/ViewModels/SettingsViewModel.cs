@@ -918,6 +918,20 @@ public class SettingsViewModel : ViewModelBase
             await dialog.ShowDialog(owner);
         });
 
+    /// <summary>Leftovers, caches and chapters already read: shown first, removed when picked.</summary>
+    public ReactiveCommand<Unit, Unit> CleanupCommand { get; } =
+        ReactiveCommand.CreateFromTask(async () =>
+        {
+            if (Avalonia.Application.Current?.ApplicationLifetime
+                    is not Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime { MainWindow: { } owner }
+                || App.Services?.GetService(typeof(Sentrychan.Core.Cleanup.CleanupService))
+                    is not Sentrychan.Core.Cleanup.CleanupService cleanup)
+                return;
+            var vm = new CleanupViewModel(cleanup);
+            _ = vm.LoadAsync();
+            await new Views.Dialogs.CleanupDialog { DataContext = vm }.ShowDialog(owner);
+        });
+
     public ReactiveCommand<Unit, Unit> ImportMihonBackupCommand { get; } =
         ReactiveCommand.CreateFromTask(async () =>
         {

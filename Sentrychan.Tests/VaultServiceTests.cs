@@ -61,6 +61,37 @@ public sealed class VaultServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_cut_off_file_is_not_a_copy_of_the_whole_one()
+    {
+        // Downloads are given their full size at once, so a cut-off one differs only further in.
+        var vault = await NewVaultAsync();
+        var whole = new byte[3_000_000];
+        new Random(1).NextBytes(whole);
+        var cutOff = whole.ToArray();
+        Array.Clear(cutOff, 2_000_000, 1_000_000);
+        async Task Add(string name, byte[] data)
+        {
+            var path = Path.Combine(_root, name + ".mp4");
+            await File.WriteAllBytesAsync(path, data);
+            await vault.AddFileAsync(path, name, VaultKind.Video);
+        }
+        await Add("cut off", cutOff);
+        Assert.Null(vault.FindVideo(whole.Length, () => new MemoryStream(whole)));
+        await Add("whole", whole);
+        Assert.NotNull(vault.FindVideo(whole.Length, () => new MemoryStream(whole)));
+        await vault.AddBytesAsync(whole[..500_000], "p", VaultKind.Page, "album-a", 0, ".png");
+        await vault.AddBytesAsync(whole[..500_000], "q", VaultKind.Page, "album-a", 1, ".png");
+        await vault.AddBytesAsync(whole[..500_000], "p", VaultKind.Page, "album-b", 0, ".png");
+        await vault.AddBytesAsync(whole[500_000..1_000_000], "q", VaultKind.Page, "album-b", 1, ".png");
+        Assert.Equal(0, (await vault.CheckAsync(readEverything: false)).Duplicates);
+
+        await Add("again", whole);
+        var check = await vault.CheckAsync(readEverything: false);
+        Assert.Equal("again", vault.Get(Assert.Single(check.DuplicateVideos))!.Title);
+        Assert.Empty(check.DuplicateAlbums);
+    }
+
+    [Fact]
     public async Task Albums_find_their_title_volume_and_chapter()
     {
         Album("Saga/Vol 1/Ch 1", 5); Album("Saga/Vol 1/Ch 2", 6); Album("Saga/Vol 2/Ch 1", 7); Album("Saga", 1);

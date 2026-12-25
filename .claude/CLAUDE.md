@@ -227,6 +227,22 @@ checks on Windows, filter support inside the external source pack, and a visual 
 
 _Newest first. Date, phase, what's done, what's next, and anything that needs checking on Windows._
 
+- 2026-12-25 — **Chapter names, the vault, and a clean-up tool.** (branch `claude/vault-chapters-cleanup`)
+  - `MangaLibrary/ChapterName` reads volume, chapter, range and title from a name; `ChapterOrder` sorts, finds gaps and
+    steps to the next number; `ComicArchive` opens .cbz/.zip (pages unpacked to `cache/comics`, newest 12 kept).
+    Local manga, the reader, the importer and the title pages all use them. `SyncChaptersAsync` removes nothing when a
+    source answers with an empty or cut-short list, and follows chapters whose id changed.
+  - Vault: saves go to disk in order, a key backup must open the vault to be accepted, deletes write the list first.
+    `VaultService.Care.cs`: check, recover, leftovers, duplicates, copies out, renaming. **Deletes there are for good**, so a
+    duplicate is only what matches byte for byte (a cut-off file shares its size and start with the whole one).
+  - Video stills: `VideoFrameGrabber` has VLC draw into memory (its own snapshot writes a readable file), one at a time while
+    the page is open; kept encrypted in `<vault>/thumbs`, a cache outside the index. About 1 s per episode.
+  - `Core/Cleanup/CleanupService`: scan, then clean by key; Settings → Library → Clean up. Adult titles are never listed.
+  - Reset library keeps `VaultRoot` and `UiLockHash`: without them the vault opened empty, with the built-in code.
+  - The vault stays out of the release notes, like the mode it belongs to.
+  - **Needs checking in the app:** drag and drop onto the vault page, the menus, saving copies, the full check on a big
+    vault, Clean up on a real library, real comics as local manga.
+
 - 2026-12-25 — **The one-app work, checked on Windows with a copy of a real library.** 477 tests pass on Windows.
   - **Which library:** with a Preview library and one of its own, the app worked on its own (possibly months old) while the
     question was still open. `InstanceGuard.Paused` now also covers that (`LibraryChoice`); `--bring-preview-library` answers it at startup.

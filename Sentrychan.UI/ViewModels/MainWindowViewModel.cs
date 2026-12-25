@@ -178,7 +178,11 @@ public partial class MainWindowViewModel : ViewModelBase,
     public VaultViewModel? VaultVm
     {
         get => _vaultVm;
-        set => this.RaiseAndSetIfChanged(ref _vaultVm, value);
+        set
+        {
+            if (value != _vaultVm) _vaultVm?.StopThumbnails();
+            this.RaiseAndSetIfChanged(ref _vaultVm, value);
+        }
     }
 
     private bool _isShowingVault;
@@ -188,6 +192,7 @@ public partial class MainWindowViewModel : ViewModelBase,
         set
         {
             this.RaiseAndSetIfChanged(ref _isShowingVault, value);
+            if (!value) VaultVm?.StopThumbnails();
             this.RaisePropertyChanged(nameof(CurrentPageTitle));
         }
     }

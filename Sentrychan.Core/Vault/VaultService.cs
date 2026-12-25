@@ -502,7 +502,10 @@ public sealed partial class VaultService
             throw;
         }
         foreach (var e in gone)
+        {
             try { File.Delete(BlobPath(e.Id)); } catch { /* being read: the vault check finds it */ }
+            if (e.Kind == VaultKind.Video) DeleteThumbnail(e.Id);
+        }
     }
 
     public async Task RemoveCollectionAsync(string collection, CancellationToken ct = default)

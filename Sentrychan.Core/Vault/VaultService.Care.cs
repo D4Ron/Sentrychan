@@ -41,11 +41,11 @@ public sealed partial class VaultService
 
     // ── Finding copies ────────────────────────────────────────────────
 
-    /// <summary>The video already stored with this content, going by its size and its first megabyte.</summary>
+    /// <summary>The video already stored with this content, going by its size, its start and spots all through it.</summary>
     public string? FindVideo(long size, Func<Stream> open)
     {
         foreach (var e in Entries.Where(e => e.Kind == VaultKind.Video && e.Size == size))
-            try { if (Head(() => OpenRead(e.Id)).SequenceEqual(Head(open))) return e.Id; } catch { /* unreadable: the check reports it */ }
+            try { if (Head(() => OpenRead(e.Id)).SequenceEqual(Head(open)) && Spots(() => OpenRead(e.Id)).SequenceEqual(Spots(open))) return e.Id; } catch { /* unreadable: the check reports it */ }
         return null;
     }
 
@@ -67,6 +67,23 @@ public sealed partial class VaultService
         using var s = open();
         var buffer = new byte[1 << 20];
         return buffer[..s.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false)];
+    }
+
+    // A cut-off file has the size and start of the whole one, and holes further in. 64 looks through it
+    // find those without reading gigabytes.
+    private static byte[] Spots(Func<Stream> open)
+    {
+        const int count = 64, length = 4096;
+        using var s = open();
+        if (!s.CanSeek) return [];
+        var buffer = new byte[count * length];
+        var at = 0;
+        for (var i = 1; i <= count; i++)
+        {
+            s.Position = Math.Max(0, s.Length - length) * i / count;
+            at += s.ReadAtLeast(buffer.AsSpan(at, length), length, throwOnEndOfStream: false);
+        }
+        return buffer[..at];
     }
 
     // ── Checking ──────────────────────────────────────────────────────
@@ -100,7 +117,7 @@ public sealed partial class VaultService
             CheckReachable();
 
             FindUnlisted(check, entries, ct);
-            FindDuplicates(check, entries);
+            FindDuplicates(check, entries, ct);
             return check;
         }, ct);
     }
@@ -148,13 +165,31 @@ public sealed partial class VaultService
             }
     }
 
-    private void FindDuplicates(VaultCheck check, IReadOnlyList<VaultEntry> entries)
+    private void FindDuplicates(VaultCheck check, IReadOnlyList<VaultEntry> entries, CancellationToken ct)
     {
+        // Copies are deleted for good, so every byte counts: a file that was cut off can have the
+        // size and the start of the whole one. Only look-alikes are read through.
+        string Whole(IEnumerable<string> ids)
+        {
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = new byte[1 << 20];
+            try
+            {
+                foreach (var id in ids)
+                {
+                    using var s = OpenRead(id);
+                    for (int n; (n = s.Read(buffer)) > 0;) { ct.ThrowIfCancellationRequested(); hash.AppendData(buffer, 0, n); }
+                }
+                return Convert.ToHexString(hash.GetHashAndReset());
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { return Guid.NewGuid().ToString(); } // unreadable: a copy of nothing
+        }
         var broken = check.Broken.Select(e => e.Id).ToHashSet();
         byte[] HeadOf(string id) { try { return SHA256.HashData(Head(() => OpenRead(id))); } catch { return Guid.NewGuid().ToByteArray(); } }
 
         foreach (var same in entries.Where(e => e.Kind == VaultKind.Video && e.Size > 0 && !broken.Contains(e.Id)).GroupBy(e => e.Size).Where(g => g.Count() > 1))
-            foreach (var copies in same.GroupBy(e => Convert.ToHexString(HeadOf(e.Id))).Where(g => g.Count() > 1))
+            foreach (var copies in same.GroupBy(e => Convert.ToHexString(HeadOf(e.Id))).Where(g => g.Count() > 1)
+                         .SelectMany(g => g.GroupBy(e => Whole([e.Id]))).Where(g => g.Count() > 1))
                 // The one that's been watched stays, else the first added.
                 foreach (var extra in copies.OrderByDescending(e => e.PositionSeconds > 0).ThenBy(e => e.AddedAt).Skip(1))
                 {
@@ -166,7 +201,8 @@ public sealed partial class VaultService
             .Select(g => (Key: g.Key, Pages: g.OrderBy(e => e.Order).ToList()))
             .Where(a => a.Pages.All(p => !broken.Contains(p.Id))).ToList();
         foreach (var same in albums.GroupBy(a => string.Join(',', a.Pages.Select(p => p.Size))).Where(g => g.Count() > 1))
-            foreach (var copies in same.GroupBy(a => Convert.ToHexString(HeadOf(a.Pages[0].Id))).Where(g => g.Count() > 1))
+            foreach (var copies in same.GroupBy(a => Convert.ToHexString(HeadOf(a.Pages[0].Id))).Where(g => g.Count() > 1)
+                         .SelectMany(g => g.GroupBy(a => Whole(a.Pages.Select(p => p.Id)))).Where(g => g.Count() > 1))
                 // A chapter the library knows stays before an import, then the one that's been read.
                 // Chapters are never removed as duplicates: the library says they're downloaded.
                 foreach (var extra in copies
@@ -250,6 +286,25 @@ public sealed partial class VaultService
         return removed;
     }
 
+    /// <summary>Remembers that an album was opened just now, for "last opened" and going on with it.</summary>
+    public async Task TouchAsync(string collection)
+    {
+        lock (_indexLock)
+        {
+            if (!_index.Collections.TryGetValue(collection, out var info)) return;
+            info.OpenedAt = DateTime.UtcNow;
+        }
+        try { await SaveIndexAsync(); } catch (Exception ex) { _logger.LogDebug(ex, "[Vault] opened time not saved"); }
+    }
+
+    /// <summary>The user has a backup of the key from before this was kept track of.</summary>
+    public async Task NoteKeyBackupAsync(CancellationToken ct = default)
+    {
+        await EnsureReadyAsync(ct);
+        lock (_indexLock) _index.KeyBackedUpAt = DateTime.UtcNow;
+        await SaveIndexAsync(ct);
+    }
+
     // ── Naming ────────────────────────────────────────────────────────
 
     /// <summary>Renames an album, or moves it to another title. Its number follows its new name.</summary>
@@ -278,6 +333,16 @@ public sealed partial class VaultService
         lock (_indexLock)
             foreach (var key in collections)
                 if (_index.Collections.TryGetValue(key, out var info)) info.Group = group;
+        await SaveIndexAsync(ct);
+    }
+
+    /// <summary>Marks a video as watched to the end, or as not started.</summary>
+    public async Task MarkWatchedAsync(string id, bool watched, CancellationToken ct = default)
+    {
+        await EnsureReadyAsync(ct);
+        if (Get(id) is not { } e) return;
+        if (e.DurationSeconds <= 0 && watched) e.DurationSeconds = 1; // never played, so its length isn't known
+        e.PositionSeconds = watched ? e.DurationSeconds : 0;
         await SaveIndexAsync(ct);
     }
 

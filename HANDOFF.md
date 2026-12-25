@@ -17,9 +17,9 @@ Delete it, and the pointer to it in `.claude/CLAUDE.md`, once the lists below ar
 
 | | |
 |---|---|
-| Work branch | `claude/laughing-mayer-ftt6sq`, on top of `main` (`847a2da`), pushed. Steps 1 to 4 below are done |
-| `main` | Doesn't have any of it. No pull request is open; the developer merges |
-| `preview` branch | Same commit as `main`, nothing of its own. Not used any more |
+| Work branch | Merged into `main` (`39c43eb`). `claude/vault-chapters-cleanup` came after it: see the progress log |
+| `main` | Has the one-app work. The developer's everyday app is built from it |
+| `preview` branch | Not used any more |
 | Last public release | v1.0.6 (2026-10-06). Everything from 2026-10-10 on is unreleased, not only this branch |
 | Tests | 477 pass, 3 skipped (they need a real keyring or extension server), 0 fail; on Windows |
 | CI, "Desktop builds" | On `3295a97`: build and tests, Linux package and Intel Mac package succeeded. The **Apple Silicon package never ran**: GitHub had no free machine. So the run shows as failed; start that job again on GitHub |

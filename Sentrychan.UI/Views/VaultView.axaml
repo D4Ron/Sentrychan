@@ -5,120 +5,120 @@
              x:Class="Sentrychan.UI.Views.VaultView"
              x:DataType="vm:VaultViewModel">
 
-    <UserControl.Styles>
-        <Style Selector="Border.vcard">
-            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
-            <Setter Property="CornerRadius" Value="4"/>
-            <Setter Property="Padding" Value="16"/>
-        </Style>
-        <Style Selector="TextBlock.h">
-            <Setter Property="FontSize" Value="15"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Margin" Value="0,0,0,4"/>
-        </Style>
-        <Style Selector="TextBlock.note">
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
-        </Style>
-        <!-- Album card: cover on top, title and actions below -->
-        <Style Selector="Border.album">
-            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
-            <Setter Property="CornerRadius" Value="4"/>
-            <Setter Property="Width" Value="168"/>
-            <Setter Property="Margin" Value="0,0,12,12"/>
-            <Setter Property="ClipToBounds" Value="True"/>
-        </Style>
-        <Style Selector="Border.album:pointerover">
-            <Setter Property="Background" Value="{DynamicResource CardHoverBackgroundBrush}"/>
-        </Style>
-    </UserControl.Styles>
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="20,4,28,28" Spacing="14">
 
-    <ScrollViewer>
-        <StackPanel Margin="24" Spacing="16" MaxWidth="1180" HorizontalAlignment="Stretch">
-            <!-- Header -->
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                <StackPanel Grid.Column="0" Spacing="2">
-                    <TextBlock Text="Vault" Classes="h2" FontSize="22"/>
-                    <TextBlock Text="{Binding Summary}" Classes="note"/>
-                </StackPanel>
-                <Button Grid.Column="1" Content="Add a folder…" Command="{Binding AddFolderCommand}"
-                        ToolTip.Tip="Moves a folder's videos, images and .cbz/.zip comics into the vault. Every folder of images becomes an album."
-                        IsEnabled="{Binding !IsImporting}" Classes="accent" VerticalAlignment="Center"/>
-                <Button Grid.Column="2" Content="Add files…" Command="{Binding AddFilesCommand}"
-                        IsEnabled="{Binding !IsImporting}" Classes="ghost" VerticalAlignment="Center"/>
-            </Grid>
+            <!-- What's here, and what can be put in. Things can also be dropped on the page. -->
+            <WrapPanel ItemSpacing="10" LineSpacing="8">
+                <Border Classes="bar" Height="36" Padding="12,0"><TextBlock Text="Vault" VerticalAlignment="Center"/></Border>
+                <Button Classes="accent" Content="Add folders" Command="{Binding AddFolderCommand}" IsEnabled="{Binding !IsImporting}"
+                        ToolTip.Tip="Moves videos, images and .cbz/.zip comics into the vault. You can also drop them on this page."/>
+                <Button Classes="ghost" Content="Add files" Command="{Binding AddFilesCommand}" IsEnabled="{Binding !IsImporting}"/>
+                <Button Classes="ghost" Command="{Binding ContinueCommand}" MaxWidth="420"
+                        IsVisible="{Binding ContinueText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <TextBlock Text="{Binding ContinueText}" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                </Button>
+            </WrapPanel>
+            <TextBlock Classes="hint" Text="{Binding Summary}" IsVisible="{Binding Summary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 
             <!-- Import preview: nothing is touched until Import is pressed -->
-            <Border Classes="vcard" IsVisible="{Binding HasPlan}"
-                    BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1">
+            <Border Classes="panel" IsVisible="{Binding HasPlan}" MaxWidth="860" HorizontalAlignment="Left">
                 <StackPanel Spacing="10">
-                    <TextBlock Text="{Binding PlanSummary}" Classes="h" TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding PlanPreview}" Classes="note" FontFamily="Consolas,monospace"/>
-                    <TextBlock Text="{Binding PlanWarning}" Classes="note" FontWeight="SemiBold"
-                               Foreground="{DynamicResource StatusAmberBrush}"
+                    <TextBlock Text="{Binding PlanSummary}" Classes="h2" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding PlanPreview}" Classes="hint"/>
+                    <StackPanel Spacing="5" IsVisible="{Binding CanNamePlan}">
+                        <TextBlock Classes="hint" Text="List the albums under"/>
+                        <TextBox Text="{Binding PlanGroup}" MaxWidth="420" MinWidth="320" HorizontalAlignment="Left" IsEnabled="{Binding !IsImporting}"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding PlanNotes}" Classes="hint" IsVisible="{Binding PlanNotes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                    <TextBlock Text="{Binding PlanWarning}" Classes="hint warn" FontWeight="Bold"
                                IsVisible="{Binding PlanWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-                    <CheckBox IsChecked="{Binding DeleteOriginals}" IsEnabled="{Binding !IsImporting}"
-                              Content="Remove the originals once each one is safely encrypted (recommended — otherwise they stay viewable in Explorer)"/>
+                    <CheckBox IsChecked="{Binding DeleteOriginals}" IsEnabled="{Binding !IsImporting}">
+                        <TextBlock TextWrapping="Wrap" Text="Remove each original once it's safely encrypted. Otherwise it stays in its folder for anyone to open."/>
+                    </CheckBox>
                     <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding !IsImporting}">
                         <Button Content="Import" Classes="accent" Command="{Binding ConfirmImportCommand}"/>
-                        <Button Content="Cancel" Classes="ghost" Command="{Binding DiscardPlanCommand}"/>
+                        <Button Content="Never mind" Classes="ghost" Command="{Binding DiscardPlanCommand}"/>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsImporting}">
-                        <ProgressBar IsIndeterminate="True" Width="120" Height="4" MinWidth="0" VerticalAlignment="Center"
-                                     Foreground="{DynamicResource AccentBrush}"/>
-                        <TextBlock Text="{Binding ImportProgress}" Classes="note" VerticalAlignment="Center"/>
-                        <Button Content="Stop" Classes="ghost" Command="{Binding CancelImportCommand}"/>
-                    </StackPanel>
+                    <Grid ColumnDefinitions="220,*,Auto" ColumnSpacing="12" IsVisible="{Binding IsImporting}">
+                        <ProgressBar Classes="chunky" Minimum="0" Maximum="100" Value="{Binding ImportPercent}" MinWidth="0" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{Binding ImportProgress}" Classes="hint" VerticalAlignment="Center"/>
+                        <Button Grid.Column="2" Content="Stop" Classes="ghost" Command="{Binding CancelImportCommand}"/>
+                    </Grid>
                 </StackPanel>
             </Border>
 
-            <!-- Not the accent colour: in secret mode the accent is red, and success read as an error. -->
-            <TextBlock Text="{Binding Status}" Classes="note" Foreground="{DynamicResource TextPrimaryBrush}"
+            <!-- Copying out, checking -->
+            <Border Classes="row" IsVisible="{Binding IsWorking}" MaxWidth="860" HorizontalAlignment="Left">
+                <Grid ColumnDefinitions="220,Auto,Auto" ColumnSpacing="12">
+                    <ProgressBar Classes="chunky" Minimum="0" Maximum="100" Value="{Binding WorkPercent}" MinWidth="0" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{Binding WorkText}" VerticalAlignment="Center"/>
+                    <Button Grid.Column="2" Content="Stop" Classes="ghost small" Command="{Binding StopWorkCommand}"/>
+                </Grid>
+            </Border>
+
+            <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontWeight="Bold"
                        IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 
-            <!-- The vault exists but can't be read right now (usually its drive dropped) — not "empty". -->
-            <Border Classes="vcard" IsVisible="{Binding IsUnavailable}"
-                    BorderBrush="{DynamicResource StatusAmberBrush}" BorderThickness="1">
-                <StackPanel Spacing="10">
-                    <TextBlock Text="The vault can't be opened right now" Classes="h"/>
-                    <TextBlock Text="{Binding Unavailable}" Classes="note" TextWrapping="Wrap"/>
-                    <Button Content="Try again" Classes="ghost" Command="{Binding RetryCommand}" HorizontalAlignment="Left"/>
-                </StackPanel>
+            <!-- Losing the key loses everything, and nobody thinks of it until Windows is reinstalled -->
+            <Border Classes="row" IsVisible="{Binding NeedsKeyBackup}" MaxWidth="860" HorizontalAlignment="Left">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                    <TextBlock Classes="hint" VerticalAlignment="Center"
+                               Text="There's no record of a key backup. Without one, reinstalling the system or changing PC loses everything in the vault."/>
+                    <Button Grid.Column="1" Classes="accent small" Content="Back up the key" Command="{Binding GoToBackupCommand}" VerticalAlignment="Center"/>
+                    <Button Grid.Column="2" Classes="ghost small" Content="I have one" Command="{Binding HaveBackupCommand}" VerticalAlignment="Center"/>
+                </Grid>
             </Border>
 
-            <TabControl Classes="pills" SelectedIndex="{Binding SelectedTab}">
+            <!-- The vault exists but can't be read right now (usually its drive dropped): not "empty". -->
+            <controls:SentryState IsVisible="{Binding IsUnavailable}" Pose="Error" Title="I can't open the vault right now"
+                                  Text="{Binding Unavailable}" ActionText="Try again" Command="{Binding RetryCommand}"/>
+
+            <TabControl Classes="pills" SelectedIndex="{Binding SelectedTab}" IsVisible="{Binding !IsUnavailable}">
                 <!-- ── Videos ── -->
                 <TabItem Name="VideosTab" Header="{Binding VideosHeader}">
                     <StackPanel Spacing="8" Margin="0,8,0,0">
-                        <TextBox Text="{Binding Filter}" Watermark="Search the vault" MaxWidth="360" HorizontalAlignment="Left"
-                                 IsVisible="{Binding HasVideos}"/>
-                        <Border Classes="vcard" IsVisible="{Binding NoVideos}">
-                            <TextBlock Classes="note" Text="No videos yet. Episodes downloaded in this mode land here automatically, encrypted — or use Add a folder… for videos you already have."/>
-                        </Border>
+                        <WrapPanel ItemSpacing="10" LineSpacing="8" IsVisible="{Binding HasVideos}" Margin="0,0,0,6">
+                            <TextBox Text="{Binding Filter}" Watermark="Search the vault" Width="280"/>
+                            <ComboBox ItemsSource="{Binding SortChoices}" SelectedItem="{Binding SortBy}" MinWidth="150"/>
+                            <CheckBox IsChecked="{Binding UnfinishedOnly}" Content="Only what I haven't finished"/>
+                        </WrapPanel>
+                        <controls:SentryState IsVisible="{Binding NoVideos}" Pose="Sleep" Title="No videos yet"
+                                              Text="Episodes downloaded in this mode are encrypted and land here by themselves. For videos you already have, add their folder or drop them here."/>
+                        <controls:SentryState IsVisible="{Binding NoVideoMatch}" Pose="Search" Scale="2" Title="Nothing matches" Text="Try fewer words, or show finished ones too."/>
                         <ItemsControl ItemsSource="{Binding Videos}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:VaultItemVm">
-                                    <Border Classes="vcard" Margin="0,0,0,8" Padding="14,10">
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Text="{Binding Details}" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                    <Border Classes="row" Margin="0,0,0,8">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                                            <Button Classes="poster" Cursor="Hand" ToolTip.Tip="{Binding PlayText}" AutomationProperties.Name="{Binding PlayText}"
+                                                    Command="{Binding Owner.PlayCommand}" CommandParameter="{Binding}">
+                                                <Border Width="160" Height="90" CornerRadius="3" ClipToBounds="True" Background="{DynamicResource SurfaceBackgroundBrush}">
+                                                    <Panel>
+                                                        <PathIcon Data="{DynamicResource PlayRegular}" Width="22" Height="22" Opacity="0.35"
+                                                                  IsVisible="{Binding ThumbUrl, Converter={x:Static ObjectConverters.IsNull}}"/>
+                                                        <controls:AsyncImage DecodeWidth="320" Url="{Binding ThumbUrl}" Stretch="UniformToFill"/>
+                                                    </Panel>
+                                                </Border>
+                                            </Button>
+                                            <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}"/>
+                                                <TextBlock Classes="hint" Text="{Binding Details}"/>
+                                                <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" IsVisible="{Binding IsStarted}" Height="5" MinHeight="5" MinWidth="0" MaxWidth="260" HorizontalAlignment="Stretch"/>
                                             </StackPanel>
-                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                <Button Content="Play" Classes="accent"
-                                                        Command="{Binding $parent[UserControl].((vm:VaultViewModel)DataContext).PlayCommand}"
-                                                        CommandParameter="{Binding}"/>
-                                                <Button Content="Delete" Classes="ghost" IsVisible="{Binding !ConfirmingDelete}"
-                                                        Command="{Binding $parent[UserControl].((vm:VaultViewModel)DataContext).DeleteCommand}"
-                                                        CommandParameter="{Binding}"/>
-                                                <Button Content="Delete for good" IsVisible="{Binding ConfirmingDelete}"
-                                                        Background="{DynamicResource StatusRedBrush}" Foreground="White"
-                                                        Command="{Binding $parent[UserControl].((vm:VaultViewModel)DataContext).DeleteCommand}"
-                                                        CommandParameter="{Binding}"/>
-                                                <Button Content="Keep" Classes="ghost" IsVisible="{Binding ConfirmingDelete}"
-                                                        Command="{Binding $parent[UserControl].((vm:VaultViewModel)DataContext).CancelDeleteCommand}"
-                                                        CommandParameter="{Binding}"/>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <Button Classes="accent small" Content="{Binding PlayText}" Command="{Binding Owner.PlayCommand}" CommandParameter="{Binding}"/>
+                                                <Button Classes="ghost small" Content="More">
+                                                    <Button.Flyout>
+                                                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                            <MenuItem Header="{Binding MarkText}" Command="{Binding Owner.MarkVideoCommand}" CommandParameter="{Binding}"/>
+                                                            <MenuItem Header="Rename" Command="{Binding Owner.RenameVideoCommand}" CommandParameter="{Binding}"/>
+                                                            <MenuItem Header="Save a copy outside the vault" Command="{Binding Owner.ExportVideoCommand}" CommandParameter="{Binding}"/>
+                                                            <Separator/>
+                                                            <MenuItem Header="Delete" Command="{Binding Owner.DeleteCommand}" CommandParameter="{Binding}"/>
+                                                        </MenuFlyout>
+                                                    </Button.Flyout>
+                                                </Button>
                                             </StackPanel>
                                         </Grid>
                                     </Border>
@@ -131,83 +131,76 @@
                 <!-- ── Manga & images ── -->
                 <TabItem Name="MangaTab" Header="{Binding MangaHeader}">
                     <StackPanel Spacing="8" Margin="0,8,0,0">
-                        <TextBox Text="{Binding Filter}" Watermark="Search the vault" MaxWidth="360" HorizontalAlignment="Left"
-                                 IsVisible="{Binding HasAlbums}"/>
-                        <Border Classes="vcard" IsVisible="{Binding NoAlbums}">
-                            <TextBlock Classes="note" Text="No manga or images yet. Chapters of adult titles you download land here automatically. To bring in images you already have, use Add a folder… — each folder of images becomes an album, and .cbz/.zip comics work too."/>
-                        </Border>
-                        <TextBlock Classes="note" Text="Nothing matches that search." IsVisible="{Binding NoFilterMatch}"/>
+                        <WrapPanel ItemSpacing="10" LineSpacing="8" IsVisible="{Binding HasAlbums}">
+                            <TextBox Text="{Binding Filter}" Watermark="Search the vault" Width="280"/>
+                            <ComboBox ItemsSource="{Binding SortChoices}" SelectedItem="{Binding SortBy}" MinWidth="150"/>
+                            <CheckBox IsChecked="{Binding UnfinishedOnly}" Content="Only what I haven't finished"/>
+                        </WrapPanel>
+                        <controls:SentryState IsVisible="{Binding NoAlbums}" Pose="Sleep" Title="No manga or images yet"
+                                              Text="Chapters of adult titles you download land here by themselves. For ones you already have, add their folder: every folder of images becomes an album, and .cbz and .zip comics work too."/>
+                        <controls:SentryState IsVisible="{Binding NoFilterMatch}" Pose="Search" Scale="2" Title="Nothing matches" Text="Try fewer words, or show finished ones too."/>
 
                         <ItemsControl ItemsSource="{Binding Groups}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:VaultGroupVm">
-                                    <StackPanel Spacing="10" Margin="0,8,0,8">
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <StackPanel Spacing="1">
-                                                <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold"
-                                                           TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Text="{Binding Details}" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                    <StackPanel Spacing="10" Margin="0,12,0,6">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Text="{Binding Name}" Classes="h2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/>
+                                                <WrapPanel ItemSpacing="12">
+                                                    <TextBlock Classes="hint" Text="{Binding Details}"/>
+                                                    <TextBlock Classes="hint warn" Text="{Binding Missing}" IsVisible="{Binding Missing, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                                </WrapPanel>
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                <Button Content="Delete all" Classes="ghost" FontSize="11" IsVisible="{Binding !ConfirmingDelete}"
-                                                        Command="{Binding $parent[UserControl].((vm:VaultViewModel)DataContext).DeleteGroupCommand}"
-                                                        CommandParameter="{Binding}"/>
-                                                <Button Content="Delete all for good" FontSize="11" IsVisible="{Binding ConfirmingDelete}"
-                                                        Background="{DynamicResource StatusRedBrush}" Foreground="White"
-                                                        Command="{Binding $parent[UserControl].((vm:VaultViewModel)DataContext).DeleteGroupCommand}"
-                                                        CommandParameter="{Binding}"/>
-                                                <Button Content="Keep" Classes="ghost" FontSize="11" IsVisible="{Binding ConfirmingDelete}"
-                                                        Command="{Binding $parent[UserControl].((vm:VaultViewModel)DataContext).CancelDeleteGroupCommand}"
-                                                        CommandParameter="{Binding}"/>
+                                                <Button Classes="ghost small" Content="{Binding MoreText}" IsVisible="{Binding HasMore}" Command="{Binding Owner.ToggleGroupCommand}" CommandParameter="{Binding}"/>
+                                                <Button Classes="ghost small" Content="More">
+                                                    <Button.Flyout>
+                                                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                            <MenuItem Header="Rename this title" IsVisible="{Binding CanRename}" Command="{Binding Owner.RenameGroupCommand}" CommandParameter="{Binding}"/>
+                                                            <MenuItem Header="Save copies outside the vault" Command="{Binding Owner.ExportGroupCommand}" CommandParameter="{Binding}"/>
+                                                            <Separator/>
+                                                            <MenuItem Header="Delete what I've finished" IsVisible="{Binding HasFinished}" Command="{Binding Owner.DeleteFinishedOfCommand}" CommandParameter="{Binding}"/>
+                                                            <MenuItem Header="Delete all of these" Command="{Binding Owner.DeleteGroupCommand}" CommandParameter="{Binding}"/>
+                                                        </MenuFlyout>
+                                                    </Button.Flyout>
+                                                </Button>
                                             </StackPanel>
                                         </Grid>
 
-                                        <ItemsControl ItemsSource="{Binding Albums}">
+                                        <ItemsControl ItemsSource="{Binding Shown}">
                                             <ItemsControl.ItemsPanel>
-                                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                                <ItemsPanelTemplate><WrapPanel ItemSpacing="14" LineSpacing="14"/></ItemsPanelTemplate>
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:VaultAlbumVm">
-                                                    <Border Classes="album">
+                                                    <Border Classes="tile" Width="168" ClipToBounds="False">
                                                         <StackPanel>
                                                             <!-- The cover opens the reader -->
-                                                            <Button Padding="0" Background="Transparent" BorderThickness="0"
-                                                                    HorizontalAlignment="Stretch" Cursor="Hand"
-                                                                    ToolTip.Tip="Read"
-                                                                    Command="{Binding $parent[UserControl].((vm:VaultViewModel)DataContext).ReadAlbumCommand}"
-                                                                    CommandParameter="{Binding}">
-                                                                <Border Height="220" Background="{DynamicResource SurfaceBackgroundBrush}" ClipToBounds="True">
-                                                                    <controls:AsyncImage DecodeWidth="336" Url="{Binding ThumbUrl}"
-                                                                                         Stretch="UniformToFill" VerticalAlignment="Top"/>
+                                                            <Button Classes="poster" Cursor="Hand" ToolTip.Tip="{Binding Title}"
+                                                                    Command="{Binding Owner.ReadAlbumCommand}" CommandParameter="{Binding}">
+                                                                <Border Height="220" Background="{DynamicResource SurfaceBackgroundBrush}" ClipToBounds="True" CornerRadius="2,2,0,0">
+                                                                    <controls:AsyncImage DecodeWidth="336" Url="{Binding ThumbUrl}" Stretch="UniformToFill" VerticalAlignment="Top"/>
                                                                 </Border>
                                                             </Button>
-                                                            <StackPanel Margin="10,8,10,10" Spacing="3">
-                                                                <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold"
-                                                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}"/>
-                                                                <TextBlock Text="{Binding Details}" FontSize="11" TextWrapping="Wrap"
-                                                                           Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                                                <Border Classes="chip" HorizontalAlignment="Left" IsVisible="{Binding IsIncomplete}"
-                                                                        ToolTip.Tip="{Binding IncompleteText}">
-                                                                    <TextBlock Text="Incomplete" Foreground="{DynamicResource StatusAmberBrush}"/>
-                                                                </Border>
-                                                                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
-                                                                    <Button Content="Read" Classes="accent" FontSize="11" Padding="12,4"
-                                                                            IsVisible="{Binding !ConfirmingDelete}"
-                                                                            Command="{Binding $parent[UserControl].((vm:VaultViewModel)DataContext).ReadAlbumCommand}"
-                                                                            CommandParameter="{Binding}"/>
-                                                                    <Button Content="Delete" Classes="ghost" FontSize="11" Padding="10,4"
-                                                                            IsVisible="{Binding !ConfirmingDelete}"
-                                                                            Command="{Binding $parent[UserControl].((vm:VaultViewModel)DataContext).DeleteAlbumCommand}"
-                                                                            CommandParameter="{Binding}"/>
-                                                                    <Button Content="Delete" FontSize="11" Padding="10,4"
-                                                                            IsVisible="{Binding ConfirmingDelete}"
-                                                                            Background="{DynamicResource StatusRedBrush}" Foreground="White"
-                                                                            Command="{Binding $parent[UserControl].((vm:VaultViewModel)DataContext).DeleteAlbumCommand}"
-                                                                            CommandParameter="{Binding}"/>
-                                                                    <Button Content="Keep" Classes="ghost" FontSize="11" Padding="10,4"
-                                                                            IsVisible="{Binding ConfirmingDelete}"
-                                                                            Command="{Binding $parent[UserControl].((vm:VaultViewModel)DataContext).CancelDeleteAlbumCommand}"
-                                                                            CommandParameter="{Binding}"/>
+                                                            <ProgressBar Classes="edge" Minimum="0" Maximum="100" Value="{Binding Percent}" MinWidth="0" IsVisible="{Binding IsStarted}"/>
+                                                            <StackPanel Margin="10,8,10,10" Spacing="4">
+                                                                <TextBlock Text="{Binding ShownTitle}" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}"/>
+                                                                <TextBlock Classes="hint" FontSize="11.5" Text="{Binding Details}"/>
+                                                                <TextBlock Classes="hint warn" FontSize="11.5" Text="Incomplete" IsVisible="{Binding IsIncomplete}" ToolTip.Tip="{Binding IncompleteText}"/>
+                                                                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
+                                                                    <Button Classes="accent small" Content="{Binding ReadText}" Command="{Binding Owner.ReadAlbumCommand}" CommandParameter="{Binding}"/>
+                                                                    <Button Classes="ghost small" Content="More">
+                                                                        <Button.Flyout>
+                                                                            <MenuFlyout>
+                                                                                <MenuItem Header="{Binding MarkText}" IsVisible="{Binding CanMark}" Command="{Binding Owner.MarkAlbumCommand}" CommandParameter="{Binding}"/>
+                                                                                <MenuItem Header="Rename or move" IsVisible="{Binding IsImported}" Command="{Binding Owner.RenameAlbumCommand}" CommandParameter="{Binding}"/>
+                                                                                <MenuItem Header="Save a copy outside the vault" Command="{Binding Owner.ExportAlbumCommand}" CommandParameter="{Binding}"/>
+                                                                                <Separator/>
+                                                                                <MenuItem Header="Delete" Command="{Binding Owner.DeleteAlbumCommand}" CommandParameter="{Binding}"/>
+                                                                            </MenuFlyout>
+                                                                        </Button.Flyout>
+                                                                    </Button>
                                                                 </StackPanel>
                                                             </StackPanel>
                                                         </StackPanel>
@@ -222,62 +215,99 @@
                     </StackPanel>
                 </TabItem>
 
+                <!-- ── Upkeep ── -->
+                <TabItem Name="UpkeepTab" Header="Upkeep">
+                    <StackPanel Spacing="16" Margin="0,8,0,0" MaxWidth="860" HorizontalAlignment="Left">
+                        <Border Classes="panel">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Check the vault" Classes="h2"/>
+                                <TextBlock Classes="hint" Text="{Binding CheckText}"/>
+                                <ItemsControl ItemsSource="{Binding Findings}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:VaultFindingVm">
+                                            <Border Classes="row" Margin="0,0,0,8">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                                    <StackPanel Spacing="3">
+                                                        <TextBlock Text="{Binding Title}" FontWeight="Bold"/>
+                                                        <TextBlock Classes="hint" Text="{Binding Text}"/>
+                                                    </StackPanel>
+                                                    <Button Grid.Column="1" Classes="ghost small" Content="{Binding ActionText}" Command="{Binding Command}" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Classes="accent" Content="Check now" Command="{Binding QuickCheckCommand}" IsEnabled="{Binding !IsWorking}"/>
+                                    <Button Classes="ghost" Content="Read every file" Command="{Binding FullCheckCommand}" IsEnabled="{Binding !IsWorking}"
+                                            ToolTip.Tip="Decrypts everything once, to find files the drive has damaged. Takes a while with many videos."/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Classes="panel">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Finished" Classes="h2"/>
+                                <TextBlock Classes="hint" Text="{Binding FinishedText}"/>
+                                <Button Classes="ghost" Content="Delete what I've finished" Command="{Binding DeleteFinishedCommand}" IsVisible="{Binding HasFinished}" HorizontalAlignment="Left"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Classes="panel">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Older adult manga downloads" Classes="h2"/>
+                                <TextBlock Classes="hint" Text="Chapters of adult titles downloaded before there was a vault were saved as plain image folders. This moves them in and removes the folders. New downloads go straight into the vault."/>
+                                <Button Classes="ghost" Content="Move them into the vault" Command="{Binding MoveMangaCommand}" IsEnabled="{Binding !IsBusy}" HorizontalAlignment="Left"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Classes="panel">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Image cache" Classes="h2"/>
+                                <TextBlock Classes="hint" Text="Nothing you look at in this mode is saved to the image cache. Covers and pages from before that was so may still be in it. Clearing removes every saved image; ordinary covers are downloaded again."/>
+                                <Button Classes="ghost" Content="Clear image cache" Command="{Binding ClearImageCacheCommand}" HorizontalAlignment="Left"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </TabItem>
+
                 <!-- ── Privacy ── -->
                 <TabItem Name="PrivacyTab" Header="Privacy">
-                    <StackPanel Spacing="16" Margin="0,8,0,0">
-                        <Border Classes="vcard">
-                            <StackPanel Spacing="8">
-                                <TextBlock Text="Unlock code" Classes="h"/>
-                                <TextBlock Classes="note" IsVisible="{Binding UsingBuiltInCode}" Foreground="{DynamicResource StatusAmberBrush}"
-                                           Text="You're using the built-in code, which is in the app's public source code — anyone can look it up. Set your own below; the built-in one then stops working."/>
-                                <TextBlock Classes="note" IsVisible="{Binding !UsingBuiltInCode}"
-                                           Text="Your own code is set. Setting a new one replaces it."/>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBox Text="{Binding NewPin}" PasswordChar="●" Watermark="New code" Width="160"/>
-                                    <TextBox Text="{Binding ConfirmPin}" PasswordChar="●" Watermark="Repeat it" Width="160"/>
-                                    <Button Content="Set code" Command="{Binding SetPinCommand}" Classes="ghost"/>
-                                </StackPanel>
+                    <StackPanel Spacing="16" Margin="0,8,0,0" MaxWidth="860" HorizontalAlignment="Left">
+                        <Border Classes="panel">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Unlock code" Classes="h2"/>
+                                <TextBlock Classes="hint warn" IsVisible="{Binding UsingBuiltInCode}"
+                                           Text="You're using the built-in code, which is in the app's public source code: anyone can look it up. Set your own below, and the built-in one stops working."/>
+                                <TextBlock Classes="hint" IsVisible="{Binding !UsingBuiltInCode}" Text="Your own code is set. Setting a new one replaces it."/>
+                                <WrapPanel ItemSpacing="8" LineSpacing="8">
+                                    <TextBox Text="{Binding NewPin}" PasswordChar="●" Watermark="New code" Width="180"/>
+                                    <TextBox Text="{Binding ConfirmPin}" PasswordChar="●" Watermark="Repeat it" Width="180"/>
+                                    <Button Classes="ghost" Content="Set code" Command="{Binding SetPinCommand}"/>
+                                </WrapPanel>
                             </StackPanel>
                         </Border>
 
-                        <Border Classes="vcard">
-                            <StackPanel Spacing="8">
-                                <TextBlock Text="Panic key" Classes="h"/>
-                                <TextBlock Classes="note" Text="Ctrl + Shift + H, anywhere in the app: leaves this mode, locks it again, closes any player and returns to the Library."/>
+                        <Border Classes="panel">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Panic key" Classes="h2"/>
+                                <TextBlock Classes="hint" Text="Ctrl + Shift + H, anywhere in the app: leaves this mode, locks it again, closes any player and returns to the Library."/>
                             </StackPanel>
                         </Border>
 
-                        <Border Classes="vcard">
-                            <StackPanel Spacing="8">
-                                <TextBlock Text="Key backup" Classes="h"/>
-                                <TextBlock Classes="note" Text="The vault opens only for this Windows account on this PC. To keep it through a Windows reinstall or a new PC, save a key backup protected by a passphrase — you need both the file and the passphrase to restore."/>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBox Text="{Binding Passphrase}" PasswordChar="●" Watermark="Backup passphrase" Width="220"/>
-                                    <Button Content="Save backup…" Command="{Binding ExportKeyCommand}" Classes="ghost"/>
-                                    <Button Content="Restore from backup…" Command="{Binding ImportKeyCommand}" Classes="ghost"/>
-                                </StackPanel>
+                        <Border Classes="panel">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Key backup" Classes="h2"/>
+                                <TextBlock Classes="hint" Text="The vault opens only for this account on this PC. A key backup, protected by a passphrase, keeps it through a reinstall or a new PC. You need both the file and the passphrase, and the vault's own folder from your library."/>
+                                <WrapPanel ItemSpacing="8" LineSpacing="8">
+                                    <TextBox Text="{Binding Passphrase}" PasswordChar="●" Watermark="Backup passphrase" Width="240"/>
+                                    <Button Classes="ghost" Content="Save backup" Command="{Binding ExportKeyCommand}"/>
+                                    <Button Classes="ghost" Content="Restore from backup" Command="{Binding ImportKeyCommand}"/>
+                                </WrapPanel>
                             </StackPanel>
                         </Border>
 
-                        <Border Classes="vcard">
-                            <StackPanel Spacing="8">
-                                <TextBlock Text="Older adult manga downloads" Classes="h"/>
-                                <TextBlock Classes="note" Text="Chapters of adult titles downloaded before the vault existed were saved as plain image folders. This moves them in and removes the folders. New downloads go straight into the vault, so you only need this once."/>
-                                <Button Content="Move them into the vault" Command="{Binding MoveMangaCommand}"
-                                        IsEnabled="{Binding !IsBusy}" Classes="ghost" HorizontalAlignment="Left"/>
-                            </StackPanel>
-                        </Border>
-
-                        <Border Classes="vcard">
-                            <StackPanel Spacing="8">
-                                <TextBlock Text="Image cache" Classes="h"/>
-                                <TextBlock Classes="note" Text="Nothing viewed in this mode is saved to the image cache any more. Covers and pages cached before that change may still be there — clearing removes every cached image; normal covers simply download again."/>
-                                <Button Content="Clear image cache" Command="{Binding ClearImageCacheCommand}" Classes="ghost" HorizontalAlignment="Left"/>
-                            </StackPanel>
-                        </Border>
-
-                        <TextBlock Classes="note" Margin="0,4,0,0"
-                                   Text="This keeps things private from someone using or browsing this PC. It is not protection against forensic tools."/>
+                        <TextBlock Classes="hint" Text="This keeps things private from someone using or browsing this PC. It isn't protection against forensic tools."/>
                     </StackPanel>
                 </TabItem>
             </TabControl>

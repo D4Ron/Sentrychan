@@ -366,8 +366,12 @@
                             </ctrls:SettingsSection>
 
                             <ctrls:SettingsSection Title="Tidying up"
-                                                   Description="Keep the library to what you're still following.">
+                                                   Description="Keep the library to what you're still following, and clear out what's been left behind.">
                                 <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,0,0,12">
+                                        <Button Content="Clean up…" Classes="ghost" Command="{Binding CleanupCommand}"/>
+                                        <TextBlock Classes="hint" VerticalAlignment="Center" Text="Shows what can go and how much room it takes before anything is removed."/>
+                                    </StackPanel>
                                     <ToggleSwitch IsChecked="{Binding AutoRemoveCompleted}"
                                                   OnContent="Remove finished series automatically" OffContent="Remove finished series automatically"/>
                                     <TextBlock Classes="hint"
