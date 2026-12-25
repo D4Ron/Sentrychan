@@ -1,0 +1,44 @@
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Sentrychan.UI.ViewModels"
+        xmlns:controls="using:Sentrychan.UI.Controls"
+        x:Class="Sentrychan.UI.Views.Dialogs.NewsSourcesDialog"
+        x:DataType="vm:NewsViewModel"
+        Title="Where the news comes from"
+        Width="600">
+    <Grid Margin="22" RowDefinitions="Auto,*,Auto" RowSpacing="16">
+        <StackPanel Spacing="8">
+            <TextBlock Text="Add your own" FontWeight="Bold"/>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Text="{Binding NewSource}" Watermark="A site, a feed, or @name on Bluesky">
+                    <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding AddCommand}"/></TextBox.KeyBindings>
+                </TextBox>
+                <Button Grid.Column="1" Classes="accent" Content="Add" Command="{Binding AddCommand}" IsEnabled="{Binding !IsAdding}"/>
+            </Grid>
+            <TextBlock Classes="hint" Text="{Binding AddMessage}" IsVisible="{Binding AddMessage, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1" MaxHeight="430">
+            <ItemsControl ItemsSource="{Binding Sources}" Margin="0,0,14,0">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:NewsSourceVm">
+                        <Border Classes="row">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                                <StackPanel Spacing="1">
+                                    <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
+                                    <TextBlock Classes="hint" Text="{Binding About}"/>
+                                    <TextBlock Classes="hint warn" Text="{Binding Problem}" IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" Classes="ghost small" Content="Remove" Command="{Binding RemoveCommand}" IsVisible="{Binding IsOwn}" VerticalAlignment="Center"/>
+                                <ToggleSwitch Grid.Column="2" IsChecked="{Binding IsOn}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}"/>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <Button Grid.Row="2" Classes="ghost" Content="Close" Click="OnClose" HorizontalAlignment="Right"/>
+    </Grid>
+</controls:AppDialog>

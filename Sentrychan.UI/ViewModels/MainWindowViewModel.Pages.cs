@@ -882,9 +882,36 @@ public partial class MainWindowViewModel
 
     private void ShowNews()
     {
-        NewsVm ??= new NewsViewModel();
+        if (NewsVm == null && App.Services?.GetService(typeof(Sentrychan.Core.News.NewsDesks)) is Sentrychan.Core.News.NewsDesks desks)
+        {
+            var secret = IsSecretMode;
+            NewsVm = new NewsViewModel(desks.For(secret), () => NewsInterestsAsync(secret))
+            {
+                OpenInterest = OpenFromNews,
+                CopyText = async text =>
+                {
+                    if (GetMainWindow()?.Clipboard is not { } clipboard) return;
+                    await clipboard.SetTextAsync(text);
+                    ShowToast("Copied", "The link is on the clipboard.");
+                },
+                ShowSources = page => GetMainWindow() is { } window ? new Sentrychan.UI.Views.Dialogs.NewsSourcesDialog(page).ShowDialog(window) : Task.CompletedTask,
+            };
+        }
         SetCurrentView(AppView.News);
-        _ = NewsVm.InitializeAsync();
+        _ = NewsVm?.OpenAsync();
+    }
+
+    private async Task<Sentrychan.Core.News.NewsInterests> NewsInterestsAsync(bool secret)
+    {
+        if (_dbContextFactory == null) return new([], []);
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        return new(await db.Series.AsNoTracking().ToListAsync(), await db.Manga.AsNoTracking().ToListAsync(), includePrivate: secret);
+    }
+
+    private void OpenFromNews(Sentrychan.Core.News.NewsInterest of)
+    {
+        if (of.Title != null) _ = OpenMangaDetailAsync(of.Title);
+        else if (of.Show != null) _ = OpenSeriesDetailsAsync(_allSeries.FirstOrDefault(s => s.Id == of.Show.Id) ?? of.Show);
     }
 
     private void ShowLatest()

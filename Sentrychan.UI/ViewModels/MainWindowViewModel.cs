@@ -245,9 +245,12 @@ public partial class MainWindowViewModel : ViewModelBase,
     private void ReloadForMode()
     {
         MangaLibraryVm = null; NovelLibraryVm = null; MihonMangaVm = null; MihonNovelVm = null; LatestArrivalsVm = null;
+        NewsVm?.Close();
+        NewsVm = null;
         if (IsShowingManga) ShowManga();
         else if (IsShowingNovels) ShowNovels();
         else if (IsShowingLatest) ShowLatest();
+        else if (IsShowingNews) ShowNews();
         else if (IsShowingWatchParty) ShowWatchParty();
         DownloadHubVm?.RefreshForMode();
         DownloadsVm?.LoadJobsCommand.Execute().Subscribe();
