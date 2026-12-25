@@ -17,12 +17,12 @@ Delete it, and the pointer to it in `.claude/CLAUDE.md`, once the lists below ar
 
 | | |
 |---|---|
-| Work branch | Merged into `main` (`39c43eb`). `claude/vault-chapters-cleanup` came after it and is merged too. `claude/downloads-search-novels` (downloads, search, novels, seasonal, news, website) is newer: see the progress log |
+| Work branch | Merged into `main` (`39c43eb`). `claude/vault-chapters-cleanup` came after it and is merged too. `claude/downloads-search-novels` (downloads, search, novels, seasonal, news, website) is merged as well: see the progress log |
 | `main` | Has the one-app work. The developer's everyday app is built from it |
 | `preview` branch | Not used any more |
 | Last public release | v1.0.6 (2026-10-06). Everything from 2026-10-10 on is unreleased, not only this branch |
 | Tests | 572 pass, 3 skipped (they need a real keyring or extension server), 0 fail; on Windows |
-| CI, "Desktop builds" | On `3295a97`: build and tests, Linux package and Intel Mac package succeeded. The **Apple Silicon package never ran**: GitHub had no free machine. So the run shows as failed; start that job again on GitHub |
+| CI, "Desktop builds" | On `bf84ec6` everything succeeded, the Apple Silicon package included |
 | Windows | Builds, passes its tests, and starts on a copy of a real library (drawn off screen, all four themes). Not yet used day to day, and CI has no Windows job |
 
 ## What was done, and why
