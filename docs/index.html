@@ -195,7 +195,7 @@
   .release-card .title{font-size:15px;font-weight:600;color:var(--c-text-1);margin-top:2px}
   .release-card .meta{font-size:12.5px;color:var(--c-text-3);margin-top:2px}
 
-  /* Stable and preview side by side, wrapping on narrow screens. */
+  /* Stable and an early version side by side, wrapping on narrow screens. */
   .release-row{margin-top:32px;display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
   @media(min-width:960px){.release-row{justify-content:flex-start}}
   .release-row .release-card{margin-top:0;width:min(100%,420px);justify-content:space-between}
@@ -509,9 +509,9 @@
         <!-- Shown by the script only while a pre-release newer than stable exists. -->
         <a class="release-card preview" id="previewCard" href="https://github.com/D4Ron/Sentrychan/releases" hidden>
           <div>
-            <div class="label">Preview</div>
-            <div class="title" id="prevTitle">Sentrychan Preview</div>
-            <div class="meta" id="prevMeta">New features first · installs separately</div>
+            <div class="label">Early version</div>
+            <div class="title" id="prevTitle">Sentrychan</div>
+            <div class="meta" id="prevMeta">New features first · same app, same library</div>
           </div>
           <span class="btn btn-alt">Try it</span>
         </a>
@@ -729,14 +729,14 @@
     </div>
 
     <div class="notice reveal" id="previewNotice" hidden>
-      <h3>Stable or Preview?</h3>
+      <h3>Stable or early version?</h3>
       <p><strong>Stable</strong> is the version to use: it's the one that's been lived with,
          and it only ever updates to other stable releases.</p>
-      <p><strong>Preview</strong> gets new features first, while they're still changing. It
-         installs as a separate app, <code>Sentrychan Preview</code>, with its own library and
-         settings — trying it never touches your stable setup, and you can keep both. Run one at
-         a time: both would otherwise watch the same feeds and fetch everything twice. Found
-         something broken? That's what it's for —
+      <p><strong>Early versions</strong> get new features first, while they're still changing.
+         It's the same app with the same library, so keep a copy of your data folder if you can't
+         do without it. Already have Sentrychan? Turn on <strong>Get new versions early</strong>
+         in Settings → About instead of downloading it here. Found something broken? That's what
+         they're for —
          <a href="https://github.com/D4Ron/Sentrychan/issues">tell me on GitHub</a>.</p>
     </div>
 
@@ -1004,8 +1004,7 @@
     // Intel build; without a reliable way to tell them apart from the browser, Apple Silicon
     // (every Mac sold since 2023) comes first and both stay on the releases page.
     var SYSTEMS = {
-      // Stable's is Sentrychan-win-Setup.exe; a preview packed on its own channel is
-      // SentrychanPreview-preview-Setup.exe. Only Windows builds end in -Setup.exe.
+      // Sentrychan-win-Setup.exe. Only Windows builds end in -Setup.exe.
       windows: { name: 'Windows', asset: /-Setup\.exe$/i },
       mac:     { name: 'macOS',   asset: /osx.*arm64.*\.pkg$|osx.*\.pkg$/i },
       linux:   { name: 'Linux',   asset: /\.AppImage$/i }
@@ -1116,18 +1115,18 @@
           var mine = assetFor(stable, visitor);
           var early = assetFor(preview, visitor);
           if (mine) setPrimary(mine.browser_download_url, 'Download for ' + SYSTEMS[visitor].name);
-          else if (early) setPrimary(early.browser_download_url, 'Try the ' + SYSTEMS[visitor].name + ' preview');
+          else if (early) setPrimary(early.browser_download_url, 'Try the ' + SYSTEMS[visitor].name + ' early version');
         }
 
         if (!preview) return;
         var card = document.getElementById('previewCard');
         var setup = assetFor(preview, visitor) || assetFor(preview, 'windows');
         card.href = setup ? setup.browser_download_url : preview.html_url;
-        document.getElementById('prevTitle').textContent = 'Sentrychan Preview ' + preview.tag_name;
+        document.getElementById('prevTitle').textContent = 'Sentrychan ' + preview.tag_name;
         var pwhen = day(preview.published_at);
         var psystems = systemsIn(preview);
         document.getElementById('prevMeta').textContent =
-          (psystems.length ? psystems.join(' · ') + ' · ' : '') + 'installs separately' + (pwhen ? ' · ' + pwhen : '');
+          (psystems.length ? psystems.join(' · ') + ' · ' : '') + 'same app, same library' + (pwhen ? ' · ' + pwhen : '');
         card.hidden = false;
         var notice = document.getElementById('previewNotice');
         if (notice) notice.hidden = false;

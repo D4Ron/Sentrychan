@@ -227,11 +227,23 @@ checks on Windows, filter support inside the external source pack, and a visual 
 
 _Newest first. Date, phase, what's done, what's next, and anything that needs checking on Windows._
 
+- 2026-12-25 — **The one-app work, checked on Windows with a copy of a real library.** 477 tests pass on Windows.
+  - **Which library:** with a Preview library and one of its own, the app worked on its own (possibly months old) while the
+    question was still open. `InstanceGuard.Paused` now also covers that (`LibraryChoice`); `--bring-preview-library` answers it at startup.
+  - **Straight-through numbers under a named season** ("Show Season 2 - 179" = episode 9 after 170):
+    `ReleaseMatcher.CountsFromTheStart`. `EpisodeNumberRepair` (in the airing-status refresh, before auto-removal)
+    corrects progress and jobs recorded wrongly before; `TrackWatching` no longer ticks episodes past a season's end.
+  - `TitleResolverService.Normalize`: a title in another script left only "season 2", which matched an unrelated show. Now no key.
+  - Source packs: `BatchContainsEpisode` and `System.Text.Json` 10 are back, because packs built earlier use them.
+    **Before removing something public from Core as unused, or a package, think of the packs.**
+  - Downloads handed to another program that never arrived fail after 30 days (`OtherProgramWait`).
+  - `pack.ps1` packs one app; a version with a dash is an early one. The website speaks of early versions.
+
 - 2026-12-24 — **One app, a look of its own, and the reports from Discord.**
   - **One app:** `Flavor`/`BuildInfo.IsPreview` are gone. `PreviewLibraryImport` offers once to bring a Preview's library,
     settings and vault over (what it replaces goes to `before-preview-import-*`). `InstanceGuard` still pauses beside an old
     Preview that's running. Early versions are a setting (`EarlyVersionsKey`), and an install packed as
-    `SentrychanPreview` stays on its own update channel. `pack.ps1 -Preview` and the website's Preview card are untouched.
+    `SentrychanPreview` stays on its own update channel.
   - **Downloads:** `DownloadQueueManager` is the one gate (default 3 at once; a stalled one steps aside; the reason is kept).
     The limit "didn't work" for two reasons: five ways past it, and Settings starting from `SystemDefault`, so
     saving anything handed downloads to another program. Delete all, own torrents/magnets (`OwnTorrents`,

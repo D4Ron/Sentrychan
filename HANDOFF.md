@@ -17,13 +17,13 @@ Delete it, and the pointer to it in `.claude/CLAUDE.md`, once the lists below ar
 
 | | |
 |---|---|
-| Work branch | `claude/laughing-mayer-ftt6sq`, 21 commits of app work on top of `main` (`847a2da`), pushed |
+| Work branch | `claude/laughing-mayer-ftt6sq`, on top of `main` (`847a2da`), pushed. Steps 1 to 4 below are done |
 | `main` | Doesn't have any of it. No pull request is open; the developer merges |
 | `preview` branch | Same commit as `main`, nothing of its own. Not used any more |
 | Last public release | v1.0.6 (2026-10-06). Everything from 2026-10-10 on is unreleased, not only this branch |
-| Tests | 462 pass, 3 skipped (they need a real keyring or extension server), 0 fail; on Linux |
+| Tests | 477 pass, 3 skipped (they need a real keyring or extension server), 0 fail; on Windows |
 | CI, "Desktop builds" | On `3295a97`: build and tests, Linux package and Intel Mac package succeeded. The **Apple Silicon package never ran**: GitHub had no free machine. So the run shows as failed; start that job again on GitHub |
-| Windows | **Never built, run or tested with this work.** CI has no Windows job either |
+| Windows | Builds, passes its tests, and starts on a copy of a real library (drawn off screen, all four themes). Not yet used day to day, and CI has no Windows job |
 
 ## What was done, and why
 
@@ -83,29 +83,19 @@ only refreshed at startup, and the show page's Play button did nothing when the 
 
 Do these in order. Stop and ask the developer before merging, publishing or changing the account project.
 
-1. **Get the branch.** `git fetch origin`, then check it out. Look at `git status` first: local work that was
-   never pushed must not be lost.
-2. **Back up the real library** before the first start: `%AppData%\Sentrychan`, and `%AppData%\Sentrychan Preview`
-   if it exists. Three new migrations run at startup (`AddDownloadQueue`, `RemoveOldWatchParties`, `TrackWatching`)
-   and an older version may not cope with the result. For a trial run, copy the folder and point
-   `SENTRYCHAN_DATA_DIR` at the copy. **Before starting it**, change `LibraryPath`, `DownloadPath` and any `VaultRoot` in the
-   `AppConfigs` table of the copy's `sentrychan.db` to test folders: it starts downloading and filing by itself.
-3. **Build and test on Windows:** `dotnet build Sentrychan.sln`, `dotnet test Sentrychan.Tests`,
-   `python -m unittest discover tools/discord`.
-4. **Check the source pack** in `_local/`: rebuild it against this branch, and also start the app with the
-   already built one. `IMangaSourceService` and the source registry didn't change, but some unrelated Core types were
-   removed, and this session had no pack to try.
-5. **Go through the list below** and fix what turns up.
-6. **Agree on the release** with the developer (further down).
+Done on Windows, 2026-12-25: the branch, backups of both data folders, build and tests, and the source pack
+(an already built one still loads). What that turned up and fixed is in the progress log.
+
+1. **Go through the lists below** with the app itself and fix what turns up.
+2. **Agree on the release** with the developer (further down).
 
 ### To check on Windows
-- [ ] Every page and dialog in all four themes with the real library, at normal and high display scaling
+- [ ] Dialogs in all four themes, and high display scaling (the main pages are checked, on a copy of a real library)
 - [ ] The player: drawn controls over the video, full screen, resuming, next episode
 - [ ] Downloads: never more than the limit; pause, reorder, delete all; restart in the middle of a download
 - [ ] Own torrent file and magnet, into an existing entry and a new one
 - [ ] A batch: filed, nothing left in the download folder, no notification for episodes already here
-- [ ] The current season and episode of a few shows known to be awkward
-- [ ] Bringing over a real Preview library, vault included, and that sign-in start moves to the one app
+- [ ] Bringing over a Preview library in the app itself, and that sign-in start moves (tried on a copy: library, settings and vault key arrive)
 - [ ] Notifications, the tray, closing and reopening from the tray
 - [ ] Mihon extensions: turn on, install one, read a chapter (never tried end to end on Windows)
 
@@ -125,11 +115,11 @@ Do these in order. Stop and ask the developer before merging, publishing or chan
   simplest way is to install the normal Sentrychan, accept the offer to bring the library over, and uninstall
   the Preview. An app installed as `SentrychanPreview` stays on its own update channel for good, so sending it one
   last update would leave it without any after that.
-- **`pack.ps1 -Preview`** still packs under the old name and passes a `Flavor` that nothing reads. Remove both once no
-  Preview install is left. An early version is then a normal package published as a pre-release.
-- **Website** (`docs/index.html`): the Preview card and the "Stable or Preview?" text describe the old split. The
-  brief keeps the website and packaging out of cloud sessions, so neither was touched.
-- **Release notes** are in `Sentrychan.UI/Assets/changelog.json` (`2026-12-24` to `2026-12-24e`). Fixes made
+- **Packaging:** `pack.ps1` packs one app. A version with a dash (`1.1.0-beta.1`) is an early one: publish it as a pre-release.
+- **Website** (`docs/index.html`): the Preview card and text now speak of early versions. Its two **watch party** cards
+  still say rooms run on a paid, hosted machine, and one asks for funding for it. That isn't true of the new watch
+  party; what to say instead is the developer's call.
+- **Release notes** are in `Sentrychan.UI/Assets/changelog.json` (`2026-12-24` to `2026-12-25`). Fixes made
   from here on need a line of their own.
 - **Tell users** about the two things above they have to do themselves: the downloader setting and "Watched up to here".
 
