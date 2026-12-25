@@ -356,6 +356,7 @@ public partial class MainWindowViewModel : ViewModelBase,
         DownloadsVm.FindAnother = FindAnotherReleaseAsync;
         Services.WatchTracker.Changed += id => _ = WatchedChangedAsync(id);
         DownloadsVm.AddOwn = () => AddOwnTorrentsAsync();
+        DownloadsVm.Tell = (title, body) => ShowToast(title, body);
         if (downloadQueue != null)
             downloadQueue.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = PruneInboxAsync());
         // Populate immediately so the poll loop has rows to merge progress into

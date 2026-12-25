@@ -3,6 +3,7 @@ using MediatR;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Sentrychan.Core.Cleanup;
 using Sentrychan.Core.Data;
 using Sentrychan.Core.Interfaces;
 using Sentrychan.Core.Library;
@@ -244,6 +245,69 @@ public sealed class DownloadQueueTests : IDisposable
         await Add(5); // asked for by hand again
         Assert.True((await EpisodeLedger.LoadAsync(db, db.Series.Single())).Has(5));
         Assert.Empty(db.SkippedDownloads.Where(s => s.EpisodeNumber == 5));
+    }
+
+    private void Put(params DownloadJob[] jobs)
+    {
+        using var db = _factory.CreateDbContext();
+        db.DownloadJobs.AddRange(jobs);
+        db.SaveChanges();
+    }
+
+    [Fact]
+    public async Task Deleting_the_record_of_an_episode_you_had_does_not_bring_it_back()
+    {
+        // Filed into the vault: the show's progress never moved, so the record is all there is.
+        Put(new DownloadJob { SeriesId = 1, EpisodeNumber = 4, Status = JobStatus.Completed, FinalFilePath = "vault" },
+            new DownloadJob { SeriesId = 1, EpisodeNumber = 4, Status = JobStatus.Completed, FinalFilePath = "vault" });
+        await _queue.RemoveAsync(Jobs().Select(j => j.Id));
+        using var db = _factory.CreateDbContext();
+        Assert.True((await EpisodeLedger.LoadAsync(db, db.Series.Single())).Settled(4));
+        Assert.Single(db.SkippedDownloads);
+    }
+
+    [Fact]
+    public async Task Removing_an_old_failure_leaves_the_finished_torrent_alone()
+    {
+        Put(new DownloadJob { SeriesId = 1, EpisodeNumber = 1, Status = JobStatus.Failed, TorrentHash = "same", Backend = DownloadBackend.MonoTorrent },
+            new DownloadJob { SeriesId = 1, EpisodeNumber = 1, Status = JobStatus.Completed, TorrentHash = "same", Backend = DownloadBackend.MonoTorrent });
+        await _queue.RemoveAsync(Jobs().Where(j => j.Status == JobStatus.Failed).Select(j => j.Id));
+        Assert.Empty(_engine.Removed);
+        Assert.Equal(JobStatus.Completed, Assert.Single(Jobs()).Status);
+    }
+
+    [Fact]
+    public void Quick_clean_picks_what_is_over_and_no_longer_needed()
+    {
+        var now = DateTime.UtcNow;
+        var here = Path.Combine(_root, "here.mkv");
+        File.WriteAllText(here, "x");
+        var gone = Path.Combine(_root, "gone.mkv");
+        DownloadJob Made(int id, JobStatus status, int days, string? path = null, int ep = 0) =>
+            new() { Id = id, SeriesId = 1, EpisodeNumber = ep, Status = status, CreatedAt = now.AddDays(-days), FinalFilePath = path };
+        DownloadJob[] jobs =
+        [
+            Made(1, JobStatus.Completed, 2, here),
+            Made(2, JobStatus.Completed, 5, here),
+            Made(3, JobStatus.Completed, 1, gone),
+            Made(4, JobStatus.Completed, 40, "vault"),
+            Made(5, JobStatus.Completed, 3, "vault"),
+            Made(6, JobStatus.Failed, 1, ep: 7),
+            Made(7, JobStatus.Failed, 1, ep: 8), Made(8, JobStatus.Completed, 1, "vault", ep: 8),
+            Made(9, JobStatus.Failed, 200),
+            Made(10, JobStatus.Pending, 200), Made(11, JobStatus.Downloading, 200),
+        ];
+        jobs[9].IsPaused = true;
+
+        var stale = DownloadRecords.FindStale(jobs, _root, now);
+        Assert.Equal(new Dictionary<int, StaleReason>
+        {
+            [2] = StaleReason.ListedTwice, [3] = StaleReason.FileGone, [4] = StaleReason.OldFinish,
+            [7] = StaleReason.Superseded, [9] = StaleReason.OldFailure,
+        }, stale.OrderBy(s => s.Key).ToDictionary());
+
+        // The library's drive dropped out: its files aren't gone, they can't be seen.
+        Assert.DoesNotContain(3, DownloadRecords.FindStale(jobs, Path.Combine(_root, "unplugged"), now).Keys);
     }
 
     [Fact]

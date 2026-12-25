@@ -7,17 +7,28 @@ using System.Threading.Tasks;
 
 namespace Sentrychan.UI.Views.Dialogs;
 
+/// <summary>Closing the dialog any other way is a no.</summary>
+public enum ConfirmAnswer { No, Yes, Instead }
+
 /// <summary>"Are you sure?", asked by the character. The safe answer is the plain button and Escape.</summary>
 public sealed class ConfirmDialog : AppDialog
 {
-    private ConfirmDialog(string question, string text, string yes, bool danger)
+    private ConfirmDialog(string question, string text, string yes, bool danger, string? instead = null)
     {
         Title = "Hold on";
         Width = 480;
         var ok = new Button { Content = yes, Classes = { danger ? "danger" : "accent" } };
-        ok.Click += (_, _) => Close(true);
+        ok.Click += (_, _) => Close(ConfirmAnswer.Yes);
         var no = new Button { Content = "Never mind", Classes = { "ghost" } };
-        no.Click += (_, _) => Close(false);
+        no.Click += (_, _) => Close(ConfirmAnswer.No);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right, Children = { no } };
+        if (instead != null)
+        {
+            var other = new Button { Content = instead, Classes = { "accent" } };
+            other.Click += (_, _) => Close(ConfirmAnswer.Instead);
+            buttons.Children.Add(other);
+        }
+        buttons.Children.Add(ok);
         var words = new StackPanel
         {
             Spacing = 8, VerticalAlignment = VerticalAlignment.Center,
@@ -34,12 +45,19 @@ public sealed class ConfirmDialog : AppDialog
             Children =
             {
                 new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 12, Children = { new PixelSprite { Pose = SentryPose.Idle, Scale = 2 }, words } },
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right, Children = { no, ok } },
+                buttons,
             },
         };
     }
 
     public static async Task<bool> AskAsync(string question, string text, string yes, bool danger = false) =>
+        await ShowAsync(new ConfirmDialog(question, text, yes, danger)) == ConfirmAnswer.Yes;
+
+    /// <summary>For a question with a milder way out: <paramref name="instead"/> is the button that does less.</summary>
+    public static Task<ConfirmAnswer> ChooseAsync(string question, string text, string yes, string instead) =>
+        ShowAsync(new ConfirmDialog(question, text, yes, danger: true, instead));
+
+    private static async Task<ConfirmAnswer> ShowAsync(ConfirmDialog dialog) =>
         (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow is { } owner
-        && await new ConfirmDialog(question, text, yes, danger).ShowDialog<bool>(owner);
+            ? await dialog.ShowDialog<ConfirmAnswer>(owner) : ConfirmAnswer.No;
 }

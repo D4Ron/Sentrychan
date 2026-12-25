@@ -12,6 +12,8 @@
             <Button Classes="accent" Content="Add a torrent or magnet" Command="{Binding AddOwnCommand}"/>
             <Button Classes="ghost" Content="Pause all" Command="{Binding PauseAllCommand}" IsVisible="{Binding CanPauseAll}"/>
             <Button Classes="ghost" Content="Resume all" Command="{Binding ResumeAllCommand}" IsVisible="{Binding CanResumeAll}"/>
+            <Button Classes="ghost" Content="Quick clean" Command="{Binding QuickCleanCommand}" IsVisible="{Binding HasRecords}"
+                    ToolTip.Tip="Removes the records you don't need any more: old ones, and ones whose file is gone. Never a file, or anything still downloading."/>
             <Button Classes="ghost" Content="{Binding DeleteAllLabel}" Command="{Binding DeleteAllCommand}" IsVisible="{Binding HasRows}"
                     Foreground="{DynamicResource StatusRedBrush}"/>
         </WrapPanel>

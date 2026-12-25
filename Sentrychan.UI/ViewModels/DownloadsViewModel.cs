@@ -1,10 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using ReactiveUI;
+using Sentrychan.Core.Cleanup;
 using Sentrychan.Core.Data;
 using Sentrychan.Core.Interfaces;
 using Sentrychan.Core.Models;
 using Sentrychan.Core.Services;
 using Sentrychan.UI.Services;
+using Sentrychan.UI.Views.Dialogs;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -190,22 +192,27 @@ public class DownloadsViewModel : ViewModelBase
 
     public bool HasRows => Rows.Count > 0;
     public bool IsEmpty => Rows.Count == 0;
+    /// <summary>Anything that's over, under any filter: what a quick clean looks through.</summary>
+    public bool HasRecords => _all.Any(r => !r.IsUnfinished);
     public string EmptyTitle => _all.Count == 0 ? "All quiet in here." : $"Nothing {Filter.Name.ToLowerInvariant()}.";
     public string EmptyText => _all.Count == 0
         ? "Episodes show up here as soon as they start downloading. You can also hand me a torrent or magnet link of your own."
         : "Pick another filter to see the rest.";
-    public string DeleteAllLabel => Filter.Name == "All" ? "Delete all" : $"Delete all {Filter.Name.ToLowerInvariant()}";
+    public string DeleteAllLabel => Filter.Name == "All" ? "Delete all records" : $"Delete all {Filter.Name.ToLowerInvariant()}";
 
     /// <summary>Set by the main window: looks for a different release of a stuck or failed download.</summary>
     public Func<DownloadJob, Task>? FindAnother { get; set; }
     /// <summary>Set by the main window: the dialog for the user's own torrents and magnets.</summary>
     public Func<Task>? AddOwn { get; set; }
+    /// <summary>Set by the main window: a short message in the corner.</summary>
+    public Action<string, string>? Tell { get; set; }
 
     public ReactiveCommand<Unit, Unit> LoadJobsCommand { get; }
     public ReactiveCommand<DownloadFilterVm, Unit> FilterCommand { get; }
     public ReactiveCommand<Unit, Unit> PauseAllCommand { get; }
     public ReactiveCommand<Unit, Unit> ResumeAllCommand { get; }
     public ReactiveCommand<Unit, Unit> DeleteAllCommand { get; }
+    public ReactiveCommand<Unit, Unit> QuickCleanCommand { get; }
     public ReactiveCommand<Unit, Unit> AddOwnCommand { get; }
     public ReactiveCommand<DownloadJobRowVm, Unit> PauseCommand { get; }
     public ReactiveCommand<DownloadJobRowVm, Unit> ResumeCommand { get; }
@@ -232,6 +239,7 @@ public class DownloadsViewModel : ViewModelBase
         PauseAllCommand = ReactiveCommand.CreateFromTask(() => _queue!.PauseAsync(_all.Where(r => r.CanPause).Select(r => r.Id).ToList()));
         ResumeAllCommand = ReactiveCommand.CreateFromTask(() => _queue!.ResumeAsync(_all.Where(r => r.CanResume).Select(r => r.Id).ToList()));
         DeleteAllCommand = ReactiveCommand.CreateFromTask(DeleteAllAsync);
+        QuickCleanCommand = ReactiveCommand.CreateFromTask(QuickCleanAsync);
         AddOwnCommand = ReactiveCommand.CreateFromTask(() => AddOwn?.Invoke() ?? Task.CompletedTask);
         PauseCommand = ReactiveCommand.CreateFromTask<DownloadJobRowVm>(r => _queue!.PauseAsync([r.Id]));
         ResumeCommand = ReactiveCommand.CreateFromTask<DownloadJobRowVm>(r => _queue!.ResumeAsync([r.Id]));
@@ -302,7 +310,7 @@ public class DownloadsViewModel : ViewModelBase
             else if (at != i) Rows.Move(at, i);
         }
         foreach (var f in Filters) f.Count = _all.Count(r => f.Holds(r.Phase));
-        foreach (var name in new[] { nameof(HasRows), nameof(IsEmpty), nameof(EmptyTitle), nameof(EmptyText), nameof(DeleteAllLabel) })
+        foreach (var name in new[] { nameof(HasRows), nameof(HasRecords), nameof(IsEmpty), nameof(EmptyTitle), nameof(EmptyText), nameof(DeleteAllLabel) })
             this.RaisePropertyChanged(name);
         Summarise();
     }
@@ -354,15 +362,64 @@ public class DownloadsViewModel : ViewModelBase
     {
         var rows = _all.Where(r => Filter.Holds(r.Phase)).ToList();
         if (rows.Count == 0 || _queue == null) return;
-        var unfinished = rows.Count(r => r.IsUnfinished);
-        var which = Filter.Name == "All" ? "" : Filter.Name.ToLowerInvariant() + " ";
-        var text = unfinished == 0
-            ? "They only leave this list. Episodes in your library stay where they are."
-            : $"{unfinished} of them {(unfinished == 1 ? "isn't" : "aren't")} finished: {(unfinished == 1 ? "it is" : "they are")} cancelled and the partial files deleted. " +
-              "Finished episodes stay in your library.";
-        if (await Views.Dialogs.ConfirmDialog.AskAsync($"Delete {rows.Count} {which}download{(rows.Count == 1 ? "" : "s")}?", text, "Delete all", danger: true))
-            await _queue.RemoveAsync(rows.Select(r => r.Id).ToList());
+        var open = rows.Count(r => r.IsUnfinished);
+        var over = rows.Count - open;
+        const string stays = "Episodes in your library stay where they are.";
+        if (open == 0)
+        {
+            var which = Filter.Name == "All" ? "" : Filter.Name.ToLowerInvariant() + " ";
+            if (!await ConfirmDialog.AskAsync($"Delete {Count(over, which + "record")}?", $"They only leave this list. {stays}", "Delete all", danger: true)) return;
+        }
+        else if (over == 0)
+        {
+            if (!await ConfirmDialog.AskAsync($"Cancel {Count(open, "download")}?", $"The partial files are deleted. {stays}", "Cancel all", danger: true)) return;
+        }
+        else
+        {
+            // Clearing the list shouldn't quietly throw away half an episode.
+            var answer = await ConfirmDialog.ChooseAsync($"Delete {Count(rows.Count, "record")}?",
+                $"{Count(open, "download")} {(open == 1 ? "isn't" : "aren't")} finished. Deleting everything cancels {(open == 1 ? "it" : "them")} and deletes the partial files. {stays}",
+                "Delete everything", instead: "Keep unfinished");
+            if (answer == ConfirmAnswer.No) return;
+            if (answer == ConfirmAnswer.Instead) rows = rows.Where(r => !r.IsUnfinished).ToList();
+        }
+        await _queue.RemoveAsync(rows.Select(r => r.Id).ToList());
     }
+
+    /// <summary>Removes the records that have served their purpose, whatever filter is chosen.</summary>
+    private async Task QuickCleanAsync()
+    {
+        if (_queue == null || _dbFactory == null) return;
+        // Only what the page may show: private downloads aren't mentioned, or counted, outside secret mode.
+        var jobs = _all.Select(r => r.Job).ToList();
+        string? library;
+        await using (var db = await _dbFactory.CreateDbContextAsync())
+            library = (await db.AppConfigs.FirstOrDefaultAsync(c => c.Key == "LibraryPath"))?.Value;
+        var stale = await Task.Run(() => DownloadRecords.FindStale(jobs, library, DateTime.UtcNow));
+        if (stale.Count == 0)
+        {
+            Tell?.Invoke("Nothing to clean", "Every record here is recent, and its file is still there.");
+            return;
+        }
+        if (!await ConfirmDialog.AskAsync($"Remove {Count(stale.Count, "record")}?", DescribeStale(stale.Values), "Remove")) return;
+        await _queue.RemoveAsync(stale.Keys.ToList());
+        Tell?.Invoke("Downloads cleaned", $"{Count(stale.Count, "record")} removed.");
+    }
+
+    internal static string DescribeStale(IEnumerable<StaleReason> reasons)
+    {
+        var lines = reasons.GroupBy(r => r).OrderBy(g => g.Key).Select(g => $"{g.Count()} " + g.Key switch
+        {
+            StaleReason.FileGone => "whose file was moved or deleted",
+            StaleReason.ListedTwice => "listed twice",
+            StaleReason.Superseded => "that failed, then worked on another try",
+            StaleReason.OldFailure => "that failed more than a week ago",
+            _ => "finished more than a month ago",
+        });
+        return string.Join("\n", lines) + "\n\nThey leave this list and the show's download history. Your files stay, and so does everything still downloading.";
+    }
+
+    private static string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
 
     private static async Task CopyLinkAsync(DownloadJobRowVm row)
     {

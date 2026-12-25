@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-25c",
+    "title": "A quick clean for Downloads",
+    "changes": [
+      "Downloads has a Quick clean button. It removes the records you don't need any more: finished over a month ago, failed over a week ago, listed twice, or whose file is gone. It tells you how many of each first, and never touches a file or anything still downloading.",
+      "Delete all records asks whether to keep the downloads that aren't finished, instead of always cancelling them.",
+      "Deleting the record of an episode you already had no longer lets the feeds download it again."
+    ]
+  },
+  {
     "id": "2026-12-25b",
     "title": "Chapters read properly, and a clean-up",
     "changes": [
