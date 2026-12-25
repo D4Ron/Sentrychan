@@ -169,6 +169,32 @@ jobs:
           if pgrep -f "$PACK_TITLE.app/Contents/MacOS" >/dev/null; then echo "the app started after install"; exit 1; fi
           echo "Installed to /Applications/$PACK_TITLE.app and nothing was started."
 
+      # A package that installs can still fail to open: a missing library, a bad signature. Test builds
+      # take pictures of their windows, so this also shows what a tester will see.
+      - name: The installed app starts (macOS)
+        if: startsWith(matrix.rid, 'osx')
+        run: |
+          data="$HOME/Library/Application Support/$PACK_TITLE"
+          open "/Applications/$PACK_TITLE.app"
+          sleep 60
+          alive=no; pgrep -fl "$PACK_TITLE.app/Contents/MacOS" && alive=yes
+          mkdir -p started
+          screencapture -x started/desktop.png || true
+          cp -R "$data/logs" started/ || true
+          cp "$HOME"/Desktop/Sentrychan*.zip started/ || true
+          cp "$HOME"/Library/Logs/DiagnosticReports/Sentrychan* started/ 2>/dev/null || true
+          pkill -f "$PACK_TITLE.app/Contents/MacOS" || true
+          find started -type f
+          if grep -rE '\[(ERR|FTL)\]' started/logs --include='*.log'; then echo "::warning::errors in the log of the first start"; fi
+          test $alive = yes || { echo "the app isn't running a minute after it was opened"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        if: always() && startsWith(matrix.rid, 'osx')
+        with:
+          name: first-start-${{ matrix.rid }}
+          path: started/
+          retention-days: 14
+
       - uses: actions/upload-artifact@v4
         with:
           name: sentrychan-${{ matrix.rid }}-${{ env.VERSION }}
