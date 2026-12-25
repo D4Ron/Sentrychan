@@ -32,17 +32,20 @@ public class AiringStatusRefreshService
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
     private readonly IAnimeApiService _api;
     private readonly AniListShows? _aniList;
+    private readonly ITitleResolverService? _titles;
     private readonly ILogger<AiringStatusRefreshService> _logger;
 
     public AiringStatusRefreshService(
         IDbContextFactory<AppDbContext> dbFactory,
         IAnimeApiService api,
         ILogger<AiringStatusRefreshService> logger,
-        AniListShows? aniList = null)
+        AniListShows? aniList = null,
+        ITitleResolverService? titles = null)
     {
         _dbFactory = dbFactory;
         _api = api;
         _aniList = aniList;
+        _titles = titles;
         _logger = logger;
     }
 
@@ -119,6 +122,14 @@ public class AiringStatusRefreshService
             }
             if (fixedInfo) corrected++;
         }
+
+        // Before anything is judged by its count: 181 of 13 isn't a complete season.
+        if (_titles != null)
+            foreach (var (title, was, now) in await Library.EpisodeNumberRepair.RunAsync(db, _titles, candidates, ct))
+            {
+                _logger.LogInformation("[StatusRefresh] {Title}: progress {Old} counted the whole show — set to {New}", Vault.Privacy.Name(title), was, now);
+                corrected++;
+            }
 
         // ── Opt-in auto-removal: finished airing AND every episode downloaded ──
         var removedTitles = new List<string>();

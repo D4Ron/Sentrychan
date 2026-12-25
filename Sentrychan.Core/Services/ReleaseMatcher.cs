@@ -60,6 +60,9 @@ public static partial class ReleaseMatcher
 
         if (from <= mine && ByUserOffset(series, number, sameEntry: from == mine) is { } byUser) return byUser;
 
+        // "Show Season 2 - 179": names its season and still counts straight through the show.
+        if (parsed.Season > 1 && CountsFromTheStart(chain, from, number)) from = 0;
+
         // Counted on from the start, the number lands in one entry; that's whose episode it is.
         if (CourOf(chain, number, from) is { } owner)
             return owner == mine && Offset(chain, mine, from) is { } offset
@@ -70,6 +73,21 @@ public static partial class ReleaseMatcher
         // only taken at face value by the entry it starts from — a long show whose count has run
         // past the database's ("One Piece - 1150").
         return from == mine ? (ReleaseVerdict.Yes, number) : (ReleaseVerdict.No, null);
+    }
+
+    /// <summary>
+    /// Whether a number under a named season can only be the whole show's count: more than that season
+    /// (its parts together) has, and past everything before it. A season of unknown length only counts
+    /// as too short after a long run-up; its own episode 13 after a 12-episode season stays its own.
+    /// </summary>
+    private static bool CountsFromTheStart(IReadOnlyList<ResolvedAnime> chain, int from, int number)
+    {
+        if (from == 0 || Offset(chain, from) is not { } before || number <= before) return false;
+        var seasons = SeasonsOf(chain);
+        int? held = 0;
+        for (var i = from; i < chain.Count && seasons[i] == seasons[from]; i++)
+            held = chain[i].Episodes is > 1 and var n ? held + n : null;   // 1 is a placeholder
+        return held is { } length ? number > length && number - before <= length : before >= 50;
     }
 
     /// <summary>

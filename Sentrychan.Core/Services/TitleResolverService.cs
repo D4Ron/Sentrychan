@@ -383,6 +383,22 @@ public class TitleResolverService : ITitleResolverService
         @"\b(batch|complete\s*series|complete|all\s*episodes)\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    /// <summary>
+    /// True if a batch release plausibly contains the given episode: word batches ("Batch", "Complete")
+    /// are assumed to, a range "01-24" is checked. Nothing in this repository calls it, but source packs
+    /// do, and one already built fails its search without it.
+    /// </summary>
+    public static bool BatchContainsEpisode(string releaseName, int episode)
+    {
+        if (string.IsNullOrWhiteSpace(releaseName)) return false;
+        if (BatchWordPattern.IsMatch(releaseName)) return true;
+        foreach (Match m in EpisodeRangePattern.Matches(releaseName))
+            if (int.TryParse(m.Groups[1].Value, out var a) && int.TryParse(m.Groups[2].Value, out var b)
+                && a < 1900 && b <= 4000 && b - a >= 2 && episode >= a && episode <= b)
+                return true;
+        return false;
+    }
+
     public static bool IsBatchRelease(string releaseName, int anitomyEpisodeCount)
     {
         if (string.IsNullOrWhiteSpace(releaseName)) return false;
@@ -891,6 +907,8 @@ public class TitleResolverService : ITitleResolverService
 
     // ── Normalization ─────────────────────────────────────────────
 
+    private static readonly Regex OnlySeasonWords =
+        new(@"^(?:(?:season|part|cour|the|final|tv|movie|ova|ona|special|specials|\d+(?:st|nd|rd|th)?|s\d+|i{1,3}|iv|v|vi)(?: |$))+$", RegexOptions.Compiled);
     private static readonly Regex NonAlphaNumPattern = new(@"[^a-z0-9]+", RegexOptions.Compiled);
 
     /// <summary>
@@ -911,8 +929,11 @@ public class TitleResolverService : ITitleResolverService
                 sb.Append(c);
         }
 
-        var cleaned = NonAlphaNumPattern.Replace(sb.ToString(), " ");
-        return Regex.Replace(cleaned, @"\s{2,}", " ").Trim();
+        var cleaned = Regex.Replace(NonAlphaNumPattern.Replace(sb.ToString(), " "), @"\s{2,}", " ").Trim();
+        // A name in another script loses all its letters here. When only "season 2" is left of it, that
+        // would match every other show whose name was lost the same way: better no key than a wrong one.
+        return cleaned.Length > 0 && OnlySeasonWords.IsMatch(cleaned) && sb.ToString().Any(c => c > 127 && char.IsLetter(c))
+            ? string.Empty : cleaned;
     }
 
     // ── Offline DB DTOs (lenient — unmapped fields ignored) ───────

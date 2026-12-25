@@ -7,6 +7,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Not used directly beyond what .NET 9 has: source packs built while a dependency still brought
+         version 10 in ask for that version, and lose every parser without it. -->
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
     <PackageReference Include="AnitomySharp" Version="0.2.0" />
     <PackageReference Include="CodeHollow.FeedReader" Version="1.2.6" />
     <PackageReference Include="MediatR" Version="14.0.0" />
