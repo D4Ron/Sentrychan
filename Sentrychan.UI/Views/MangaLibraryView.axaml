@@ -35,10 +35,38 @@
                 </StackPanel>
             </Border>
         </DataTemplate>
+        <!-- A novel's cover says little; what it's about and how far along it is say more. -->
+        <DataTemplate x:Key="NovelCard" x:DataType="vm:MangaCardVm">
+            <Border Classes="tile" Width="472" Height="196" Margin="0,0,16,18" Cursor="Hand">
+                <Border.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Open" Command="{Binding OpenCommand}"/>
+                        <MenuItem Header="Mark everything as read" Command="{Binding MarkAllReadCommand}"/>
+                        <Separator/>
+                        <MenuItem Header="Remove from library" Command="{Binding RemoveCommand}" Foreground="{DynamicResource StatusRedBrush}"/>
+                    </ContextMenu>
+                </Border.ContextMenu>
+                <Grid ColumnDefinitions="128,*">
+                    <Button Classes="poster" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" Command="{Binding OpenCommand}">
+                        <Panel ClipToBounds="True">
+                            <Panel Background="{DynamicResource CardHoverBackgroundBrush}"><controls:Halftone Fill="{DynamicResource HalftoneBrush}"/></Panel>
+                            <controls:AsyncImage Url="{Binding CoverPath}" SourceName="{Binding Source}" Stretch="UniformToFill"/>
+                        </Panel>
+                    </Button>
+                    <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="14,11,14,12">
+                        <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="ExtraBold" TextWrapping="Wrap" MaxLines="2" LineHeight="20" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Grid.Row="1" Classes="hint" Text="{Binding ChapterProgress}" Margin="0,2,0,6"/>
+                        <TextBlock Grid.Row="2" Text="{Binding Blurb}" FontSize="12.5" LineHeight="17" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <ProgressBar Grid.Row="3" Classes="edge" Minimum="0" Maximum="100" MinWidth="0" Margin="0,8,0,10" Value="{Binding ReadPercent}" IsVisible="{Binding IsUnderway}"/>
+                        <Button Grid.Row="4" Classes="accent small" Margin="0,2,0,0" Content="{Binding ReadLabel}" Command="{Binding ReadCommand}"/>
+                    </Grid>
+                </Grid>
+            </Border>
+        </DataTemplate>
     </UserControl.Resources>
 
     <Grid Margin="24,6,14,0" RowDefinitions="Auto,*" RowSpacing="12">
-        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="8" Margin="0,0,10,0">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="8" Margin="0,0,10,0" IsVisible="{Binding HasSources}">
             <ComboBox MinWidth="130" ItemsSource="{Binding SourceNames}" SelectedItem="{Binding SelectedSourceName}" ToolTip.Tip="Where to look"/>
             <TextBox Grid.Column="1" Text="{Binding SearchQuery}" Watermark="{Binding SearchHint}">
                 <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SearchCommand}"/></TextBox.KeyBindings>
@@ -94,7 +122,21 @@
 
         <!-- The library -->
         <Panel Grid.Row="1" IsVisible="{Binding ShowLibrary}">
-            <controls:SentryState Pose="Read" Title="{Binding EmptyTitle}" Text="Pick a source, search above and add what you like. It waits for you here." IsVisible="{Binding IsLibraryEmpty}"/>
+            <controls:SentryState Pose="Search" Title="{Binding NoSourceTitle}" Text="Add a source in Settings, and search here for what it has." ActionText="Add a source" Command="{Binding AddSourcesCommand}">
+                <controls:SentryState.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}"><Binding Path="IsLibraryEmpty"/><Binding Path="NeedsSource"/></MultiBinding>
+                </controls:SentryState.IsVisible>
+            </controls:SentryState>
+            <controls:SentryState Pose="Read" Title="{Binding EmptyTitle}" Text="Search above and add what you like. It waits for you here." ActionText="See what's popular" Command="{Binding PopularCommand}">
+                <controls:SentryState.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}"><Binding Path="IsLibraryEmpty"/><Binding Path="SourceSupportsBrowse"/></MultiBinding>
+                </controls:SentryState.IsVisible>
+            </controls:SentryState>
+            <controls:SentryState Pose="Read" Title="{Binding EmptyTitle}" Text="Search above and add what you like. It waits for you here.">
+                <controls:SentryState.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}"><Binding Path="IsLibraryEmpty"/><Binding Path="HasSources"/><Binding Path="!SourceSupportsBrowse"/></MultiBinding>
+                </controls:SentryState.IsVisible>
+            </controls:SentryState>
             <Grid RowDefinitions="Auto,*" IsVisible="{Binding !IsLibraryEmpty}">
                 <Grid ColumnDefinitions="*,Auto" Margin="0,0,10,14">
                     <ListBox Classes="tabs" ItemsSource="{Binding LibraryCategories}" SelectedItem="{Binding LibraryCategory}"/>
@@ -104,23 +146,23 @@
                     <StackPanel Spacing="12">
                         <StackPanel Spacing="10" IsVisible="{Binding ShowContinue}">
                             <TextBlock Classes="h2" Text="Keep reading"/>
-                            <ItemsControl ItemsSource="{Binding ContinueList}" ItemTemplate="{StaticResource MangaCard}" ItemsPanel="{StaticResource Wrap}"/>
+                            <ItemsControl ItemsSource="{Binding ContinueList}" Classes="shelf" ItemTemplate="{StaticResource MangaCard}" ItemsPanel="{StaticResource Wrap}"/>
                         </StackPanel>
                         <StackPanel Spacing="10" IsVisible="{Binding ShowRecent}">
                             <TextBlock Classes="h2" Text="Just added"/>
-                            <ItemsControl ItemsSource="{Binding RecentList}" ItemTemplate="{StaticResource MangaCard}" ItemsPanel="{StaticResource Wrap}"/>
+                            <ItemsControl ItemsSource="{Binding RecentList}" Classes="shelf" ItemTemplate="{StaticResource MangaCard}" ItemsPanel="{StaticResource Wrap}"/>
                         </StackPanel>
                         <StackPanel Spacing="10" IsVisible="{Binding ShowReading}">
                             <TextBlock Classes="h2" Text="Reading"/>
-                            <ItemsControl ItemsSource="{Binding ReadingList}" ItemTemplate="{StaticResource MangaCard}" ItemsPanel="{StaticResource Wrap}"/>
+                            <ItemsControl ItemsSource="{Binding ReadingList}" Classes="shelf" ItemTemplate="{StaticResource MangaCard}" ItemsPanel="{StaticResource Wrap}"/>
                         </StackPanel>
                         <StackPanel Spacing="10" IsVisible="{Binding ShowCompleted}">
                             <TextBlock Classes="h2" Text="Read"/>
-                            <ItemsControl ItemsSource="{Binding CompletedList}" ItemTemplate="{StaticResource MangaCard}" ItemsPanel="{StaticResource Wrap}"/>
+                            <ItemsControl ItemsSource="{Binding CompletedList}" Classes="shelf" ItemTemplate="{StaticResource MangaCard}" ItemsPanel="{StaticResource Wrap}"/>
                         </StackPanel>
                         <StackPanel Spacing="10" IsVisible="{Binding ShowPlan}">
                             <TextBlock Classes="h2" Text="Waiting to be read"/>
-                            <ItemsControl ItemsSource="{Binding PlanList}" ItemTemplate="{StaticResource MangaCard}" ItemsPanel="{StaticResource Wrap}"/>
+                            <ItemsControl ItemsSource="{Binding PlanList}" Classes="shelf" ItemTemplate="{StaticResource MangaCard}" ItemsPanel="{StaticResource Wrap}"/>
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>

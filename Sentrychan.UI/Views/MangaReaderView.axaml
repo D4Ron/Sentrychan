@@ -2,7 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Sentrychan.UI.ViewModels"
              xmlns:controls="using:Sentrychan.UI.Controls"
-             xmlns:converters="using:Sentrychan.UI.Converters"
+             xmlns:views="using:Sentrychan.UI.Views"
              x:Class="Sentrychan.UI.Views.MangaReaderView"
              x:DataType="vm:MangaReaderViewModel"
              x:CompileBindings="False"
@@ -41,11 +41,9 @@
                 </StackPanel>
                 <TextBlock Grid.Column="2" Text="{Binding PageIndicator}" VerticalAlignment="Center"
                            Margin="0,0,12,0" FontSize="12" FontWeight="600"
-                           IsVisible="{Binding !IsNovel}"
                            Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <!-- Manga: zoom (paged) + reader-mode selector -->
-                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
-                            IsVisible="{Binding !IsNovel}">
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <Border CornerRadius="4" Padding="3" IsVisible="{Binding ShowPagedImages}"
                             Background="{DynamicResource SurfaceBackgroundBrush}"
                             BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
@@ -66,14 +64,6 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-                <!-- Novel: font size + chapter nav -->
-                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
-                            IsVisible="{Binding IsNovel}">
-                    <Button Classes="ghost" Content="Prev" Command="{Binding PrevChapterCommand}"/>
-                    <Button Classes="ghost" Content="A−" Command="{Binding DecreaseFontCommand}" ToolTip.Tip="Smaller text"/>
-                    <Button Classes="ghost" Content="A+" Command="{Binding IncreaseFontCommand}" ToolTip.Tip="Larger text"/>
-                    <Button Classes="accent" Content="Next" Command="{Binding NextChapterCommand}"/>
-                </StackPanel>
             </Grid>
         </Border>
 
@@ -85,6 +75,9 @@
                               Text="It's licensed or hosted elsewhere, or the source changed. The web page may still have it."
                               ActionText="Open on the web" Command="{Binding OpenExternalCommand}"
                               IsVisible="{Binding IsExternalOnly}"/>
+        <controls:SentryState Grid.Row="1" Pose="Error" Title="This chapter didn't come through." Text="{Binding LoadError}"
+                              ActionText="Try again" Command="{Binding RetryCommand}"
+                              IsVisible="{Binding LoadError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 
         <!-- Paged mode: one zoomable page; click zones flip pages -->
         <Grid Grid.Row="1" Name="PagedArea" IsVisible="{Binding ShowPagedImages}"
@@ -133,17 +126,8 @@
             </ItemsControl>
         </ScrollViewer>
 
-        <!-- Novel mode: chapter prose, scrollable, comfortable reading column -->
-        <ScrollViewer Grid.Row="1" Name="NovelScroll" IsVisible="{Binding IsNovel}"
-                      HorizontalScrollBarVisibility="Disabled"
-                      ScrollChanged="StripScroll_ScrollChanged">
-            <SelectableTextBlock Text="{Binding ChapterText}"
-                                 FontSize="{Binding NovelFontSize}"
-                                 MaxWidth="760" Margin="24,20,24,80"
-                                 HorizontalAlignment="Center"
-                                 TextWrapping="Wrap" LineHeight="{Binding NovelLineHeight}"
-                                 Foreground="{DynamicResource TextPrimaryBrush}"/>
-        </ScrollViewer>
+        <!-- A novel is a page of its own, over all of this -->
+        <views:NovelReaderView Grid.RowSpan="2" x:Name="Novel" IsVisible="{Binding IsNovel}"/>
 
         <!-- Preview reminder: reading something that isn't in the library yet (dismissable) -->
         <Border Grid.Row="1" VerticalAlignment="Bottom" HorizontalAlignment="Center"

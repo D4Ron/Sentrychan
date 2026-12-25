@@ -72,6 +72,8 @@
                                 <Button Classes="ghost" FontSize="11" Padding="10,3" Content="Cancel downloads"
                                         IsVisible="{Binding IsDownloadActive}"
                                         Command="{Binding CancelAllDownloadsCommand}"/>
+                                <TextBox Width="190" MinHeight="0" Height="28" Padding="8,3" FontSize="12" VerticalContentAlignment="Center" Text="{Binding ChapterFind}" Watermark="Number or name"/>
+                                <Button Classes="ghost" FontSize="11" Padding="10,3" Content="{Binding OrderLabel}" ToolTip.Tip="Turn the list around" Command="{Binding FlipOrderCommand}"/>
                             </StackPanel>
                         </Grid>
                         <Border Height="3" Margin="0,0,0,6">
@@ -86,7 +88,9 @@
                 </Border>
 
                 <ScrollViewer Grid.Row="1">
-                    <ItemsControl ItemsSource="{Binding Chapters}">
+                    <ItemsControl Name="ChapterList" ItemsSource="{Binding VisibleChapters}">
+                        <!-- Only the rows on screen exist: a novel's thousands took seconds to build -->
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:MangaChapterVm">
                                 <Border Padding="14,9" BorderBrush="{DynamicResource BorderSubtleBrush}"

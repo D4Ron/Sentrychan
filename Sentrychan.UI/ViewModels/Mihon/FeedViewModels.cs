@@ -142,7 +142,8 @@ public sealed class HistoryRowVm : ViewModelBase
         get
         {
             var ch = string.IsNullOrEmpty(Entry.Chapter.ChapterNumber) ? "Oneshot" : $"Ch. {Entry.Chapter.ChapterNumber}";
-            var page = Entry.LastPage > 0 ? $" · page {Entry.LastPage + 1}" : string.Empty;
+            var page = Entry.LastPage <= 0 ? string.Empty
+                : Entry.Manga.IsNovel ? $" · {Core.MangaLibrary.NovelText.FromMark(Entry.LastPage) * 100:0}%" : $" · page {Entry.LastPage + 1}";
             return $"{ch}{page} · {SourceRowVm.Humanize(Entry.ReadAt)}";
         }
     }

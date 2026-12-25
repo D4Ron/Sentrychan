@@ -18,7 +18,7 @@ namespace Sentrychan.UI.ViewModels;
 /// Licensed/externally-hosted chapters have no in-app pages — those show an
 /// "open on the web" fallback.
 /// </summary>
-public class MangaReaderViewModel : ViewModelBase
+public partial class MangaReaderViewModel : ViewModelBase
 {
     private readonly IMangaService _mangaService;
     private readonly IMangaSourceService _source;
@@ -61,7 +61,7 @@ public class MangaReaderViewModel : ViewModelBase
     }
 
     /// <summary>Comfortable line spacing that scales with the chosen font size.</summary>
-    public double NovelLineHeight => Math.Round(_novelFontSize * 1.6);
+    public double NovelLineHeight => Math.Round(_novelFontSize * 1.7);
 
     /// <summary>All pages of the current chapter (long-strip binds to this).</summary>
     public ObservableCollection<string> Pages { get; } = [];
@@ -183,6 +183,7 @@ public class MangaReaderViewModel : ViewModelBase
         _isLongStrip = startLongStrip; // honour the remembered mode
         _novelFontSize = Math.Clamp(novelFontSize, 12, 30);
 
+        InitNovel();
         NextPageCommand   = ReactiveCommand.CreateFromTask(NextPageAsync);
         PrevPageCommand   = ReactiveCommand.CreateFromTask(PrevPageAsync);
         ToggleModeCommand = ReactiveCommand.Create(() => SetMode(!IsLongStrip));
@@ -197,7 +198,7 @@ public class MangaReaderViewModel : ViewModelBase
         ResetZoomCommand  = ReactiveCommand.Create(() => SetZoom(1.0));
         HidePreviewCommand = ReactiveCommand.Create(() =>
             { _previewHidden = true; this.RaisePropertyChanged(nameof(ShowPreviewBanner)); });
-        CloseCommand      = ReactiveCommand.Create(Close);
+        CloseCommand      = ReactiveCommand.CreateFromTask(CloseAsync);
         OpenExternalCommand = ReactiveCommand.Create(OpenExternal);
         AddToLibraryCommand = ReactiveCommand.CreateFromTask(AddToLibraryAsync);
     }
@@ -228,7 +229,11 @@ public class MangaReaderViewModel : ViewModelBase
         ZoomLevel = z;
     }
 
-    public Task InitializeAsync() => LoadChapterAsync(_chapterIndex, resume: true);
+    public async Task InitializeAsync()
+    {
+        if (IsNovel) await LoadNovelLookAsync();
+        await LoadChapterAsync(_chapterIndex, resume: true);
+    }
 
     private async Task LoadChapterAsync(int index, bool resume)
     {
@@ -241,22 +246,21 @@ public class MangaReaderViewModel : ViewModelBase
         _chapterIndex = index;
         IsLoading = true;
         IsExternalOnly = false;
+        LoadError = null;
         ZoomLevel = 1.0; // each chapter starts fit-to-window
         Pages.Clear();
         ChapterText = string.Empty;
+        SetPlace(0);
         var chapter = Current;
         ChapterHeading = HeadingFor(chapter, IsNovel);
+        foreach (var p in new[] { nameof(HasText), nameof(HasNextChapter), nameof(HasPrevChapter), nameof(NextChapterName) }) this.RaisePropertyChanged(p);
 
         try
         {
             // Novel: fetch the chapter's prose and render as text (no image pages).
             if (IsNovel)
             {
-                var text = await _source.GetChapterTextAsync(chapter.SourceId, ct);
-                if (ct.IsCancellationRequested) return;
-                if (string.IsNullOrWhiteSpace(text)) { IsExternalOnly = true; return; }
-                ChapterText = text!;
-                await PersistAsync(markRead: false); // opening a chapter isn't "finished"
+                await LoadTextAsync(chapter, resume, ct);
                 return;
             }
 
@@ -282,8 +286,10 @@ public class MangaReaderViewModel : ViewModelBase
             // Landing directly on the final page (or a 1-page chapter) counts as read.
             await PersistAsync(markRead: PageIndex >= urls.Count - 1);
         }
-        catch (OperationCanceledException) { /* superseded */ }
-        finally { IsLoading = false; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { /* superseded */ }
+        // It used to end as an empty page that never said why.
+        catch (Exception ex) { if (!ct.IsCancellationRequested) LoadError = $"The source didn't answer. {ex.Message}"; }
+        finally { if (!ct.IsCancellationRequested) IsLoading = false; }
     }
 
     private static string HeadingFor(MangaChapter c, bool novel)
@@ -332,15 +338,10 @@ public class MangaReaderViewModel : ViewModelBase
 
     private async Task NextPageAsync()
     {
-        // Novel: "next" moves to the next chapter (and marks this one read).
-        if (IsNovel)
-        {
-            await PersistAsync(markRead: true);
-            await GoToChapterAsync(Step(+1), fromStart: true);
-            return;
-        }
+        // A chapter of a novel is read once its end was on screen; going past it early doesn't count.
+        if (IsNovel) { await GoToChapterAsync(Step(+1), fromStart: true); return; }
 
-        if (IsExternalOnly) { await GoToChapterAsync(Step(+1), fromStart: true); return; }
+        if (IsExternalOnly || LoadError != null) { await GoToChapterAsync(Step(+1), fromStart: true); return; }
 
         if (_pageIndex < Pages.Count - 1)
         {
@@ -369,6 +370,7 @@ public class MangaReaderViewModel : ViewModelBase
     private async Task GoToChapterAsync(int index, bool fromStart)
     {
         if (index < 0 || index >= _chapters.Count) return;
+        await KeepPlaceAsync();
         // When paging backwards into the previous chapter, open it at its last page.
         await LoadChapterAsync(index, resume: !fromStart);
         if (!fromStart && Pages.Count > 0)
@@ -378,24 +380,27 @@ public class MangaReaderViewModel : ViewModelBase
         }
     }
 
-    /// <summary>Called by the view when the long-strip / novel text scrolls to the bottom.</summary>
+    /// <summary>Called by the view when the long strip scrolls to the bottom.</summary>
     public async void OnReachedEnd()
     {
-        if ((IsLongStrip && Pages.Count > 0) || (IsNovel && !string.IsNullOrEmpty(ChapterText)))
+        if (IsLongStrip && Pages.Count > 0)
             await PersistAsync(markRead: true);
     }
 
     private async Task PersistAsync(bool markRead)
     {
+        var chapter = Current;
+        var position = Position;
         if (_savePosition != null)
         {
-            Current.LastReadPage = _pageIndex;
-            try { await _savePosition(Current, _pageIndex); } catch { /* best-effort */ }
+            chapter.LastReadPage = position;
+            try { await _savePosition(chapter, position); } catch { /* best-effort */ }
             return;
         }
         // Transient preview chapters have id 0 — nothing to persist until it's added.
-        if (Current.Id == 0) return;
-        try { await _mangaService.SaveReadingPositionAsync(Current.Id, _pageIndex, markRead); }
+        if (IsNovel) { chapter.LastReadPage = position; chapter.IsRead |= markRead; }
+        if (chapter.Id == 0) return;
+        try { await _mangaService.SaveReadingPositionAsync(chapter.Id, position, markRead); }
         catch { /* progress save is best-effort */ }
     }
 
@@ -449,9 +454,10 @@ public class MangaReaderViewModel : ViewModelBase
         catch { }
     }
 
-    private void Close()
+    private async Task CloseAsync()
     {
         _loadCts?.Cancel();
+        await KeepPlaceAsync();
         _onClose();
     }
 }

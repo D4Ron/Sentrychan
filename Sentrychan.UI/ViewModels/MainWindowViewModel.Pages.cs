@@ -613,6 +613,17 @@ public partial class MainWindowViewModel
         await MangaReaderVm.InitializeAsync();
     }
 
+    /// <summary>From a card straight to the page: the first chapter not read yet. Closing goes back to the shelf.</summary>
+    private async Task ContinueReadingAsync(Manga manga)
+    {
+        if (App.Services?.GetService(typeof(IMangaService)) is not IMangaService mangaService) return;
+        var chapters = (await mangaService.GetByIdAsync(manga.Id))?.Chapters.OrderBy(c => c.ChapterSort ?? double.MaxValue).ToList() ?? [];
+        // Added but never opened: its page fetches the chapters first.
+        if (chapters.Count == 0) { await OpenMangaDetailAsync(manga); return; }
+        var next = chapters.FirstOrDefault(c => !Sentrychan.Core.MangaLibrary.LibraryQuery.IsRead(manga, c)) ?? chapters[0];
+        await OpenReaderAsync(manga, next.Id, onClose: manga.IsNovel ? ShowNovels : ShowManga);
+    }
+
     private async Task ReturnFromReaderAsync(Manga manga)
     {
         // Re-open the detail view so freshly-read chapters and progress show.
@@ -639,6 +650,7 @@ public partial class MainWindowViewModel
                 m => _ = OpenMangaDetailAsync(m));
             // Let a search/browse result be read without adding it to the library.
             MangaLibraryVm.PreviewReadHandler = (result, source) => OpenPreviewReaderAsync(result, source);
+            MangaLibraryVm.SourcesHandler = () => OpenSettingsAtAsync(SettingsViewModel.SourcesTab);
         }
         SetCurrentView(AppView.Manga);
         _ = MangaLibraryVm?.LoadAsync();
@@ -663,6 +675,8 @@ public partial class MainWindowViewModel
             NovelLibraryVm = new MangaLibraryViewModel(mangaService, registry, secret,
                 m => _ = OpenMangaDetailAsync(m), novelMode: true);
             NovelLibraryVm.PreviewReadHandler = (result, source) => OpenPreviewReaderAsync(result, source);
+            NovelLibraryVm.ReadHandler = ContinueReadingAsync;
+            NovelLibraryVm.SourcesHandler = () => OpenSettingsAtAsync(SettingsViewModel.SourcesTab);
         }
         SetCurrentView(AppView.Novels);
         _ = NovelLibraryVm?.LoadAsync();
