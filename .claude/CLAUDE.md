@@ -227,6 +227,9 @@ checks on Windows, filter support inside the external source pack, and a visual 
 
 _Newest first. Date, phase, what's done, what's next, and anything that needs checking on Windows._
 
+- 2026-12-25 — **v1.1.0 is public** (Windows). Started off screen on a September database and on an empty folder first; the
+  delta from 1.0.6 gives the same files as the full package. Next version: 1.1.1 or 1.2.0, with a new changelog entry.
+
 - 2026-12-25 — **Watch party, second round.**
   - `PartySession`: the host role can move (`Crown`, `HandOverAsync`; leaving hands over unless `OutlivesHost` is off; never in a
     direct room), an episode ends (`FinishAsync`, `IsOver`), the next one starts by itself (`ChangeMediaAsync(…, startsIn)`: once
