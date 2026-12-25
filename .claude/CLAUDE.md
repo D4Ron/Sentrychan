@@ -227,6 +227,21 @@ checks on Windows, filter support inside the external source pack, and a visual 
 
 _Newest first. Date, phase, what's done, what's next, and anything that needs checking on Windows._
 
+- 2026-12-25 — **Downloads, Search, Novels, Seasonal, News, and the website.** 572 tests pass on Windows.
+  - **Downloads:** `Core/Cleanup/DownloadRecords` decides which records are over and no longer needed (Quick clean); a deleted
+    record that was the only sign of an episode leaves a note, so the feeds don't fetch it again.
+  - **Search:** `ReleaseCovers`: library or title index first, then a lookup per show, ten at most.
+  - **Seasonal:** `AnimeApiService.Season.cs` + `SeasonDetector`; the stored copy shows first. Air times are local
+    (`AirTimes`). Background AniList work leaves 8 requests a minute free. One add dialog, one maker of library rows (`Library/NewSeries`).
+  - **News:** `Core/News`: `NewsReader` (parsing), `NewsStories` (one entry per story, your shows), `NewsDesk` (fetching, keeping).
+    Its sources are news sites and publishers, not content sources; the ground rule about site names is about the latter.
+  - **Novels:** `MangaLibrary/NovelText` keeps the place in thousandths of the text, in `LastReadPage`; `NovelReaderView`,
+    `MangaReaderViewModel.Novel.cs`. A novel's list only builds the chapters on screen. Novels can't be saved for offline yet.
+  - **Website:** `docs/index.html` wears the app's palettes (copied from `Palette.cs`: change both), fonts and sprites
+    (`docs/fonts`, `docs/img`). The scene under the headline is one canvas, drawn at a third of its size. macOS and
+    Linux still appear only once a release carries them. The text says what the app does now, so **it describes more than v1.0.6 has**.
+  - **Needs checking in the app:** the novel reader with a real source, the news page over a few days, Quick clean on real records.
+
 - 2026-12-25 — **Chapter names, the vault, and a clean-up tool.**
   - `MangaLibrary/ChapterName` reads volume, chapter, range and title from a name; `ChapterOrder` sorts, finds gaps and
     steps to the next number; `ComicArchive` opens .cbz/.zip (pages unpacked to `cache/comics`, newest 12 kept).

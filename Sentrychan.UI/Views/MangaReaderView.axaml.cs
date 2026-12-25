@@ -12,6 +12,7 @@ public partial class MangaReaderView : UserControl
     public MangaReaderView()
     {
         InitializeComponent();
+        AddHandler(KeyDownEvent, NovelKeys, RoutingStrategies.Tunnel);
         // Focus so arrow keys / space drive paging. The view stays in the tree between reads,
         // so attaching happens once — take focus again whenever a new chapter set opens,
         // or the button that opened the reader keeps it and the arrows move focus around.
@@ -27,12 +28,19 @@ public partial class MangaReaderView : UserControl
 
     private MangaReaderViewModel? Vm => DataContext as MangaReaderViewModel;
 
+    // On the way in: the scroll area would otherwise take Page Down for itself, and a button Space.
+    private void NovelKeys(object? sender, KeyEventArgs e)
+    {
+        if (Vm is { IsNovel: true } && Novel.HandleKey(e)) e.Handled = true;
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         var vm = Vm;
         if (vm == null) { base.OnKeyDown(e); return; }
 
-        switch (e.Key)
+        // A novel's keys were dealt with on the way in; what's left is Escape.
+        switch (vm.IsNovel && e.Key != Key.Escape ? Key.None : e.Key)
         {
             case Key.Right:
             case Key.Space:

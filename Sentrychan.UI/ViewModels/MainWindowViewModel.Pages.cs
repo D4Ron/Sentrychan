@@ -613,6 +613,17 @@ public partial class MainWindowViewModel
         await MangaReaderVm.InitializeAsync();
     }
 
+    /// <summary>From a card straight to the page: the first chapter not read yet. Closing goes back to the shelf.</summary>
+    private async Task ContinueReadingAsync(Manga manga)
+    {
+        if (App.Services?.GetService(typeof(IMangaService)) is not IMangaService mangaService) return;
+        var chapters = (await mangaService.GetByIdAsync(manga.Id))?.Chapters.OrderBy(c => c.ChapterSort ?? double.MaxValue).ToList() ?? [];
+        // Added but never opened: its page fetches the chapters first.
+        if (chapters.Count == 0) { await OpenMangaDetailAsync(manga); return; }
+        var next = chapters.FirstOrDefault(c => !Sentrychan.Core.MangaLibrary.LibraryQuery.IsRead(manga, c)) ?? chapters[0];
+        await OpenReaderAsync(manga, next.Id, onClose: manga.IsNovel ? ShowNovels : ShowManga);
+    }
+
     private async Task ReturnFromReaderAsync(Manga manga)
     {
         // Re-open the detail view so freshly-read chapters and progress show.
@@ -639,6 +650,7 @@ public partial class MainWindowViewModel
                 m => _ = OpenMangaDetailAsync(m));
             // Let a search/browse result be read without adding it to the library.
             MangaLibraryVm.PreviewReadHandler = (result, source) => OpenPreviewReaderAsync(result, source);
+            MangaLibraryVm.SourcesHandler = () => OpenSettingsAtAsync(SettingsViewModel.SourcesTab);
         }
         SetCurrentView(AppView.Manga);
         _ = MangaLibraryVm?.LoadAsync();
@@ -663,6 +675,8 @@ public partial class MainWindowViewModel
             NovelLibraryVm = new MangaLibraryViewModel(mangaService, registry, secret,
                 m => _ = OpenMangaDetailAsync(m), novelMode: true);
             NovelLibraryVm.PreviewReadHandler = (result, source) => OpenPreviewReaderAsync(result, source);
+            NovelLibraryVm.ReadHandler = ContinueReadingAsync;
+            NovelLibraryVm.SourcesHandler = () => OpenSettingsAtAsync(SettingsViewModel.SourcesTab);
         }
         SetCurrentView(AppView.Novels);
         _ = NovelLibraryVm?.LoadAsync();
@@ -882,9 +896,36 @@ public partial class MainWindowViewModel
 
     private void ShowNews()
     {
-        NewsVm ??= new NewsViewModel();
+        if (NewsVm == null && App.Services?.GetService(typeof(Sentrychan.Core.News.NewsDesks)) is Sentrychan.Core.News.NewsDesks desks)
+        {
+            var secret = IsSecretMode;
+            NewsVm = new NewsViewModel(desks.For(secret), () => NewsInterestsAsync(secret))
+            {
+                OpenInterest = OpenFromNews,
+                CopyText = async text =>
+                {
+                    if (GetMainWindow()?.Clipboard is not { } clipboard) return;
+                    await clipboard.SetTextAsync(text);
+                    ShowToast("Copied", "The link is on the clipboard.");
+                },
+                ShowSources = page => GetMainWindow() is { } window ? new Sentrychan.UI.Views.Dialogs.NewsSourcesDialog(page).ShowDialog(window) : Task.CompletedTask,
+            };
+        }
         SetCurrentView(AppView.News);
-        _ = NewsVm.InitializeAsync();
+        _ = NewsVm?.OpenAsync();
+    }
+
+    private async Task<Sentrychan.Core.News.NewsInterests> NewsInterestsAsync(bool secret)
+    {
+        if (_dbContextFactory == null) return new([], []);
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        return new(await db.Series.AsNoTracking().ToListAsync(), await db.Manga.AsNoTracking().ToListAsync(), includePrivate: secret);
+    }
+
+    private void OpenFromNews(Sentrychan.Core.News.NewsInterest of)
+    {
+        if (of.Title != null) _ = OpenMangaDetailAsync(of.Title);
+        else if (of.Show != null) _ = OpenSeriesDetailsAsync(_allSeries.FirstOrDefault(s => s.Id == of.Show.Id) ?? of.Show);
     }
 
     private void ShowLatest()
@@ -917,12 +958,7 @@ public partial class MainWindowViewModel
     {
         if (SeasonalVm == null && _apiService != null && _dbContextFactory != null)
         {
-            var picker = App.Services?.GetService(typeof(IDownloadPickerService)) as IDownloadPickerService;
-            SeasonalVm = new SeasonalViewModel(_apiService, _seriesService, this, async anime =>
-            {
-                var series = new Series { MalId = anime.MalId, Title = anime.Title, PosterPath = anime.LargeImageUrl, TotalEpisodes = anime.Episodes, AiringStatus = Sentrychan.Core.Services.AiringStatusNormalizer.Normalize(anime.Status) };
-                await OpenSeriesDetailsAsync(series);
-            });
+            SeasonalVm = new SeasonalViewModel(_apiService, _seriesService, OpenShowAsync, () => IsSecretMode);
         }
         SeasonalVm?.LoadCommand.Execute().Subscribe();
         SetCurrentView(AppView.Seasonal);

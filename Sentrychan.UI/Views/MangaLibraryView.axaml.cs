@@ -1,5 +1,7 @@
 using System;
+using System.Linq;
 using Avalonia.Controls;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using Sentrychan.UI.ViewModels;
 using Sentrychan.UI.Views.Dialogs;
@@ -17,6 +19,10 @@ public partial class MangaLibraryView : UserControl
     private void OnDataContextChanged(object? sender, System.EventArgs e)
     {
         if (DataContext is not MangaLibraryViewModel vm) return;
+
+        if (vm.IsNovels && Resources["NovelCard"] is Avalonia.Controls.Templates.IDataTemplate card)
+            foreach (var shelf in this.GetLogicalDescendants().OfType<ItemsControl>().Where(c => c.Classes.Contains("shelf")))
+                shelf.ItemTemplate = card;
 
         // Give the VM a way to open the preview dialog with this window as owner.
         vm.PreviewHandler = async (result, source) =>

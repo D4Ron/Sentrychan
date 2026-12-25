@@ -434,20 +434,33 @@ public class DownloadQueueManager : IDisposable
     public Task RemoveAsync(IEnumerable<int> ids, CancellationToken ct = default) => ChangeAsync(async db =>
     {
         var wanted = ids.ToHashSet();
-        var jobs = (await db.DownloadJobs.ToListAsync(ct)).Where(j => wanted.Contains(j.Id)).ToList();
+        var all = await db.DownloadJobs.ToListAsync(ct);
+        var jobs = all.Where(j => wanted.Contains(j.Id)).ToList();
+        var left = all.Where(j => !wanted.Contains(j.Id) && j is { SeriesId: not null, Status: not JobStatus.Failed })
+            .Select(j => (j.SeriesId!.Value, j.EpisodeNumber)).ToHashSet();
+        var noted = new HashSet<(int, int)>();
         foreach (var job in jobs)
         {
             var unfinished = job.Status != JobStatus.Completed;
-            // Another row can be the same torrent (a repair of an episode that's listed as done).
+            // Another row can be the same torrent (a repair of an episode that's listed as done). A failure
+            // whose torrent did finish later has nothing left to cancel: those files aren't its own any more.
             if (unfinished && job.TorrentHash is { } handle &&
+                !(job.Status == JobStatus.Failed && all.Any(j => j.TorrentHash == handle && j.Status == JobStatus.Completed)) &&
                 !await db.DownloadJobs.AnyAsync(j => j.TorrentHash == handle && !wanted.Contains(j.Id) && j.Status != JobStatus.Completed, ct))
             {
                 try { await BackendOf(job).RemoveAsync(handle, deleteData: true, ct); }
                 catch (Exception ex) { _logger.LogWarning("Couldn't cancel a download in {Backend}: {Message}", job.Backend, ex.Message); }
             }
-            if (job is { Status: JobStatus.Pending or JobStatus.Downloading, SeriesId: { } series, EpisodeNumber: > 0 } &&
+            if (job is { Status: JobStatus.Pending or JobStatus.Downloading, SeriesId: { } series, EpisodeNumber: > 0 } && noted.Add((series, job.EpisodeNumber)) &&
                 !await db.SkippedDownloads.AnyAsync(s => s.SeriesId == series && s.EpisodeNumber == job.EpisodeNumber, ct))
                 db.SkippedDownloads.Add(new SkippedDownload { SeriesId = series, EpisodeNumber = job.EpisodeNumber, IsPermanent = true });
+            // The record of a finished one can be all that says the episode was had: what goes to the vault
+            // doesn't move the show's progress. Without it the feeds would fetch the episode again.
+            if (job is { Status: JobStatus.Completed, SeriesId: { } show, EpisodeNumber: > 0 } &&
+                await db.Series.AnyAsync(s => s.Id == show && s.LastEpisodeNumber < job.EpisodeNumber, ct) &&
+                !left.Contains((show, job.EpisodeNumber)) && noted.Add((show, job.EpisodeNumber)) &&
+                !await db.SkippedDownloads.AnyAsync(s => s.SeriesId == show && s.EpisodeNumber == job.EpisodeNumber, ct))
+                db.SkippedDownloads.Add(new SkippedDownload { SeriesId = show, EpisodeNumber = job.EpisodeNumber, IsPermanent = true });
             db.DownloadJobs.Remove(job);
         }
     }, ct);

@@ -187,40 +187,12 @@ public class AddSeriesViewModel : ViewModelBase
 
         try
         {
-            var altTitles = new List<string>();
-
-            if (!string.IsNullOrEmpty(SelectedResult.TitleEnglish))
-                altTitles.Add(SelectedResult.TitleEnglish);
-
-            if (!string.IsNullOrEmpty(SelectedResult.TitleJapanese))
-                altTitles.Add(SelectedResult.TitleJapanese);
-
-            if (SelectedResult.Titles != null)
-                foreach (var t in SelectedResult.Titles)
-                    if (!string.IsNullOrEmpty(t.Title) && !altTitles.Contains(t.Title))
-                        altTitles.Add(t.Title);
-
-            // Look for earliest episode by default (episode 0 or 1)
-            int startEpisode = -1;
-
-            var series = new Series
-            {
-                MalId = SelectedResult.MalId,
-                Title = SelectedResult.Title,
-                OriginalTitle = SelectedResult.TitleEnglish ?? SelectedResult.Title,
-                TitleJapanese = SelectedResult.TitleJapanese ?? string.Empty,
-                AlternativeTitlesJson = System.Text.Json.JsonSerializer.Serialize(altTitles),
-                LastEpisodeNumber = startEpisode,
-                AddedAt = DateTime.UtcNow,
-                AiringStatus = Sentrychan.Core.Services.AiringStatusNormalizer.Normalize(SelectedResult.Status),
-                TotalEpisodes = SelectedResult.Episodes,
-                Year = SelectedResult.Year ?? Sentrychan.Core.Library.LibraryMetadata.YearOf(SelectedResult.Aired?.From),
-                MediaType = Sentrychan.Core.Library.LibraryMetadata.NormalizeType(SelectedResult.Type),
-            };
+            var series = Sentrychan.Core.Library.NewSeries.From(SelectedResult);
 
             var addedSeries = await _seriesService.AddAsync(series, SelectedResult.LargeImageUrl, ct);
 
-            if (addedSeries != null)
+            // One that was there already comes back as it went in, without a row of its own.
+            if (addedSeries is { Id: > 0 })
             {
                 AddedSeries = addedSeries;
                 StatusMessage = $"Added: {series.Title}";

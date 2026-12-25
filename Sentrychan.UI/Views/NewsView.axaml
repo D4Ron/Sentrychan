@@ -2,35 +2,142 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Sentrychan.UI.ViewModels"
              xmlns:controls="using:Sentrychan.UI.Controls"
+             xmlns:views="using:Sentrychan.UI.Views"
              x:Class="Sentrychan.UI.Views.NewsView" x:DataType="vm:NewsViewModel">
-    <Panel Margin="24,6,14,0">
-            <controls:SentryState IsVisible="{Binding IsLoading}" Pose="Search" Title="Fetching the paper…"/>
-            <controls:SentryState Pose="Error" Title="No news got through." Text="{Binding StatusMessage}" ActionText="Try again" Command="{Binding RefreshCommand}">
-                <controls:SentryState.IsVisible>
-                    <MultiBinding Converter="{x:Static BoolConverters.And}">
-                        <Binding Path="!IsLoading"/>
-                        <Binding Path="!Items.Count"/>
-                    </MultiBinding>
-                </controls:SentryState.IsVisible>
-            </controls:SentryState>
-        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-            <ItemsControl ItemsSource="{Binding Items}" MaxWidth="860" HorizontalAlignment="Left" Margin="0,0,16,20">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:NewsItemVm">
-                        <Border Classes="row" Margin="0,0,0,10" Padding="16,12" Cursor="Hand" Tapped="OnCardTapped">
-                            <StackPanel Spacing="6">
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
-                                    <TextBlock Text="{Binding Title}" FontSize="15.5" FontWeight="ExtraBold" TextWrapping="Wrap"/>
-                                    <TextBlock Grid.Column="1" Classes="pixel" Text="{Binding TimeAgo}" Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                </Grid>
-                                <TextBlock Text="{Binding Summary}" FontSize="13" TextWrapping="Wrap" MaxLines="{Binding SummaryMaxLines}" TextTrimming="CharacterEllipsis"
-                                           Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding HasSummary}"/>
-                                <Button Content="Read it in the browser" Classes="ghost small" HorizontalAlignment="Left" Command="{Binding OpenCommand}" IsVisible="{Binding IsExpanded}"/>
+    <UserControl.Styles>
+        <!-- A headline is a link: it says so when pointed at. -->
+        <Style Selector="Button.headline"><Setter Property="Padding" Value="0"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Background" Value="Transparent"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/></Style>
+        <Style Selector="Button.headline:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
+        <Style Selector="Button.headline:pointerover TextBlock.name"><Setter Property="TextDecorations" Value="Underline"/></Style>
+    </UserControl.Styles>
+
+    <UserControl.DataTemplates>
+        <!-- One line of the side column -->
+        <DataTemplate DataType="vm:NewsCardVm">
+            <Button Classes="headline" Command="{Binding OpenCommand}" Margin="0,0,0,12">
+                <StackPanel Spacing="2">
+                    <TextBlock Classes="name" Text="{Binding Line}" FontSize="13" FontWeight="Bold" TextWrapping="Wrap" MaxLines="3" LineHeight="18" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Classes="hint" FontSize="11.5"><TextBlock.Text><MultiBinding StringFormat="{}{0} · {1}"><Binding Path="Source"/><Binding Path="Ago"/></MultiBinding></TextBlock.Text></TextBlock>
+                </StackPanel>
+            </Button>
+        </DataTemplate>
+    </UserControl.DataTemplates>
+
+    <Grid Margin="24,6,14,0" RowDefinitions="Auto,*" RowSpacing="12">
+        <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="10">
+                <TextBlock Classes="h1" Text="News" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Classes="hint" Text="{Binding Summary}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="4,4,0,0"/>
+                <TextBox Grid.Column="2" Text="{Binding Find}" Watermark="Search the news" Width="210"/>
+                <Button Grid.Column="3" Classes="ghost" Content="Sources" Command="{Binding SourcesCommand}"/>
+                <Button Grid.Column="4" Classes="ghost" Command="{Binding RefreshCommand}" ToolTip.Tip="Look for news now"><PathIcon Data="{StaticResource RefreshRegular}" Width="14" Height="14"/></Button>
+            </Grid>
+            <WrapPanel ItemSpacing="8" LineSpacing="8">
+                <ListBox Classes="tabs" ItemsSource="{Binding Tabs}" SelectedItem="{Binding Tab}">
+                    <ListBox.ItemTemplate><DataTemplate x:DataType="vm:NewsTab"><TextBlock Text="{Binding Name}"/></DataTemplate></ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Classes="hint" Text="Updating…" VerticalAlignment="Center" IsVisible="{Binding IsUpdating}"/>
+            </WrapPanel>
+        </StackPanel>
+
+        <Panel Grid.Row="1">
+            <controls:SentryState IsVisible="{Binding IsLoading}" Pose="Read" Title="Reading the news…"/>
+            <controls:SentryState IsVisible="{Binding IsEmpty}" Pose="Idle" Title="{Binding EmptyTitle}" Text="{Binding EmptyText}" ActionText="{Binding EmptyAction}" Command="{Binding EmptyCommand}"/>
+
+            <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" ScrollChanged="OnScrolled">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="22" MaxWidth="1040" Margin="0,2,18,24">
+                    <!-- The timeline -->
+                    <ItemsControl ItemsSource="{Binding Cards}" MaxWidth="700" x:Name="Timeline">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="14"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:NewsCardVm">
+                                <Border Classes="panel" Padding="16,14">
+                                    <StackPanel Spacing="10">
+                                        <!-- Who, when, what about -->
+                                        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
+                                            <Border Width="30" Height="30" CornerRadius="4" ClipToBounds="True" Background="{DynamicResource BarBrush}">
+                                                <Panel>
+                                                    <TextBlock Text="{Binding Initial}" FontFamily="{StaticResource DisplayFont}" FontWeight="Normal" FontSize="14" Foreground="{DynamicResource BarTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    <controls:AsyncImage Url="{Binding Avatar}" DecodeWidth="60" Stretch="UniformToFill"/>
+                                                </Panel>
+                                            </Border>
+                                            <TextBlock Grid.Column="1" Text="{Binding Source}" FontWeight="ExtraBold" FontSize="13" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="2" Classes="hint" Text="{Binding Ago}" VerticalAlignment="Center" ToolTip.Tip="{Binding ExactTime}"/>
+                                            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6">
+                                                <Border Classes="chip good" IsVisible="{Binding IsNew}"><TextBlock Text="New"/></Border>
+                                                <Border Classes="chip"><TextBlock Text="{Binding Topic}"/></Border>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Button Classes="headline" Command="{Binding OpenCommand}" IsVisible="{Binding IsArticle}">
+                                            <TextBlock Classes="name h2" Classes.lead="{Binding IsLead}" Text="{Binding Title}" TextWrapping="Wrap">
+                                                <TextBlock.Styles>
+                                                    <Style Selector="TextBlock.name"><Setter Property="FontSize" Value="17"/></Style>
+                                                    <Style Selector="TextBlock.lead"><Setter Property="FontSize" Value="24"/></Style>
+                                                </TextBlock.Styles>
+                                            </TextBlock>
+                                        </Button>
+                                        <SelectableTextBlock Text="{Binding Text}" IsVisible="{Binding HasText}" MaxLines="{Binding TextLines}" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" LineHeight="21" FontSize="14"/>
+                                        <Button Classes="ghost small" Content="{Binding MoreText}" Command="{Binding MoreCommand}" IsVisible="{Binding HasMore}" HorizontalAlignment="Left"/>
+
+                                        <Button Classes="poster" Command="{Binding OpenCommand}" IsVisible="{Binding ShowsPicture}">
+                                            <Border BorderBrush="{DynamicResource InkBrush}" BorderThickness="2" CornerRadius="4" ClipToBounds="True" Height="{Binding #Picture.Source, Converter={x:Static views:PictureFit.Height}}">
+                                                <Panel>
+                                                    <Panel Background="{DynamicResource CardHoverBackgroundBrush}"><controls:Halftone Fill="{DynamicResource HalftoneBrush}"/></Panel>
+                                                    <controls:AsyncImage x:Name="Picture" Url="{Binding Image}" DecodeWidth="1000" Stretch="{Binding #Picture.Source, Converter={x:Static views:PictureFit.Stretch}}"/>
+                                                </Panel>
+                                            </Border>
+                                        </Button>
+
+                                        <Button Classes="strip" Padding="10,5" Command="{Binding InterestCommand}" IsVisible="{Binding InterestText, Converter={x:Static ObjectConverters.IsNotNull}}" HorizontalAlignment="Left">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <PathIcon Data="{StaticResource LibraryRegular}" Width="14" Height="14"/>
+                                                <TextBlock Text="{Binding InterestText}" FontWeight="Bold" FontSize="12.5"/>
+                                            </StackPanel>
+                                        </Button>
+
+                                        <ItemsControl ItemsSource="{Binding Mentions}" IsVisible="{Binding HasMentions}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:NewsMention">
+                                                    <Button Classes="headline" Click="OnMention" Margin="0,2">
+                                                        <TextBlock Classes="name hint" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"><TextBlock.Text><MultiBinding StringFormat="{}Also on {0}: {1}"><Binding Path="Source"/><Binding Path="Headline"/></MultiBinding></TextBlock.Text></TextBlock>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <WrapPanel ItemSpacing="8" LineSpacing="6">
+                                            <Button Classes="ghost small" Content="{Binding OpenText}" Command="{Binding OpenCommand}"/>
+                                            <Button Classes="ghost small" Classes.accent="{Binding IsSaved}" Content="{Binding SaveText}" Command="{Binding SaveCommand}"/>
+                                            <Button Classes="ghost small" Content="Copy link" Command="{Binding CopyCommand}"/>
+                                            <TextBlock Classes="hint" Text="{Binding Likes}" VerticalAlignment="Center" IsVisible="{Binding Likes, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Only when there's room for it -->
+                    <StackPanel Grid.Column="1" x:Name="Side" Width="290" Spacing="16" VerticalAlignment="Top">
+                        <Border Classes="panel" IsVisible="{Binding HasYours}">
+                            <StackPanel Spacing="12">
+                                <TextBlock Classes="h2" Text="About your library"/>
+                                <ItemsControl ItemsSource="{Binding Yours}" Margin="0,0,0,-12"/>
                             </StackPanel>
                         </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </ScrollViewer>
-    </Panel>
+                        <Border Classes="panel" IsVisible="{Binding HasTalked}">
+                            <StackPanel Spacing="12">
+                                <TextBlock Classes="h2" Text="Everyone is writing about"/>
+                                <ItemsControl ItemsSource="{Binding Talked}" Margin="0,0,0,-12"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
+
+            <Button Classes="accent" Content="{Binding Waiting}" Command="{Binding ShowNewCommand}" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,10,0,0"
+                    IsVisible="{Binding Waiting, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+        </Panel>
+    </Grid>
 </UserControl>

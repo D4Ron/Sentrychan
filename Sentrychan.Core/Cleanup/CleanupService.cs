@@ -267,7 +267,7 @@ public sealed class CleanupService(IDbContextFactory<AppDbContext> dbFactory, IL
 
     private static long Size(string dir) => Under(dir).Sum(f => f.Length);
 
-    private static bool DriveAnswers(string path)
+    internal static bool DriveAnswers(string path)
     {
         try { return Path.GetPathRoot(path) is { Length: > 0 } root && Directory.Exists(root) && (root.StartsWith(@"\\") || new DriveInfo(root).IsReady); }
         catch { return false; }

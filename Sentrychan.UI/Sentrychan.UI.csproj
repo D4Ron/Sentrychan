@@ -8,6 +8,9 @@
 		<AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
 	</PropertyGroup>
 	<ItemGroup>
+		<InternalsVisibleTo Include="Sentrychan.Tests" />
+	</ItemGroup>
+	<ItemGroup>
 		<Folder Include="Models\" />
 		<AvaloniaResource Include="Assets\**" Exclude="Assets\**\*.axaml" />
 	</ItemGroup>

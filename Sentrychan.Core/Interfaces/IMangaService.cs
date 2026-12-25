@@ -21,8 +21,11 @@ public interface IMangaService
     /// <summary>Replaces the cached chapter list for a manga with a fresh one from the source.</summary>
     Task<List<MangaChapter>> SyncChaptersAsync(int mangaId, IEnumerable<MangaChapterInfo> chapters, CancellationToken ct = default);
 
+    /// <summary>Adds the story and cover a search result came without. What's already there stays.</summary>
+    Task FillInfoAsync(int mangaId, string? description, string? coverUrl, CancellationToken ct = default) => Task.CompletedTask;
+
     /// <summary>
-    /// Saves reader position for a chapter, and marks it read when finished — which also
+    /// Saves reader position for a chapter (a page, or for a novel a mark from <see cref="MangaLibrary.NovelText.ToMark"/>), and marks it read when finished — which also
     /// advances the manga's overall reading progress.
     /// </summary>
     Task SaveReadingPositionAsync(int chapterId, int lastPage, bool markRead, CancellationToken ct = default);

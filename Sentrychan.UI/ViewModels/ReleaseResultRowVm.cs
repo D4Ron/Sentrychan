@@ -24,14 +24,18 @@ public class ReleaseResultRowVm : ViewModelBase
     // Trusted is the provider's call; the UI only colours it.
     public bool IsTrusted => _result.IsTrusted;
 
-    public string ParsedQuality
+    private string? _coverUrl;
+    /// <summary>The show's picture, once it's known which show it is.</summary>
+    public string? CoverUrl { get => _coverUrl; set => this.RaiseAndSetIfChanged(ref _coverUrl, value); }
+
+    public string? ParsedQuality
     {
         get
         {
             if (Title.Contains("1080p", System.StringComparison.OrdinalIgnoreCase)) return "1080p";
             if (Title.Contains("720p", System.StringComparison.OrdinalIgnoreCase)) return "720p";
             if (Title.Contains("480p", System.StringComparison.OrdinalIgnoreCase)) return "480p";
-            return "Unknown";
+            return Title.Contains("2160p", System.StringComparison.OrdinalIgnoreCase) || Title.Contains("4K", System.StringComparison.Ordinal) ? "2160p" : null;
         }
     }
 

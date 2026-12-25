@@ -82,6 +82,16 @@ public class MangaService : IMangaService
         }
     }
 
+    public async Task FillInfoAsync(int mangaId, string? description, string? coverUrl, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var manga = await db.Manga.FindAsync([mangaId], ct);
+        if (manga == null) return;
+        if (string.IsNullOrWhiteSpace(manga.Description)) manga.Description = description;
+        if (string.IsNullOrWhiteSpace(manga.CoverPath) && !string.IsNullOrEmpty(coverUrl)) manga.CoverPath = coverUrl;
+        await db.SaveChangesAsync(ct);
+    }
+
     public async Task MarkAllReadAsync(int mangaId, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
@@ -105,7 +115,9 @@ public class MangaService : IMangaService
         var chapter = await db.MangaChapters.FindAsync([chapterId], ct);
         if (chapter == null) return;
 
-        if (lastPage > chapter.LastReadPage) chapter.LastReadPage = lastPage;
+        // A novel opens where it was put down, also after going back a little; pages only go forward.
+        var isNovel = await db.Manga.Where(m => m.Id == chapter.MangaId).Select(m => m.IsNovel).FirstOrDefaultAsync(ct);
+        if (isNovel || lastPage > chapter.LastReadPage) chapter.LastReadPage = lastPage;
         if (markRead && !chapter.IsRead) chapter.IsRead = true;
 
         // Reading history: one row per chapter, moved to "now" each time it's read.

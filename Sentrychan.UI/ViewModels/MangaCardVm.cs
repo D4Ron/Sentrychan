@@ -22,6 +22,22 @@ public class MangaCardVm : ViewModelBase
 
     public MangaReadingBucket Bucket { get; }
 
+    public bool IsFinished => Manga.TotalChapters is { } total && total > 0 && Manga.LastReadChapter >= total;
+    public bool IsUnderway => Manga.LastReadChapter > 0 && !IsFinished;
+
+    // ── A novel's wide card ──────────────────────────────────────────
+    public string Blurb => string.IsNullOrWhiteSpace(Manga.Description) ? "No story from this source." : Manga.Description.Trim();
+    public string ChapterProgress
+    {
+        get
+        {
+            var of = Manga.TotalChapters is { } total && total > 0 ? $" of {total:#,0.#}" : "";
+            return Manga.LastReadChapter > 0 ? $"Chapter {Manga.LastReadChapter:#,0.#}{of} read" : of.Length > 0 ? $"{Manga.TotalChapters:#,0.#} chapters" : "Not started";
+        }
+    }
+    public double ReadPercent => Manga.TotalChapters is { } total && total > 0 ? Math.Min(100, 100 * Manga.LastReadChapter / total) : 0;
+    public string ReadLabel => IsUnderway ? "Continue" : IsFinished ? "Read again" : "Start reading";
+
     /// <summary>Chapters the source lists beyond what's been read (0 if unknown/caught up).</summary>
     public int UnreadCount { get; }
     public bool HasUnread => UnreadCount > 0;
@@ -48,18 +64,21 @@ public class MangaCardVm : ViewModelBase
     };
 
     public ReactiveCommand<Unit, Unit> OpenCommand { get; }
+    public ReactiveCommand<Unit, Unit> ReadCommand { get; }
     public ReactiveCommand<Unit, Unit> RemoveCommand { get; }
     public ReactiveCommand<Unit, Unit> MarkAllReadCommand { get; }
 
     public MangaCardVm(Manga manga,
         Action<Manga> onOpen, Func<Manga, System.Threading.Tasks.Task> onRemove,
-        Func<Manga, System.Threading.Tasks.Task> onMarkAllRead)
+        Func<Manga, System.Threading.Tasks.Task> onMarkAllRead,
+        Func<Manga, System.Threading.Tasks.Task>? onRead = null)
     {
         Manga = manga;
         Bucket = Classify(manga, out var unread);
         UnreadCount = unread;
 
         OpenCommand        = ReactiveCommand.Create(() => onOpen(manga));
+        ReadCommand        = ReactiveCommand.CreateFromTask(async () => { if (onRead != null) await onRead(manga); else onOpen(manga); });
         RemoveCommand      = ReactiveCommand.CreateFromTask(() => onRemove(manga));
         MarkAllReadCommand = ReactiveCommand.CreateFromTask(() => onMarkAllRead(manga));
     }

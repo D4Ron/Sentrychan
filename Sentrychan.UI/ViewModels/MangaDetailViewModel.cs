@@ -44,6 +44,30 @@ public partial class MangaDetailViewModel : ViewModelBase
         }
     }
 
+    // ── Finding a chapter ────────────────────────────────────────────
+
+    private string _chapterFind = string.Empty;
+    /// <summary>A number or part of a name. Novels run to thousands of chapters.</summary>
+    public string ChapterFind
+    {
+        get => _chapterFind;
+        set { this.RaiseAndSetIfChanged(ref _chapterFind, value); RebuildVisible(); }
+    }
+    public string OrderLabel => _sortDescending ? "Newest first" : "Oldest first";
+    public ReactiveCommand<Unit, Unit> FlipOrderCommand { get; }
+
+    /// <summary>The list is filled; the row to show is the next one to read.</summary>
+    public event Action<int>? ChaptersListed;
+
+    private bool _shownPlace;
+    private void ShowPlace()
+    {
+        if (_shownPlace || !IsNovel || VisibleChapters.Count == 0) return;
+        _shownPlace = true;
+        for (var i = 0; i < VisibleChapters.Count; i++)
+            if (!VisibleChapters[i].IsRead) { ChaptersListed?.Invoke(i); return; }
+    }
+
     private string _progressText = string.Empty;
     public string ProgressText { get => _progressText; set => this.RaiseAndSetIfChanged(ref _progressText, value); }
 
@@ -76,6 +100,14 @@ public partial class MangaDetailViewModel : ViewModelBase
         _onRead = onRead;
         _library = library;
         InitMihon();
+        _sortDescending = !manga.IsNovel; // a book is read from the front
+        FlipOrderCommand = ReactiveCommand.Create(() =>
+        {
+            _sortDescending = !_sortDescending;
+            this.RaisePropertyChanged(nameof(OrderLabel));
+            this.RaisePropertyChanged(nameof(ChapterSortLabel));
+            RebuildVisible();
+        });
 
         RefreshCommand     = ReactiveCommand.CreateFromTask(() => LoadChaptersAsync(forceRefresh: true));
         MarkAllReadCommand = ReactiveCommand.CreateFromTask(MarkAllReadAsync);
@@ -237,7 +269,15 @@ public partial class MangaDetailViewModel : ViewModelBase
             UpdateProgressText();
         }
 
+        _ = FillInfoAsync();
         await LoadChaptersAsync(forceRefresh: Manga.Chapters.Count == 0);
+    }
+
+    private async Task FillInfoAsync()
+    {
+        if (!await Services.TitleInfo.FillAsync(Manga, _mangaService, _source)) return;
+        this.RaisePropertyChanged(nameof(Description));
+        this.RaisePropertyChanged(nameof(CoverUrl));
     }
 
     private async Task LoadChaptersAsync(bool forceRefresh)
@@ -299,6 +339,7 @@ public partial class MangaDetailViewModel : ViewModelBase
             UpdateDownloadSummary();
             UpdateProgressText();
             RebuildVisible();
+            ShowPlace();
         });
     }
 

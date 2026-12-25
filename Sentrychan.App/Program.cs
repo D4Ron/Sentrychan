@@ -198,6 +198,7 @@ public static class Program
                 // offline database stopped updating in July 2026); Jikan stays behind it.
                 services.AddSingleton<Sentrychan.Core.Services.AniList.AniListClient>();
                 services.AddSingleton<Sentrychan.Core.Services.AniList.AniListCatalog>();
+                services.AddSingleton<Sentrychan.Core.News.NewsDesks>();
                 services.AddSingleton<Sentrychan.Core.Services.AniList.AniListShows>();
                 services.AddSingleton<ITitleResolverService, TitleResolverService>();
                 services.AddSingleton<ILibraryScanService, LibraryScanService>();

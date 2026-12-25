@@ -17,6 +17,7 @@ public class MangaChapterVm : ViewModelBase
     {
         get
         {
+            if (IsNovel && !string.IsNullOrWhiteSpace(Chapter.Title)) return Chapter.Title!; // "5. The Long Road" has its number already
             var num = string.IsNullOrEmpty(Chapter.ChapterNumber) ? "Oneshot" : $"Ch. {Chapter.ChapterNumber}";
             return string.IsNullOrWhiteSpace(Chapter.Title) ? num : $"{num} — {Chapter.Title}";
         }
@@ -28,11 +29,19 @@ public class MangaChapterVm : ViewModelBase
         {
             var bits = new System.Collections.Generic.List<string>();
             if (Chapter.Pages > 0) bits.Add($"{Chapter.Pages}p");
-            if (!string.IsNullOrEmpty(Chapter.ScanlationGroup)) bits.Add(Chapter.ScanlationGroup!);
+            if (!IsNovel && !string.IsNullOrEmpty(Chapter.ScanlationGroup)) bits.Add(Chapter.ScanlationGroup!);
             if (Chapter.PublishedAt.HasValue) bits.Add(Chapter.PublishedAt.Value.ToLocalTime().ToString("MMM d, yyyy"));
+            if (IsNovel && !IsRead && Chapter.LastReadPage > 0) bits.Add($"{Core.MangaLibrary.NovelText.FromMark(Chapter.LastReadPage) * 100:0}% read");
             return string.Join("  ·  ", bits);
         }
     }
+
+    private bool IsNovel => !CanDownload;
+
+    /// <summary>A number finds that chapter and those it begins; anything else is looked for in the name.</summary>
+    public bool Matches(string find) => find.Length == 0
+        || Chapter.ChapterNumber.StartsWith(find, StringComparison.OrdinalIgnoreCase)
+        || !double.TryParse(find, out _) && Chapter.Title?.Contains(find, StringComparison.CurrentCultureIgnoreCase) == true;
 
     /// <summary>Novels have no offline-download path yet, so their rows hide the download control.</summary>
     public bool CanDownload { get; }

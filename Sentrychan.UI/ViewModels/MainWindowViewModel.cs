@@ -245,9 +245,12 @@ public partial class MainWindowViewModel : ViewModelBase,
     private void ReloadForMode()
     {
         MangaLibraryVm = null; NovelLibraryVm = null; MihonMangaVm = null; MihonNovelVm = null; LatestArrivalsVm = null;
+        NewsVm?.Close();
+        NewsVm = null;
         if (IsShowingManga) ShowManga();
         else if (IsShowingNovels) ShowNovels();
         else if (IsShowingLatest) ShowLatest();
+        else if (IsShowingNews) ShowNews();
         else if (IsShowingWatchParty) ShowWatchParty();
         DownloadHubVm?.RefreshForMode();
         DownloadsVm?.LoadJobsCommand.Execute().Subscribe();
@@ -356,6 +359,7 @@ public partial class MainWindowViewModel : ViewModelBase,
         DownloadsVm.FindAnother = FindAnotherReleaseAsync;
         Services.WatchTracker.Changed += id => _ = WatchedChangedAsync(id);
         DownloadsVm.AddOwn = () => AddOwnTorrentsAsync();
+        DownloadsVm.Tell = (title, body) => ShowToast(title, body);
         if (downloadQueue != null)
             downloadQueue.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = PruneInboxAsync());
         // Populate immediately so the poll loop has rows to merge progress into
@@ -365,7 +369,8 @@ public partial class MainWindowViewModel : ViewModelBase,
             App.Services.GetRequiredService<IDownloadPickerService>(),
             dbContextFactory,
             App.Services.GetRequiredService<IDownloadBackendRouter>(),
-            _themeService
+            _themeService,
+            new Sentrychan.UI.Services.ReleaseCovers(dbContextFactory, App.Services.GetService<ITitleResolverService>(), apiService, App.Services.GetService<IReleaseProviders>())
         );
 
         // Wire up the Files tab — UnmatchedResolverVm is created eagerly here so the

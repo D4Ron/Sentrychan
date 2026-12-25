@@ -46,7 +46,8 @@ public class MangaLibraryViewModel : ViewModelBase
     public string LibraryCategory
     {
         get => _libraryCategory;
-        set { this.RaiseAndSetIfChanged(ref _libraryCategory, value); RaiseSectionVisibility(); }
+        // The tab strip lets go of its choice while the page is rebuilt.
+        set { if (value == null) return; this.RaiseAndSetIfChanged(ref _libraryCategory, value); RebuildSections(); }
     }
 
     private string _libraryFilter = string.Empty;
@@ -60,9 +61,7 @@ public class MangaLibraryViewModel : ViewModelBase
     // Continue Reading only shows on the "All" view, like a home shelf.
     public bool ShowContinue  => ContinueList.Count > 0  && LibraryCategory == "All";
     public bool ShowRecent    => RecentList.Count > 0    && CatShows("Recently Added");
-    public bool ShowReading   => ReadingList.Count > 0 && (LibraryCategory == "Reading"
-        // On "All" only when it has more to show than the shelf above it already does.
-        || LibraryCategory == "All" && ReadingList.Count > ContinueList.Count);
+    public bool ShowReading   => ReadingList.Count > 0   && CatShows("Reading");
     public bool ShowCompleted => CompletedList.Count > 0 && CatShows("Completed");
     public bool ShowPlan      => PlanList.Count > 0       && CatShows("Plan to Read");
 
@@ -97,8 +96,27 @@ public class MangaLibraryViewModel : ViewModelBase
 
     private IMangaSourceService CurrentSource => _sources.Get(_selectedSourceName);
 
+    /// <summary>
+    /// False when nothing here can be asked for this kind of title. The picker used to fall back to the
+    /// first source of the other kind then, so looking for a novel quietly searched for comics.
+    /// </summary>
+    public bool HasSources => SourceNames.Length > 0;
+    public bool NeedsSource => !HasSources;
+    public string NoSourceTitle => _novelMode ? "I don't know where to look for novels." : "I don't know where to look for manga.";
+
     /// <summary>True when the selected source offers query-less browsing (Popular/Latest).</summary>
-    public bool SourceSupportsBrowse => CurrentSource.SupportsBrowse;
+    public bool SourceSupportsBrowse => HasSources && CurrentSource.SupportsBrowse;
+
+    /// <summary>A novel's card has room for its story; a manga's is its cover.</summary>
+    public bool IsNovels => _novelMode;
+
+    /// <summary>Set by MainWindow: opens the reader where the title was left.</summary>
+    public Func<Manga, Task>? ReadHandler { get; set; }
+
+    /// <summary>Set by MainWindow: the settings page where sources are added.</summary>
+    public Func<Task>? SourcesHandler { get; set; }
+    public ReactiveCommand<Unit, Unit> AddSourcesCommand { get; }
+    public ReactiveCommand<Unit, Unit> PopularCommand { get; }
 
     private CancellationTokenSource? _searchCts;
 
@@ -164,9 +182,11 @@ public class MangaLibraryViewModel : ViewModelBase
         _selectedSourceName = sources.Default.SourceName;
         RefreshSourceNames();
 
+        AddSourcesCommand  = ReactiveCommand.CreateFromTask(() => SourcesHandler?.Invoke() ?? Task.CompletedTask);
         SearchCommand      = ReactiveCommand.CreateFromTask(SearchAsync);
         ClearSearchCommand = ReactiveCommand.Create(ClearSearch);
         BrowseCommand      = ReactiveCommand.CreateFromTask<string>(BrowseAsync);
+        PopularCommand     = ReactiveCommand.CreateFromTask(() => BrowseAsync("Popular"));
         LoadMoreCommand    = ReactiveCommand.CreateFromTask(LoadMoreAsync);
     }
 
@@ -195,6 +215,7 @@ public class MangaLibraryViewModel : ViewModelBase
 
     private async Task BrowseAsync(string category)
     {
+        if (!HasSources) return;
         _searchCts?.Cancel();
         _searchCts = new CancellationTokenSource();
         var ct = _searchCts.Token;
@@ -236,6 +257,7 @@ public class MangaLibraryViewModel : ViewModelBase
         // fall back to the first source available in this section.
         if (!SourceNames.Contains(_selectedSourceName))
             SelectedSourceName = SourceNames.FirstOrDefault() ?? _sources.Default.SourceName;
+        foreach (var p in new[] { nameof(HasSources), nameof(NeedsSource), nameof(SourceSupportsBrowse) }) this.RaisePropertyChanged(p);
     }
 
     public async Task LoadAsync()
@@ -249,7 +271,20 @@ public class MangaLibraryViewModel : ViewModelBase
             // This section shows only its own kind (comics vs novels); adult titles need secret mode.
             _all.AddRange(all.Where(m => m.IsNovel == _novelMode && (secret || !m.IsCensored) && !Core.Vault.AiContent.Hides(m.Title)));
             RebuildSections();
+            if (_novelMode) _ = FillStoriesAsync();
         });
+    }
+
+    /// <summary>
+    /// Search results often come without the story, and a novel's card shows it. Asked for once per
+    /// title, a few at a time; the title keeps it from then on.
+    /// </summary>
+    private async Task FillStoriesAsync()
+    {
+        var filled = false;
+        foreach (var m in _all.Where(Services.TitleInfo.Lacks).Take(4).ToList())
+            filled |= await Services.TitleInfo.FillAsync(m, _mangaService, _sources.Find(m.Source));
+        if (filled) RebuildSections();
     }
 
     /// <summary>Buckets the tracked manga into reading-status sections, honouring the filter box.</summary>
@@ -259,30 +294,34 @@ public class MangaLibraryViewModel : ViewModelBase
         RecentList.Clear(); ReadingList.Clear(); CompletedList.Clear(); PlanList.Clear();
 
         var q = _libraryFilter.Trim();
-        var cards = new System.Collections.Generic.List<MangaCardVm>();
-        foreach (var m in _all)
-        {
-            if (q.Length > 0 && m.Title.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
+        var cards = _all
+            .Where(m => q.Length == 0 || m.Title.Contains(q, StringComparison.OrdinalIgnoreCase))
+            .Select(m => new MangaCardVm(m, _onOpen, RemoveAsync, MarkAllReadAsync, ReadHandler))
+            .ToList();
 
-            var card = new MangaCardVm(m, _onOpen, RemoveAsync, MarkAllReadAsync);
-            cards.Add(card);
-            switch (card.Bucket)
+        // On "All" a title stands on one shelf only, the first that fits: something added this week and
+        // already begun used to be there twice. A single category shows everything that belongs to it.
+        var all = LibraryCategory == "All";
+        if (all)
+            foreach (var card in cards.Where(c => c.IsUnderway).OrderByDescending(c => c.Manga.LastCheckedAt ?? c.Manga.AddedAt).Take(12))
+                ContinueList.Add(card);
+        foreach (var card in cards.Except(ContinueList.ToList()))
+        {
+            if (all)
             {
-                case MangaReadingBucket.RecentlyAdded: RecentList.Add(card); break;
-                case MangaReadingBucket.Reading:       ReadingList.Add(card); break;
-                case MangaReadingBucket.Completed:     CompletedList.Add(card); break;
-                default:                               PlanList.Add(card); break;
+                (card.Bucket switch
+                {
+                    MangaReadingBucket.RecentlyAdded => RecentList,
+                    MangaReadingBucket.Reading       => ReadingList,
+                    MangaReadingBucket.Completed     => CompletedList,
+                    _                                => PlanList,
+                }).Add(card);
+                continue;
             }
-        }
-
-        // Continue Reading shelf: started-but-not-finished, most recently touched first.
-        foreach (var card in cards
-            .Where(c => c.Manga.LastReadChapter > 0
-                     && !(c.Manga.TotalChapters is { } t && t > 0 && c.Manga.LastReadChapter >= t))
-            .OrderByDescending(c => c.Manga.LastCheckedAt ?? c.Manga.AddedAt)
-            .Take(12))
-        {
-            ContinueList.Add(new MangaCardVm(card.Manga, _onOpen, RemoveAsync, MarkAllReadAsync));
+            if (card.Bucket == MangaReadingBucket.RecentlyAdded) RecentList.Add(card);
+            if (card.IsUnderway) ReadingList.Add(card);
+            else if (card.IsFinished) CompletedList.Add(card);
+            else PlanList.Add(card);
         }
 
         this.RaisePropertyChanged(nameof(IsLibraryEmpty));
@@ -309,7 +348,7 @@ public class MangaLibraryViewModel : ViewModelBase
     private async Task SearchAsync()
     {
         var q = SearchQuery.Trim();
-        if (q.Length < 2) return;
+        if (q.Length < 2 || !HasSources) return;
 
         _searchCts?.Cancel();
         _searchCts = new CancellationTokenSource();

@@ -3,902 +3,574 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Sentrychan — self-driving anime &amp; manga library</title>
+<title>Sentrychan: a library that looks after itself</title>
 <meta name="description" content="Sentrychan tracks the anime, manga and novels you follow, then finds, downloads, names and files every new episode and chapter for you. Free and open source, for Windows.">
 <link rel="icon" href="favicon.ico">
 <link rel="canonical" href="https://d4ron.github.io/Sentrychan/">
 <!-- Social cards need ABSOLUTE urls; a relative og:image silently shows nothing. -->
-<meta property="og:title" content="Sentrychan — self-driving anime &amp; manga library">
+<meta property="og:title" content="Sentrychan: a library that looks after itself">
 <meta property="og:description" content="Your self-driving library for anime, manga and novels. Free and open source, for Windows.">
 <meta property="og:image" content="https://d4ron.github.io/Sentrychan/logo.png">
 <meta property="og:url" content="https://d4ron.github.io/Sentrychan/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Sentrychan">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Sentrychan — self-driving anime &amp; manga library">
+<meta name="twitter:title" content="Sentrychan: a library that looks after itself">
 <meta name="twitter:description" content="Your self-driving library for anime, manga and novels. Free and open source, for Windows.">
 <meta name="twitter:image" content="https://d4ron.github.io/Sentrychan/logo.png">
-<meta name="theme-color" content="#0d0d1a">
+<meta name="theme-color" content="#171326">
+<link rel="preload" href="fonts/display.woff2" as="font" type="font/woff2" crossorigin>
 
 <script>
   // Set the theme before first paint so there is never a flash of the wrong one.
+  // The page wears the app's own four themes; 'dark' and 'light' are what older visits saved.
   (function () {
-    try {
-      var saved = localStorage.getItem('sc-theme');
-      var dark = saved ? saved === 'dark'
-                       : window.matchMedia('(prefers-color-scheme: dark)').matches;
-      if (dark) document.documentElement.classList.add('dark');
-    } catch (e) { document.documentElement.classList.add('dark'); }
+    var theme = null;
+    try { theme = localStorage.getItem('sc-theme'); } catch (e) {}
+    if (theme === 'dark') theme = 'yoru';
+    if (theme === 'light') theme = 'shiro';
+    if (['yoru', 'shiro', 'sakura', 'neon'].indexOf(theme) < 0)
+      theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'shiro' : 'yoru';
+    document.documentElement.setAttribute('data-theme', theme);
   })();
 </script>
 
 <style>
-  /* ── Design tokens ────────────────────────────────────────────────
-     Layout, type scale and motion follow the VitePress default home
-     layout; the palette is Sentrychan's own violet. */
-  :root{
-    --c-bg:#ffffff;
-    --c-bg-alt:#f7f7fa;
-    --c-bg-soft:#f4f4f9;
-    --c-bg-elv:#ffffff;
-    --c-text-1:#2b2b36;
-    --c-text-2:#5f5f74;
-    --c-text-3:#8f8fa3;
-    --c-divider:#e4e4ea;
-    --c-border:#dcdce4;
-    --c-brand-1:#6d28d9;
-    --c-brand-2:#7c3aed;
-    --c-brand-3:#8b5cf6;
-    --c-brand-soft:rgba(124,58,237,.14);
+  /* The app's fonts, cut down to the letters this page uses (fonts/LICENSE.txt). */
+  @font-face{font-family:Display;src:url(fonts/display.woff2) format("woff2");font-display:swap}
+  @font-face{font-family:Body;src:url(fonts/body-500.woff2) format("woff2");font-weight:500;font-display:swap}
+  @font-face{font-family:Body;src:url(fonts/body-800.woff2) format("woff2");font-weight:800;font-display:swap}
+  @font-face{font-family:Pixel;src:url(fonts/pixel.woff2) format("woff2");font-weight:700;font-display:swap}
 
-    --hero-name-bg:linear-gradient(120deg,#a78bfa 30%,#7c3aed);
-    --hero-blob:linear-gradient(-45deg,#a78bfa 50%,#c4b5fd 50%);
-    --hero-blob-filter:blur(56px);
-
-    --nav-h:64px;
-    --radius:12px;
-    --shadow-1:0 1px 2px rgba(0,0,0,.04),0 1px 2px rgba(0,0,0,.06);
-    --shadow-3:0 12px 32px rgba(0,0,0,.1),0 2px 6px rgba(0,0,0,.08);
-
-    --ease:cubic-bezier(.16,1,.3,1);
+  /* ── The app's inks ───────────────────────────────────────────────
+     Same values as Sentrychan.UI/Services/Palette.cs. Every theme is the
+     same drawing: flat fills, a dark outline, a hard shadow, one loud
+     colour for what can be pressed. */
+  :root,:root[data-theme=yoru]{
+    --ink:#0a0812;--app:#171326;--surface:#1e1930;--card:#282140;--hover:#342b52;
+    --accent:#ffd23f;--on-accent:#17120a;--accent-text:#ffdf75;--subtle:#43347a;
+    --text:#fbf6ea;--text-2:#c3bad9;--text-3:#a79dc2;--line:#443a66;
+    --green:#5be39a;--red:#ff5c74;--dots:#2b2344;
+    --lamp:.58;color-scheme:dark;
   }
-  :root.dark{
-    --c-bg:#0d0d1a;
-    --c-bg-alt:#0a0a14;
-    --c-bg-soft:#17172a;
-    --c-bg-elv:#1a1a2e;
-    --c-text-1:#f0f0ff;
-    --c-text-2:#9090b8;
-    --c-text-3:#5a5a88;
-    --c-divider:#252540;
-    --c-border:#2e2e4d;
-    --c-brand-1:#a78bfa;
-    --c-brand-2:#8b5cf6;
-    --c-brand-3:#7c3aed;
-    --c-brand-soft:rgba(167,139,250,.16);
-
-    --hero-blob:linear-gradient(-45deg,#7c3aed 25%,#2d1b69 25%);
-    --hero-blob-filter:blur(72px);
-    --shadow-1:0 1px 2px rgba(0,0,0,.2);
-    --shadow-3:0 12px 32px rgba(0,0,0,.4),0 2px 6px rgba(0,0,0,.3);
+  :root[data-theme=shiro]{
+    --ink:#1b1626;--app:#f6efdf;--surface:#fffaee;--card:#ffffff;--hover:#fff1d2;
+    --accent:#e5384f;--on-accent:#ffffff;--accent-text:#b81f39;--subtle:#ffd9d6;
+    --text:#1b1626;--text-2:#4f4760;--text-3:#645b74;--line:#cfc3ae;
+    --green:#0b8a54;--red:#c8213c;--dots:#e6dac2;
+    --lamp:.22;color-scheme:light;
+  }
+  :root[data-theme=sakura]{
+    --ink:#14070f;--app:#2a1220;--surface:#33182a;--card:#412037;--hover:#522a46;
+    --accent:#ff8fb8;--on-accent:#2a0a1a;--accent-text:#ffb3cf;--subtle:#7a2f56;
+    --text:#fff3f7;--text-2:#e3bed0;--text-3:#c79db2;--line:#6a3a56;
+    --green:#6fe0a8;--red:#ff6479;--dots:#43203a;
+    --lamp:.5;color-scheme:dark;
+  }
+  :root[data-theme=neon]{
+    --ink:#000000;--app:#07090b;--surface:#0d1214;--card:#131b1d;--hover:#1b2729;
+    --accent:#2bff9e;--on-accent:#00190d;--accent-text:#7dffc4;--subtle:#0b4a3a;
+    --text:#ebfff5;--text-2:#a5d3bf;--text-3:#83b09d;--line:#264840;
+    --green:#2bff9e;--red:#ff4d73;--dots:#10211c;--bar:#ebfff5;--on-bar:#07090b;
+    --lamp:.6;color-scheme:dark;
   }
 
   *{box-sizing:border-box;margin:0;padding:0}
-  html{scroll-behavior:smooth;scroll-padding-top:calc(var(--nav-h) + 16px)}
+  html{scroll-behavior:smooth;scroll-padding-top:84px}
   body{
-    font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-    background:var(--c-bg);color:var(--c-text-1);
-    font-size:16px;line-height:24px;
-    -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
-    transition:background-color .5s,color .5s;
+    font-family:Body,"Segoe UI",system-ui,sans-serif;font-weight:500;
+    background:var(--app);color:var(--text);font-size:16.5px;line-height:1.62;
+    -webkit-font-smoothing:antialiased;overflow-x:hidden;
   }
-  a{color:var(--c-brand-1);text-decoration:none;transition:color .25s}
-  a:hover{color:var(--c-brand-2)}
+  a{color:var(--accent-text);text-underline-offset:3px}
+  a:hover{text-decoration-thickness:2px}
   img{max-width:100%}
-  ::selection{background:var(--c-brand-soft)}
+  strong,b{font-weight:800}
+  ::selection{background:var(--accent);color:var(--on-accent)}
+  :focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:3px}
+  h1,h2,h3{font-family:Display,"Arial Black",sans-serif;font-weight:400;line-height:1.16;text-wrap:balance}
+  h2{font-size:clamp(26px,3.6vw,40px)}
+  h3{font-size:20px;line-height:1.25}
+  code{font-family:ui-monospace,Consolas,Menlo,monospace;font-size:.88em;background:var(--hover);padding:2px 6px;border-radius:3px;overflow-wrap:anywhere}
 
-  .container{max-width:1152px;margin:0 auto;padding:0 24px}
-  @media(min-width:768px){.container{padding:0 48px}}
-  @media(min-width:960px){.container{padding:0 64px}}
+  .wrap{max-width:1160px;margin:0 auto;padding:0 24px}
+  @media(min-width:900px){.wrap{padding:0 40px}}
+  section{padding:88px 0}
+  @media(max-width:700px){section{padding:60px 0}}
+  .lead{max-width:62ch;margin-top:14px;color:var(--text-2)}
+
+  /* ── Sprites ──────────────────────────────────────────────────────
+     The app's own sheets: 64x56 frames, a row per pose. Whole-number
+     scales only, or the pixels come out uneven. */
+  .spr{
+    --s:3;--n:8;--r:0;flex:none;display:block;
+    width:calc(64px*var(--s));height:calc(56px*var(--s));
+    background:url(img/sentrychan.png) 0 calc(-56px*var(--s)*var(--r))/calc(512px*var(--s)) auto no-repeat;
+    image-rendering:pixelated;
+    animation:spr calc(130ms*var(--n)) steps(var(--n)) infinite;
+  }
+  @keyframes spr{to{background-position-x:calc(-64px*var(--s)*var(--n))}}
+  .spr.idle{--n:6}.spr.search{--r:2}.spr.catch{--r:3}.spr.sleep{--r:4}.spr.error{--r:5}
+  .spr.cheer{--r:6}.spr.read{--r:7}.spr.watch{--r:8}
 
   /* ── Nav ──────────────────────────────────────────────────────── */
-  .nav{
-    position:fixed;top:0;left:0;right:0;height:var(--nav-h);z-index:100;
-    background:transparent;transition:background-color .5s,border-color .5s;
-    border-bottom:1px solid transparent;
-  }
-  .nav.scrolled{
-    background:var(--c-bg);border-bottom-color:var(--c-divider);
-  }
-  .nav-inner{
-    max-width:1152px;margin:0 auto;height:var(--nav-h);
-    padding:0 24px;display:flex;align-items:center;gap:12px;
-  }
-  @media(min-width:768px){.nav-inner{padding:0 32px}}
-  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;color:var(--c-text-1)}
-  .brand:hover{color:var(--c-text-1)}
-  .brand img{width:24px;height:24px;border-radius:6px}
-  .nav-links{margin-left:auto;display:flex;align-items:center;gap:4px}
-  .nav-link{
-    padding:0 12px;height:var(--nav-h);display:flex;align-items:center;
-    font-size:14px;font-weight:500;color:var(--c-text-2);transition:color .25s;
-  }
-  .nav-link:hover{color:var(--c-brand-1)}
-  @media(max-width:720px){.nav-link.hide-sm{display:none}}
-  .icon-btn{
-    width:36px;height:36px;border-radius:50%;border:0;cursor:pointer;
-    display:flex;align-items:center;justify-content:center;
-    background:transparent;color:var(--c-text-2);
-    transition:background-color .25s,color .25s;
-  }
-  .icon-btn:hover{background:var(--c-bg-soft);color:var(--c-text-1)}
+  .nav{position:sticky;top:0;z-index:100;background:var(--surface);border-bottom:2px solid var(--ink)}
+  .nav .wrap{height:62px;display:flex;align-items:center;gap:4px}
+  .brand{display:flex;align-items:center;gap:10px;font-family:Display,sans-serif;font-size:18px;color:var(--text);text-decoration:none;margin-right:auto}
+  .brand img{width:32px;height:32px;border-radius:4px}
+  .nav-link{padding:7px 12px;font-size:14.5px;font-weight:800;color:var(--text-2);text-decoration:none;border-radius:4px}
+  .nav-link:hover{background:var(--hover);color:var(--text)}
+  @media(max-width:820px){.nav-link{display:none}}
+  .icon-btn{width:38px;height:38px;border:0;border-radius:4px;background:none;color:var(--text-2);cursor:pointer;display:grid;place-items:center}
+  .icon-btn:hover{background:var(--hover);color:var(--text)}
   .icon-btn svg{width:20px;height:20px;fill:currentColor}
-  .theme-toggle .moon{display:none}
-  :root.dark .theme-toggle .sun{display:none}
-  :root.dark .theme-toggle .moon{display:block}
+  .theme-toggle .sun{display:none}
+  :root[data-theme=shiro] .theme-toggle .sun{display:block}
+  :root[data-theme=shiro] .theme-toggle .moon{display:none}
 
-  /* ── Buttons ──────────────────────────────────────────────────── */
+  /* ── Buttons: they sit up, and go down when pressed ───────────── */
   .btn{
-    display:inline-flex;align-items:center;justify-content:center;gap:8px;
-    height:40px;padding:0 20px;border-radius:20px;border:1px solid transparent;
-    font-size:14px;font-weight:600;line-height:38px;white-space:nowrap;cursor:pointer;
-    transition:color .25s,border-color .25s,background-color .25s,transform .25s var(--ease);
+    display:inline-flex;align-items:center;justify-content:center;gap:9px;
+    padding:12px 20px;border:2px solid var(--ink);border-radius:5px;
+    font:800 16px/1.2 Body,sans-serif;text-decoration:none;cursor:pointer;
+    background:var(--card);color:var(--text);box-shadow:3px 3px 0 var(--ink);
+    transition:transform .08s,box-shadow .08s,background-color .12s;
   }
-  .btn:hover{text-decoration:none;transform:translateY(-1px)}
-  .btn svg{width:16px;height:16px;fill:currentColor}
-  .btn-brand{background:var(--c-brand-2);color:#fff}
-  .btn-brand:hover{background:var(--c-brand-1);color:#fff}
-  :root.dark .btn-brand{background:var(--c-brand-3)}
-  :root.dark .btn-brand:hover{background:var(--c-brand-2)}
-  .btn-alt{background:var(--c-bg-soft);color:var(--c-text-1);border-color:var(--c-border)}
-  .btn-alt:hover{border-color:var(--c-brand-1);color:var(--c-brand-1)}
-  .btn-lg{height:48px;padding:0 24px;border-radius:24px;font-size:16px;line-height:46px}
+  .btn:hover{background:var(--hover);transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--ink)}
+  .btn:active{transform:translate(3px,3px);box-shadow:none}
+  .btn-main,.btn-main:hover{background:var(--accent);color:var(--on-accent)}
+  .btn-main:hover{filter:brightness(1.07)}
+  .btn svg{width:17px;height:17px;fill:currentColor}
+  .btn-big{padding:15px 26px;font-size:18px}
 
   /* ── Hero ─────────────────────────────────────────────────────── */
-  .hero{padding:calc(var(--nav-h) + 48px) 24px 48px}
-  @media(min-width:640px){.hero{padding:calc(var(--nav-h) + 64px) 48px 64px}}
-  @media(min-width:960px){.hero{padding:calc(var(--nav-h) + 80px) 64px 64px}}
-  .hero-inner{max-width:1152px;margin:0 auto;display:flex;flex-direction:column}
-  @media(min-width:960px){
-    .hero-inner{flex-direction:row;align-items:center;gap:48px}
-    .hero-main{flex:1;order:1}
-    .hero-figure{order:2;flex:0 0 400px}
-  }
-  .hero-main{text-align:center}
-  @media(min-width:960px){.hero-main{text-align:left}}
-  .hero h1{margin:0;max-width:592px;font-size:40px;line-height:48px;font-weight:700;letter-spacing:-.4px}
-  @media(min-width:640px){.hero h1{font-size:56px;line-height:64px}}
-  @media(min-width:960px){.hero h1{font-size:60px;line-height:68px}}
-  .hero .name{
-    display:block;
-    background:var(--hero-name-bg);
-    -webkit-background-clip:text;background-clip:text;
-    -webkit-text-fill-color:transparent;color:transparent;
-  }
-  .hero .tagline{
-    max-width:592px;margin:0 auto;padding-top:12px;
-    font-size:18px;line-height:28px;font-weight:500;color:var(--c-text-2);
-  }
-  @media(min-width:640px){.hero .tagline{font-size:24px;line-height:36px}}
-  @media(min-width:960px){.hero .tagline{margin:0}}
-  .hero-actions{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;padding-top:28px}
-  @media(min-width:960px){.hero-actions{justify-content:flex-start}}
+  .hero{padding:72px 0 0}
+  .hero h1{font-size:clamp(38px,6.6vw,82px);line-height:1.04;max-width:14ch}
+  .hero h1 .bar{display:inline-block;background:var(--bar,#08060e);color:var(--on-bar,#faf8ff);padding:.02em .16em .08em;margin-left:-.08em;transform:rotate(-1.2deg)}
+  .hero .lead{font-size:clamp(17px,1.7vw,20px);margin-top:22px;max-width:56ch}
+  .actions{display:flex;flex-wrap:wrap;gap:14px;margin-top:30px}
+  .other-os{margin-top:14px;font-size:15px;color:var(--text-2);display:flex;flex-wrap:wrap;gap:12px}
+  .other-os[hidden],.other-os a[hidden],.release[hidden],.note[hidden]{display:none}
+  .releases{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:20px;font-size:14.5px;color:var(--text-2)}
+  .release{color:var(--text-2);text-decoration:none}
+  .release b{color:var(--text)}
+  .release:hover b{text-decoration:underline}
 
-  .release-card{
-    margin-top:32px;display:inline-flex;align-items:center;gap:20px;
-    padding:14px 16px 14px 20px;border-radius:14px;
-    background:var(--c-bg-soft);border:1px solid var(--c-divider);
-    text-align:left;transition:border-color .25s,background-color .25s;
+  /* Her rounds: the strip under the headline (script draws it). */
+  .rounds{position:relative;margin-top:54px;border-top:2px solid var(--ink);border-bottom:2px solid var(--ink);background:var(--surface);overflow:hidden;height:312px;cursor:pointer}
+  @media(max-width:700px){.rounds{height:208px;margin-top:44px}}
+  .rounds canvas{display:block;image-rendering:pixelated}
+  .say{
+    position:absolute;z-index:2;transform:translateX(-50%);white-space:nowrap;
+    background:#fffaee;color:#1b1626;border:2px solid #0a0812;border-radius:16px;
+    padding:7px 15px 8px;font-weight:800;font-size:15px;line-height:1.3;
   }
-  .release-card:hover{border-color:var(--c-brand-1)}
-  .release-card .label{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--c-text-3)}
-  .release-card .title{font-size:15px;font-weight:600;color:var(--c-text-1);margin-top:2px}
-  .release-card .meta{font-size:12.5px;color:var(--c-text-3);margin-top:2px}
+  .say::after{content:"";position:absolute;left:var(--tail,50%);bottom:-9px;width:13px;height:13px;margin-left:-7px;background:#fffaee;border:solid #0a0812;border-width:0 2px 2px 0;transform:rotate(45deg)}
+  .say.pop{animation:pop .18s steps(3)}
+  .say:empty{display:none}
+  @keyframes pop{from{transform:translateX(-50%) translateY(8px) scale(.8)}}
 
-  /* Stable and an early version side by side, wrapping on narrow screens. */
-  .release-row{margin-top:32px;display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
-  @media(min-width:960px){.release-row{justify-content:flex-start}}
-  .release-row .release-card{margin-top:0;width:min(100%,420px);justify-content:space-between}
-  .release-card.preview{border-style:dashed}
-  .release-card.preview .label{color:var(--c-brand-1)}
-  .release-card[hidden],.notice[hidden]{display:none}
-  .other-os{margin:14px 0 0;font-size:14px;color:var(--c-text-3);display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
-  @media(min-width:960px){.other-os{justify-content:flex-start}}
-  .other-os[hidden],.other-os a[hidden]{display:none}
-  .other-os a{color:var(--c-text-2);text-decoration:underline;text-underline-offset:3px}
-  .other-os a:hover{color:var(--c-brand-1)}
-
-  .hero-figure{display:flex;align-items:center;justify-content:center;position:relative;margin-top:48px}
-  @media(min-width:960px){.hero-figure{margin-top:0}}
-  .blob{
-    position:absolute;width:280px;height:280px;border-radius:50%;
-    background-image:var(--hero-blob);filter:var(--hero-blob-filter);
-    opacity:.85;
+  /* ── What it does: comic panels ───────────────────────────────── */
+  .panels{display:grid;grid-template-columns:repeat(12,1fr);gap:20px;margin-top:40px}
+  .panel{
+    grid-column:span 12;position:relative;display:flex;flex-direction:column;
+    background:var(--card);border:2px solid var(--ink);border-radius:6px;box-shadow:5px 5px 0 var(--ink);
+    padding:26px 26px 0;overflow:hidden;
   }
-  @media(min-width:960px){.blob{width:340px;height:340px}}
-  .hero-figure img{position:relative;width:200px;height:200px;border-radius:44px;box-shadow:var(--shadow-3)}
-  @media(min-width:960px){.hero-figure img{width:240px;height:240px;border-radius:52px}}
-
-  /* ── Sections ─────────────────────────────────────────────────── */
-  section{padding:64px 0}
-  .band{background:var(--c-bg-alt);transition:background-color .5s}
-  .section-head{max-width:640px;margin:0 auto 44px;text-align:center}
-  .section-head h2{font-size:28px;line-height:36px;font-weight:700;letter-spacing:-.3px}
-  @media(min-width:640px){.section-head h2{font-size:32px;line-height:40px}}
-  .section-head p{margin-top:10px;font-size:16px;color:var(--c-text-2)}
-
-  /* ── Feature cards ────────────────────────────────────────────── */
-  .features{display:grid;grid-template-columns:1fr;gap:16px}
-  @media(min-width:640px){.features{grid-template-columns:repeat(2,1fr)}}
-  @media(min-width:960px){.features{grid-template-columns:repeat(3,1fr)}}
-  .card{
-    padding:24px;border-radius:var(--radius);
-    background:var(--c-bg-soft);border:1px solid transparent;
-    transition:border-color .25s,background-color .25s,transform .25s var(--ease),box-shadow .25s;
-  }
-  .card:hover{border-color:var(--c-brand-1);transform:translateY(-2px);box-shadow:var(--shadow-1)}
-  .card .ico{
-    width:48px;height:48px;border-radius:6px;margin-bottom:20px;
-    display:flex;align-items:center;justify-content:center;
-    background:var(--c-brand-soft);
-  }
-  .card .ico svg{width:24px;height:24px;fill:var(--c-brand-1)}
-  .card h3{font-size:16px;font-weight:600;line-height:24px}
-  .card p{margin-top:8px;font-size:14px;line-height:24px;color:var(--c-text-2)}
-  .badge{
-    display:inline-block;margin-top:14px;padding:2px 10px;border-radius:20px;
-    font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
-    color:var(--c-brand-1);background:var(--c-brand-soft);
-  }
-  /* Unreleased features read as clearly provisional, not as things you can use today. */
-  .card.soon{background:transparent;border:1px dashed var(--c-border)}
-  .card.soon:hover{border-style:solid;border-color:var(--c-brand-1)}
-  .card.soon .ico{background:var(--c-bg-soft)}
-  .card.soon .ico svg{fill:var(--c-text-3)}
-  .badge-soon{color:var(--c-text-2);background:var(--c-bg-soft)}
-  .badge-beta{color:#b45309;background:rgba(245,158,11,.16)}
-  :root.dark .badge-beta{color:#fbbf24;background:rgba(251,191,36,.14)}
-
-  /* The one place the site is allowed to be silly. Quote marks live here so the
-     strings in the script stay clean. */
-  .quip{
-    margin-top:12px!important;padding-left:12px;
-    border-left:2px solid var(--c-brand-soft);
-    font-style:italic;font-size:13.5px!important;color:var(--c-text-3)!important;
-  }
-  .quip::before{content:"\201C"}
-  .quip::after{content:"\201D"}
-  .fund-row{
-    margin-top:32px;display:flex;flex-wrap:wrap;gap:14px;
-    align-items:center;justify-content:center;text-align:center;
-  }
-  .fund-note{font-size:13.5px;color:var(--c-text-3)}
-
-  /* ── Notices ──────────────────────────────────────────────────── */
-  .notice{
-    max-width:820px;margin:0 auto 16px;padding:22px 26px;
-    border-radius:var(--radius);border:1px solid var(--c-divider);
-    background:var(--c-bg-soft);
-    transition:background-color .5s,border-color .25s,transform .25s var(--ease);
-  }
-  .notice:hover{border-color:var(--c-brand-1);transform:translateY(-2px)}
-  .notice:last-child{margin-bottom:0}
-  .notice h3{font-size:16px;font-weight:600}
-  .notice p{margin-top:8px;font-size:14.5px;line-height:24px;color:var(--c-text-2)}
-  code{
-    padding:3px 6px;border-radius:4px;font-size:.87em;
-    font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
-    background:var(--c-brand-soft);color:var(--c-brand-1);
+  .panel p{margin-top:10px;color:var(--text-2);max-width:54ch}
+  .panel .show{margin-top:auto;padding-top:22px}
+  .dots{background-image:radial-gradient(var(--dots) 32%,transparent 34%);background-size:12px 12px}
+  @media(min-width:900px){
+    .p7{grid-column:span 7}.p5{grid-column:span 5}.p4{grid-column:span 4}
   }
 
-  /* ── Steps ────────────────────────────────────────────────────── */
-  .steps{max-width:768px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
-  .step{
-    display:flex;gap:20px;padding:22px 24px;border-radius:var(--radius);
-    background:var(--c-bg-soft);border:1px solid transparent;
-    transition:border-color .25s,transform .25s var(--ease);
-  }
-  .step:hover{border-color:var(--c-brand-1);transform:translateX(2px)}
-  .step .num{
-    flex:none;width:36px;height:36px;border-radius:50%;
-    background:var(--c-brand-2);color:#fff;font-weight:700;font-size:15px;
-    display:flex;align-items:center;justify-content:center;
-  }
-  :root.dark .step .num{background:var(--c-brand-3)}
-  .step h3{font-size:16px;font-weight:600}
-  .step p{margin-top:4px;font-size:14.5px;line-height:24px;color:var(--c-text-2)}
+  /* Downloads arriving */
+  .arrive{display:flex;align-items:flex-end;gap:18px}
+  .queue{flex:1;min-width:0;padding-bottom:26px;display:grid;gap:10px}
+  .job{background:var(--surface);border:2px solid var(--ink);border-radius:4px;padding:9px 12px;font-size:14px;font-weight:800;display:grid;gap:7px}
+  .job span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gauge{height:10px;background:var(--ink);padding:2px}
+  .gauge i{display:block;height:100%;background:var(--accent);animation:fill 7s steps(24) infinite}
+  .job:nth-child(2) .gauge i{animation-duration:11s;animation-delay:-4s}
+  .job:nth-child(3) .gauge i{animation-duration:9s;animation-delay:-7s}
+  @keyframes fill{from{width:0}85%,to{width:100%}}
+  @media(max-width:560px){.arrive .spr{--s:2}}
 
-  /* ── Themes strip ─────────────────────────────────────────────── */
-  .swatches{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:36px}
-  .swatch{
-    min-width:130px;padding:16px 18px;text-align:center;border-radius:var(--radius);
-    background:var(--c-bg-soft);border:1px solid var(--c-divider);
-    transition:transform .25s var(--ease),border-color .25s;
-  }
-  .swatch:hover{transform:translateY(-2px);border-color:var(--c-brand-1)}
-  .swatch .dot{width:28px;height:28px;border-radius:50%;margin:0 auto 10px;box-shadow:var(--shadow-1)}
-  .swatch strong{display:block;font-size:14px;font-weight:600}
-  .swatch span{font-size:12px;color:var(--c-text-3)}
+  /* A name, before and after */
+  .naming{padding-bottom:26px;display:grid;gap:8px;font-family:ui-monospace,Consolas,Menlo,monospace;font-size:13.5px;line-height:1.55}
+  .naming div{padding:10px 12px;border:2px solid var(--ink);border-radius:4px;background:var(--surface);overflow-wrap:anywhere}
+  .naming .was{color:var(--text-3)}
+  .naming .now{background:var(--accent);color:var(--on-accent);font-weight:700;min-height:4.7em}
+  .naming .now.stamp{animation:stamp .2s steps(3)}
+  @keyframes stamp{from{transform:scale(1.12) rotate(-2deg)}}
 
-  /* ── CTA ──────────────────────────────────────────────────────── */
-  .cta{
-    max-width:768px;margin:0 auto;padding:48px 32px;text-align:center;
-    border-radius:20px;background:var(--c-bg-soft);border:1px solid var(--c-divider);
-  }
-  .cta h2{font-size:28px;font-weight:700;letter-spacing:-.3px}
-  .cta p{max-width:520px;margin:12px auto 26px;color:var(--c-text-2)}
-  .cta .row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+  /* Pages to read on */
+  .reading{display:flex;align-items:flex-end;gap:16px}
+  .sheets{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;flex:1;padding-bottom:26px}
+  .sheet{border:2px solid var(--ink);border-radius:3px;padding:9px 12px;font-family:Georgia,"Noto Serif",serif;font-size:14px;line-height:1.45}
 
-  /* ── Footer ───────────────────────────────────────────────────── */
-  footer{
-    border-top:1px solid var(--c-divider);padding:36px 0;
-    text-align:center;font-size:13.5px;color:var(--c-text-3);
-    transition:border-color .5s;
-  }
-  footer a{color:var(--c-text-2)}
-  footer a:hover{color:var(--c-brand-1)}
-  .foot-links{display:flex;gap:20px;justify-content:center;flex-wrap:wrap;margin-bottom:14px}
-  .disclaim{max-width:680px;margin:10px auto 0;line-height:21px}
+  /* The party */
+  .party{display:flex;justify-content:center;align-items:flex-end;background:var(--surface);border-top:2px solid var(--ink);margin:22px -26px 0!important;padding:46px 10px 10px!important;position:relative}
+  .party .spr{--r:8;margin:0 -22px}
+  .party .spr:nth-child(2){background-image:url(img/guest1.png);animation-delay:-.26s}
+  .party .spr:nth-child(3){background-image:url(img/guest2.png);animation-delay:-.65s}
+  .party .spr:nth-child(4){background-image:url(img/guest3.png);animation-delay:-.13s}
+  .party .say{top:12px;font-size:13.5px;padding:4px 12px 5px;opacity:0;animation:chat 9s steps(1) infinite}
+  .party .say:nth-of-type(1){left:26%}
+  .party .say:nth-of-type(2){left:50%;animation-delay:3s}
+  .party .say:nth-of-type(3){left:74%;animation-delay:6s}
+  @keyframes chat{0%{opacity:1}30%,100%{opacity:0}}
+  @media(max-width:1080px){.party .spr{--s:2;margin:0 -8px}}
+  @media(max-width:480px){.party .spr:nth-child(4){display:none}.reading .spr{margin-left:-20px}}
 
-  /* ── Motion ───────────────────────────────────────────────────── */
-  @keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+  .small{flex-direction:row;gap:14px;align-items:flex-end;padding-right:12px}
+  .small>div{align-self:flex-start;padding-bottom:26px;flex:1}
+  .small .spr{--s:2;margin:0 -8px 0 -14px}
 
-  /* Slow drift on the hero blob so the hero is never completely static. */
-  @keyframes drift{
-    0%,100%{transform:translate3d(0,0,0) scale(1)}
-    33%    {transform:translate3d(14px,-18px,0) scale(1.05)}
-    66%    {transform:translate3d(-12px,12px,0) scale(.97)}
-  }
-  .blob{animation:drift 18s ease-in-out infinite}
+  /* ── Themes ───────────────────────────────────────────────────── */
+  .band{background:var(--surface);border-block:2px solid var(--ink)}
+  .themes{display:flex;flex-wrap:wrap;gap:16px;margin-top:30px}
+  .theme{flex:1 1 200px;border:2px solid #0a0812;border-radius:5px;padding:0;cursor:pointer;overflow:hidden;text-align:left;font:inherit;box-shadow:4px 4px 0 var(--ink);transition:transform .08s}
+  .theme:hover{transform:translate(-2px,-2px)}
+  .theme span{display:block;padding:16px 16px 18px;font-family:Display,sans-serif;font-size:21px}
+  .theme em{display:block;font:500 14px/1.4 Body,sans-serif;margin-top:3px}
+  .theme i{display:block;height:12px}
+  .theme[aria-pressed=true]{outline:4px solid var(--accent);outline-offset:3px}
 
-  /* The product name's gradient breathes very slowly. */
-  @keyframes hue{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
-  .hero .name{background-size:200% auto;animation:hue 9s ease-in-out infinite}
+  /* ── Guide and notes ──────────────────────────────────────────── */
+  .guide{display:grid;gap:44px;margin-top:36px}
+  @media(min-width:900px){.guide{grid-template-columns:1fr 1fr;gap:40px 64px}}
+  .guide li{list-style:none;display:grid;grid-template-columns:52px 1fr}
+  .guide .num{font-family:Pixel,monospace;font-size:44px;line-height:1;color:var(--accent-text)}
+  .guide p{margin-top:6px;color:var(--text-2)}
 
-  /* Scroll progress bar. */
-  #progress{
-    position:fixed;top:0;left:0;height:2px;width:0;z-index:101;
-    background:linear-gradient(90deg,var(--c-brand-3),var(--c-brand-1));
-    transition:width .1s linear;
-  }
+  .notes{display:grid;gap:34px 56px;margin-top:36px}
+  @media(min-width:900px){.notes{grid-template-columns:1fr 1fr}}
+  .note p{margin-top:10px;color:var(--text-2);max-width:62ch}
 
-  /* Nav links get a sliding underline. */
-  .nav-link{position:relative}
-  .nav-link::after{
-    content:"";position:absolute;left:12px;right:12px;bottom:18px;height:2px;
-    background:var(--c-brand-1);transform:scaleX(0);transform-origin:left;
-    transition:transform .25s var(--ease);
-  }
-  .nav-link:hover::after{transform:scaleX(1)}
+  details{border-top:2px solid var(--line);padding:16px 0}
+  details:last-child{border-bottom:2px solid var(--line)}
+  summary{cursor:pointer;font-weight:800;font-size:18px;list-style:none;display:flex;justify-content:space-between;gap:20px}
+  summary::-webkit-details-marker{display:none}
+  summary::after{content:"+";font-family:Pixel,monospace;font-size:24px;line-height:1;color:var(--accent-text)}
+  details[open] summary::after{content:"-"}
+  details p{margin-top:10px;color:var(--text-2);max-width:72ch}
+  .faq{margin-top:32px}
 
-  /* Feature icons lift and tilt with the card. */
-  .card .ico{transition:transform .35s var(--ease),background-color .25s}
-  .card:hover .ico{transform:translateY(-3px) rotate(-6deg) scale(1.06)}
-  .card:hover .ico svg{fill:var(--c-brand-2)}
+  .split{display:grid;gap:40px;align-items:center}
+  @media(min-width:900px){.split{grid-template-columns:auto 1fr;gap:64px}}
+  .split .logo{width:220px;border-radius:6px;border:2px solid var(--ink);box-shadow:6px 6px 0 var(--ink);cursor:pointer;display:block}
+  .quip{margin-top:20px;font-style:normal;color:var(--text-3)}
+  .fund-note{color:var(--text-3);font-size:15px;align-self:center}
 
-  /* Step numbers pop. */
-  .step .num{transition:transform .3s var(--ease),box-shadow .3s}
-  .step:hover .num{transform:scale(1.12) rotate(-8deg);box-shadow:0 6px 18px var(--c-brand-soft)}
+  footer{background:var(--surface);border-top:2px solid var(--ink);padding:0 0 44px;font-size:14.5px;color:var(--text-3)}
+  footer .spr{margin:0 auto;transform:translateY(-2px)}
+  .foot-links{display:flex;flex-wrap:wrap;gap:8px 22px;margin:26px 0 18px}
+  .foot-links a{color:var(--text-2)}
+  footer p{max-width:74ch;margin-top:8px}
 
-  /* Swatch dots swell on hover. */
-  .swatch .dot{transition:transform .3s var(--ease)}
-  .swatch:hover .dot{transform:scale(1.18)}
-
-  /* Buttons sweep a highlight across on hover. */
-  .btn-brand{position:relative;overflow:hidden}
-  .btn-brand::before{
-    content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;
-    background:linear-gradient(90deg,transparent,rgba(255,255,255,.28),transparent);
-    transform:skewX(-20deg);transition:left .6s var(--ease);
-  }
-  .btn-brand:hover::before{left:120%}
-
-  /* ── Easter eggs ──────────────────────────────────────────────── */
-  @keyframes spin-y{from{transform:rotateY(0)}to{transform:rotateY(360deg)}}
-  .hero-figure img{cursor:pointer}
-  .hero-figure img.spin{animation:spin-y .9s var(--ease)}
-
-  @keyframes petal-fall{
-    0%  {transform:translateY(-8vh) rotate(0deg);opacity:0}
-    10% {opacity:.9}
-    100%{transform:translateY(108vh) rotate(720deg);opacity:0}
-  }
-  .petal{
-    position:fixed;top:0;z-index:99;pointer-events:none;
-    width:12px;height:12px;border-radius:12px 1px 12px 1px;
-    background:#f8b7d0;animation:petal-fall linear forwards;
-  }
-
+  /* ── Small surprises ──────────────────────────────────────────── */
+  .logo.hop{animation:hop .5s steps(6)}
+  @keyframes hop{40%{transform:translateY(-18px) rotate(-4deg)}}
+  .petal{position:fixed;top:-20px;z-index:99;pointer-events:none;width:12px;height:12px;background:#ff8fb8;box-shadow:4px 4px 0 #ffb3cf;animation:fall linear forwards}
+  @keyframes fall{to{transform:translate(8vw,108vh) rotate(360deg)}}
   .egg-toast{
-    position:fixed;left:50%;bottom:32px;transform:translateX(-50%) translateY(20px);
-    z-index:102;padding:12px 22px;border-radius:24px;opacity:0;
-    background:var(--c-bg-elv);border:1px solid var(--c-brand-1);color:var(--c-text-1);
-    font-size:14px;font-weight:600;box-shadow:var(--shadow-3);
-    transition:opacity .35s var(--ease),transform .35s var(--ease);
+    position:fixed;left:50%;bottom:28px;transform:translate(-50%,30px);z-index:102;opacity:0;max-width:calc(100vw - 32px);
+    padding:11px 20px;border-radius:16px;background:#fffaee;color:#1b1626;border:2px solid #0a0812;font-weight:800;transition:opacity .15s,transform .15s;
   }
-  .egg-toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
-
-  /* Hero entrance: staggered, runs once on load. */
-  .rise-in{opacity:0;animation:rise .7s var(--ease) forwards}
-  .d1{animation-delay:.05s}.d2{animation-delay:.14s}.d3{animation-delay:.23s}
-  .d4{animation-delay:.32s}.d5{animation-delay:.41s}
-
-  /* Scroll entrance: revealed by IntersectionObserver. */
-  .reveal{opacity:0;transform:translateY(24px);
-          transition:opacity .7s var(--ease),transform .7s var(--ease)}
-  .reveal.shown{opacity:1;transform:none}
+  .egg-toast.show{opacity:1;transform:translate(-50%,0)}
 
   @media(prefers-reduced-motion:reduce){
     html{scroll-behavior:auto}
-    *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;
-                         animation-iteration-count:1!important;
-                         transition-duration:.01ms!important}
-    .rise-in{opacity:1}
-    .reveal{opacity:1;transform:none}
-    .blob,.hero .name{animation:none}
-    .petal{display:none}
+    *,*::before,*::after{animation:none!important;transition:none!important}
+    .party .say{opacity:1}
+    .gauge i{width:62%}
   }
 </style>
 </head>
-<body>
+<body id="top">
 
-<div id="progress"></div>
-
-<!-- ══ Nav ══ -->
-<nav class="nav" id="nav">
-  <div class="nav-inner">
+<nav class="nav">
+  <div class="wrap">
     <a class="brand" href="#top"><img src="logo.png" alt=""> Sentrychan</a>
-    <div class="nav-links">
-      <a class="nav-link hide-sm" href="#features">Features</a>
-      <a class="nav-link hide-sm" href="#sources">Sources</a>
-      <a class="nav-link hide-sm" href="#how">Guide</a>
-      <a class="nav-link hide-sm" href="#soon">On the way</a>
-      <a class="nav-link hide-sm" href="#support">Support</a>
-      <button class="icon-btn theme-toggle" id="themeToggle" type="button"
-              aria-label="Toggle dark mode" title="Toggle dark mode">
-        <svg class="sun" viewBox="0 0 24 24"><path d="M12 17a5 5 0 110-10 5 5 0 010 10zm0-2a3 3 0 100-6 3 3 0 000 6zM11 1h2v3h-2zm0 19h2v3h-2zM3.5 4.9l1.4-1.4 2.1 2.1-1.4 1.4zM17 18.4l1.4-1.4 2.1 2.1-1.4 1.4zM1 11h3v2H1zm19 0h3v2h-3zM4.9 20.5l-1.4-1.4 2.1-2.1 1.4 1.4zM18.4 7l-1.4-1.4 2.1-2.1 1.4 1.4z"/></svg>
-        <svg class="moon" viewBox="0 0 24 24"><path d="M10 7a7 7 0 009.8 6.4A7.5 7.5 0 118.6 4.2 7 7 0 0010 7z"/></svg>
-      </button>
-      <a class="icon-btn js-discord" href="#" aria-label="Discord" title="Discord">
-        <svg viewBox="0 0 24 24"><path d="M19.3 5.4A17.6 17.6 0 0015 4.1l-.2.4a16 16 0 00-5.6 0L9 4.1a17.6 17.6 0 00-4.3 1.3C2 9.3 1.2 13.1 1.6 16.8a17.7 17.7 0 005.4 2.7l1-1.7a11.5 11.5 0 01-1.8-.9l.4-.3a12.6 12.6 0 0010.8 0l.4.3a11.5 11.5 0 01-1.8.9l1 1.7a17.7 17.7 0 005.4-2.7c.5-4.3-.8-8.1-3.1-11.4zM8.4 14.6c-1 0-1.9-1-1.9-2.2s.8-2.2 1.9-2.2 1.9 1 1.9 2.2-.8 2.2-1.9 2.2zm7.2 0c-1 0-1.9-1-1.9-2.2s.8-2.2 1.9-2.2 1.9 1 1.9 2.2-.8 2.2-1.9 2.2z"/></svg>
-      </a>
-      <a class="icon-btn" href="https://github.com/D4Ron/Sentrychan" aria-label="GitHub" title="GitHub">
-        <svg viewBox="0 0 24 24"><path d="M12 .3a12 12 0 00-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 016 0C17.1 4.7 18.1 5 18.1 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0012 .3z"/></svg>
-      </a>
-    </div>
+    <a class="nav-link" href="#features">What it does</a>
+    <a class="nav-link" href="#how">Getting started</a>
+    <a class="nav-link" href="#installing">Installing</a>
+    <a class="nav-link" href="#sources">Sources</a>
+    <a class="nav-link" href="#support">Support</a>
+    <button class="icon-btn theme-toggle" id="themeToggle" type="button" aria-label="Switch between light and dark" title="Light or dark">
+      <svg class="sun" viewBox="0 0 24 24"><path d="M9 3h6v2H9zM9 19h6v2H9zM3 9h2v6H3zM19 9h2v6h-2zM5 5h2v2H5zM17 5h2v2h-2zM5 17h2v2H5zM17 17h2v2h-2zM8 8h8v8H8z"/></svg>
+      <svg class="moon" viewBox="0 0 24 24"><path d="M9 3h5v2h-2v2h-1v6h2v2h6v-2h2v5h-2v2h-2v1H9v-1H6v-2H4v-3H3V9h1V7h2V5h3z"/></svg>
+    </button>
+    <a class="icon-btn js-discord" href="#" aria-label="Discord" title="Discord">
+      <svg viewBox="0 0 24 24"><path d="M19.3 5.4A17.6 17.6 0 0015 4.1l-.2.4a16 16 0 00-5.6 0L9 4.1a17.6 17.6 0 00-4.3 1.3C2 9.3 1.2 13.1 1.6 16.8a17.7 17.7 0 005.4 2.7l1-1.7a11.5 11.5 0 01-1.8-.9l.4-.3a12.6 12.6 0 0010.8 0l.4.3a11.5 11.5 0 01-1.8.9l1 1.7a17.7 17.7 0 005.4-2.7c.5-4.3-.8-8.1-3.1-11.4zM8.4 14.6c-1 0-1.9-1-1.9-2.2s.8-2.2 1.9-2.2 1.9 1 1.9 2.2-.8 2.2-1.9 2.2zm7.2 0c-1 0-1.9-1-1.9-2.2s.8-2.2 1.9-2.2 1.9 1 1.9 2.2-.8 2.2-1.9 2.2z"/></svg>
+    </a>
+    <a class="icon-btn" href="https://github.com/D4Ron/Sentrychan" aria-label="GitHub" title="GitHub">
+      <svg viewBox="0 0 24 24"><path d="M12 .3a12 12 0 00-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 016 0C17.1 4.7 18.1 5 18.1 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0012 .3z"/></svg>
+    </a>
   </div>
 </nav>
 
-<!-- ══ Hero ══ -->
-<header class="hero" id="top">
-  <div class="hero-inner">
-    <div class="hero-main">
-      <h1>
-        <span class="name rise-in d1">Sentrychan</span>
-        <span class="rise-in d2">Self-driving library</span>
-      </h1>
-      <p class="tagline rise-in d3">
-        Tell it what you follow. It watches the feeds you choose, then names, sorts and
-        files what turns up — so your library stays tidy on its own. Anime, manga and
-        novels, on <span class="js-os-list">Windows</span>.
-      </p>
-      <div class="hero-actions rise-in d4">
-        <!-- Points at the visitor's system once the script has looked; Windows without it. -->
-        <a class="btn btn-brand btn-lg" id="dlPrimary" href="https://github.com/D4Ron/Sentrychan/releases/latest/download/Sentrychan-win-Setup.exe">
-          <svg viewBox="0 0 16 16"><path d="M7.2 2h1.6v6.6l2.8-2.8 1.1 1.1L8 11.6 3.3 6.9l1.1-1.1 2.8 2.8V2zM3 12.6h10v1.6H3z"/></svg>
-          <span id="dlPrimaryText">Download for Windows</span>
-        </a>
-        <a class="btn btn-alt btn-lg" href="#how">How it works</a>
-      </div>
-      <!-- macOS and Linux appear only once a published release carries their builds (script). -->
-      <p class="other-os rise-in d4" id="otherOs" hidden>
-        <span>Also for</span>
-        <a id="dlWindows" href="https://github.com/D4Ron/Sentrychan/releases/latest/download/Sentrychan-win-Setup.exe">Windows</a>
-        <a id="dlMac" href="#install-mac">macOS</a>
-        <a id="dlLinux" href="#install-linux">Linux</a>
-      </p>
-      <div class="release-row rise-in d5">
-        <a class="release-card" href="https://github.com/D4Ron/Sentrychan/releases/latest">
-          <div>
-            <div class="label">Stable</div>
-            <div class="title" id="relTitle">Sentrychan</div>
-            <div class="meta" id="relMeta">Windows 10/11 · 64-bit · updates itself</div>
-          </div>
-          <span class="btn btn-brand">Download</span>
-        </a>
-        <!-- Shown by the script only while a pre-release newer than stable exists. -->
-        <a class="release-card preview" id="previewCard" href="https://github.com/D4Ron/Sentrychan/releases" hidden>
-          <div>
-            <div class="label">Early version</div>
-            <div class="title" id="prevTitle">Sentrychan</div>
-            <div class="meta" id="prevMeta">New features first · same app, same library</div>
-          </div>
-          <span class="btn btn-alt">Try it</span>
-        </a>
-      </div>
+<header class="hero">
+  <div class="wrap">
+    <h1>Your library has a <span class="bar">sentry</span> now.</h1>
+    <p class="lead">Tell Sentrychan what you follow. It watches the feeds you choose, fetches what
+      comes out, gives it a proper name and puts it on the right shelf. Anime, manga and novels,
+      free, on <span class="js-os-list">Windows</span>.</p>
+    <div class="actions">
+      <!-- Points at the visitor's system once the script has looked; Windows without it. -->
+      <a class="btn btn-main btn-big" id="dlPrimary" href="https://github.com/D4Ron/Sentrychan/releases/latest/download/Sentrychan-win-Setup.exe">
+        <svg viewBox="0 0 16 16"><path d="M7 1h2v7h2v1h-1v1H9v1H7v-1H6V9H5V8h2zM2 12h12v2H2z"/></svg>
+        <span id="dlPrimaryText">Download for Windows</span>
+      </a>
+      <a class="btn btn-big" href="#features">See what it does</a>
     </div>
-    <div class="hero-figure rise-in d3">
-      <div class="blob" aria-hidden="true"></div>
-      <img src="logo.png" alt="Sentrychan" id="heroLogo" title="…nani?">
+    <!-- macOS and Linux appear only once a published release carries their builds (script). -->
+    <p class="other-os" id="otherOs" hidden>
+      <span>Also for</span>
+      <a id="dlWindows" href="https://github.com/D4Ron/Sentrychan/releases/latest/download/Sentrychan-win-Setup.exe">Windows</a>
+      <a id="dlMac" href="#install-mac">macOS</a>
+      <a id="dlLinux" href="#install-linux">Linux</a>
+    </p>
+    <div class="releases">
+      <a class="release" href="https://github.com/D4Ron/Sentrychan/releases/latest"><b id="relTitle">Sentrychan</b> <span id="relMeta">Windows 10/11 · 64-bit · updates itself</span></a>
+      <!-- Shown by the script only while a pre-release newer than stable exists. -->
+      <a class="release" id="previewCard" href="https://github.com/D4Ron/Sentrychan/releases" hidden>Early version: <b id="prevTitle">Sentrychan</b> <span id="prevMeta">new features first</span></a>
     </div>
+  </div>
+
+  <div class="rounds" id="rounds">
+    <canvas role="img" aria-label="Sentrychan, a small pixel character, walks past shelves with a torch, notices an empty spot, catches the missing episode and puts it in place."></canvas>
+    <div class="say" id="roundsSay" aria-hidden="true"></div>
   </div>
 </header>
 
-<!-- ══ Features ══ -->
 <section id="features">
-  <div class="container">
-    <div class="section-head reveal">
-      <h2>Set it once. It runs itself.</h2>
-      <p>Point Sentrychan at the shows, manga and novels you follow. From then on it
-         does the fetching, sorting and filing, so you can just watch and read.</p>
-    </div>
+  <div class="wrap">
+    <h2>Set it once. She does the rounds.</h2>
+    <p class="lead">Point it at what you follow. The fetching, sorting and filing happen on their own,
+      and what's left for you is watching and reading.</p>
 
-    <div class="features">
-      <div class="card reveal">
-        <div class="ico"><svg viewBox="0 0 16 16"><path d="M2 2h2v12H2zm3.5 0h2v12h-2zM9 3l2-.4 2.4 11-2 .4z"/></svg></div>
-        <h3>Automatic episode handling</h3>
-        <p>Follow a show and Sentrychan watches the feeds you've added for matching
-           episodes, then names and files them into Show / Season folders your media server
-           already understands. Set preferred release groups and it chooses between matches
-           for you.</p>
-      </div>
+    <div class="panels">
+      <article class="panel p7">
+        <h3>New episodes come to you</h3>
+        <p>Follow a show and each new episode arrives as it comes out, from the groups you prefer. The
+          built-in torrent engine pauses, resumes and keeps to the limits you set, or drives your own
+          qBittorrent. Your own torrents and magnets are welcome too.</p>
+        <div class="show arrive">
+          <span class="spr catch" aria-hidden="true"></span>
+          <div class="queue" aria-hidden="true">
+            <div class="job"><span>Lantern Harbor, episode 5</span><div class="gauge"><i></i></div></div>
+            <div class="job"><span>Clockwork Orchard, episode 2</span><div class="gauge"><i></i></div></div>
+            <div class="job"><span>Midnight Ferry Club, episode 11</span><div class="gauge"><i></i></div></div>
+          </div>
+        </div>
+      </article>
 
-      <div class="card reveal">
-        <div class="ico"><svg viewBox="0 0 16 16"><path d="M7.2 2h1.6v6.6l2.8-2.8 1.1 1.1L8 11.6 3.3 6.9l1.1-1.1 2.8 2.8zM3 12.6h10v1.6H3z"/></svg></div>
-        <h3>Downloads, your way</h3>
-        <p>A built-in torrent engine with pause, resume, speed limits and a queue — or
-           point Sentrychan at your own qBittorrent and let it drive that instead.</p>
-      </div>
+      <article class="panel p5">
+        <h3>Every file gets a real name</h3>
+        <p>Seasons inside their show, specials and extras apart, names that Plex and Jellyfin read.
+          It tidies the library you already have as well, shows you every move first, and can undo it.</p>
+        <div class="show naming" aria-hidden="true">
+          <div class="was" id="nameWas">[Grp] Lantern Harbor S2 - 05 (1080p) [A1B2C3D4].mkv</div>
+          <div class="now" id="nameNow">Lantern Harbor (2024) / Season 02 / Lantern Harbor S02E05.mkv</div>
+        </div>
+      </article>
 
-      <div class="card reveal">
-        <div class="ico"><svg viewBox="0 0 16 16"><path d="M8 3.2C6.4 2.1 4 1.9 1.8 2.6v9.8C4 11.7 6.4 11.9 8 13c1.6-1.1 4-1.3 6.2-.6V2.6C12 1.9 9.6 2.1 8 3.2z"/></svg></div>
-        <h3>Read manga &amp; novels</h3>
-        <p>Track your reading and read right here — paged or webtoon scroll, online or
-           downloaded for offline. Already have chapters on disk? Point it at the folder
-           and read those too.</p>
-        <span class="badge badge-beta">Beta</span>
-      </div>
+      <article class="panel p5">
+        <h3>Read manga and novels here</h3>
+        <p>Paged or webtoon for manga, online or saved for offline. Novels open at the line you left,
+          on the page you like.</p>
+        <div class="show reading" aria-hidden="true">
+          <span class="spr read" style="--s:2"></span>
+          <div class="sheets">
+            <div class="sheet" style="background:#17141f;color:#d8d2e2">The lamp turned,</div>
+            <div class="sheet" style="background:#f5eddc;color:#2b251d">as it had turned</div>
+            <div class="sheet" style="background:#000;color:#b9b4c2">every night of the</div>
+            <div class="sheet" style="background:#fff;color:#1d1b22">winters he kept it.</div>
+          </div>
+        </div>
+      </article>
 
-      <div class="card reveal">
-        <div class="ico"><svg viewBox="0 0 16 16"><path d="M2 3.5h12V14H2zM3.3 6.5h9.4v6.2H3.3zM5.4 1.5h1.2v3H5.4zm4 0h1.2v3H9.4z"/></svg></div>
-        <h3>Always up to date</h3>
-        <p>A background monitor watches for new episodes and chapters and sends a Windows
-           notification the moment they land. Tune how chatty it is, or turn it off entirely.</p>
-      </div>
+      <article class="panel p7">
+        <h3>Watch together</h3>
+        <p>Open a room, share its code, and everyone's player stays in step. If someone stalls, the
+          room waits for them. On the same network your friends can watch your copy; anywhere else,
+          each plays their own.</p>
+        <div class="show party" aria-hidden="true">
+          <span class="spr"></span><span class="spr"></span><span class="spr"></span><span class="spr"></span>
+          <div class="say">wait, pause</div><div class="say">HE KNEW??</div><div class="say">one more?</div>
+        </div>
+      </article>
 
-      <div class="card reveal">
-        <div class="ico"><svg viewBox="0 0 16 16"><path d="M8 1l1.5 5.5L15 8l-5.5 1.5L8 15l-1.5-5.5L1 8l5.5-1.5z"/></svg></div>
-        <h3>Discover what's next</h3>
-        <p>Browse the current season and catch up on anime news, so you know what's starting
-           and what's worth following. New items from the feeds you've added show up here
-           too.</p>
-      </div>
-
-      <div class="card reveal">
-        <div class="ico"><svg viewBox="0 0 16 16"><path d="M8 1.5a6.5 6.5 0 100 13 6.5 6.5 0 000-13zm.9 10.2H7.1v-1.7h1.8zm1.3-4.4c-.3.4-.8.8-1 1-.4.4-.5.7-.5 1.2H7.2c0-.9.2-1.4.8-1.9.5-.5.9-.8.9-1.3 0-.5-.4-.9-1-.9s-1 .4-1 1.1H5.2C5.2 5 6.3 4.1 7.9 4.1c1.5 0 2.6.8 2.6 2.1 0 .4-.1.8-.3 1.1z"/></svg></div>
-        <h3>Anime quiz &amp; Battle Royale</h3>
-        <p>Guess the anime from its opening, solo or in a last-one-standing battle royale.
-           Built in, because a library app might as well be fun.</p>
-      </div>
-
-      <div class="card reveal">
-        <div class="ico"><svg viewBox="0 0 16 16"><path d="M2 2.5h5l1.2 1.5H14v9.5H2zM3.4 6.4v5.7h9.2V6.4z"/></svg></div>
-        <h3>Tidy a messy library</h3>
-        <p>Import your MyAnimeList watching list, spot missing episodes in a series you
-           already own and fetch just those, and resolve files the matcher couldn't place.</p>
-      </div>
-
-      <div class="card reveal">
-        <div class="ico"><svg viewBox="0 0 16 16"><path d="M8 5.5A2.5 2.5 0 108 10.5 2.5 2.5 0 008 5.5zM6.8 1L5.8 3 3.5 2.2 2.2 3.5 3 5.8 1 6.8v2.4l2 1L2.2 12.5 3.5 13.8 5.8 13l1 2h2.4l1-2 2.3.8 1.3-1.3-.8-2.3 2-1V6.8l-2-1 .8-2.3-1.3-1.3L9.2 3l-1-2z"/></svg></div>
-        <h3>Make it yours</h3>
-        <p>Four themes, a sidebar or top-bar layout, your own background image, release-group
-           preferences and smart batch/season detection.</p>
-      </div>
-    </div>
-
-    <div class="swatches reveal">
-      <div class="swatch"><div class="dot" style="background:#7c3aed"></div><strong>Yoru</strong><span>dark violet</span></div>
-      <div class="swatch"><div class="dot" style="background:#e8e8f0"></div><strong>Shiro</strong><span>light</span></div>
-      <div class="swatch"><div class="dot" style="background:#f48fb1"></div><strong>Sakura</strong><span>pink</span></div>
-      <div class="swatch"><div class="dot" style="background:#00e676"></div><strong>Neon</strong><span>cyber green</span></div>
+      <article class="panel p4 small">
+        <div><h3>The season, at a glance</h3>
+          <p>What's starting, what's returning, and when the next episode airs in your own time.</p></div>
+        <span class="spr search" aria-hidden="true"></span>
+      </article>
+      <article class="panel p4 small">
+        <div><h3>News worth opening</h3>
+          <p>Several news sites and publishers in one feed, with your own shows marked.</p></div>
+        <span class="spr idle" aria-hidden="true"></span>
+      </article>
+      <article class="panel p4 small">
+        <div><h3>Name that opening</h3>
+          <p>A quiz on anime openings, solo or as a battle royale. A library app may be fun.</p></div>
+        <span class="spr cheer" aria-hidden="true"></span>
+      </article>
     </div>
   </div>
 </section>
 
-<!-- ══ Sources ══ -->
-<section id="sources" class="band">
-  <div class="container">
-    <div class="section-head reveal">
-      <h2>About online sources</h2>
-      <p>Worth understanding before you install, because it shapes what you see on first run.</p>
-    </div>
-    <div class="notice reveal">
-      <h3>Manga and novel sources are plug-ins</h3>
-      <p>Sentrychan is a library manager, downloader and reader, and it is not affiliated with
-         any content site.</p>
-      <p>Manga and novel sources come from <strong>source packs</strong> — separate, third-party
-         plug-in files you can import yourself from <code>Settings → Library</code>. They load on
-         the next restart. Sentrychan neither distributes nor links to them.</p>
-      <p>Everything else works without any of that: your existing files, your own folders of
-         chapter images, RSS feeds you add, MyAnimeList import, the reader and the quiz.</p>
-    </div>
-
-    <div class="notice reveal">
-      <h3>What Sentrychan expects of you</h3>
-      <p>Sentrychan is a general-purpose tool. It is built for organising a library you are
-         entitled to hold — your own rips, public
-         domain and Creative Commons works, freely distributed releases, and anything you
-         have permission to download.</p>
-      <p>It is not intended for copyright infringement, and using it that way is neither
-         supported nor endorsed. What you point it at, and whether that is lawful where you
-         live, is your responsibility.</p>
+<section class="band" id="themes">
+  <div class="wrap">
+    <h2>Four themes. Try one on.</h2>
+    <p class="lead">These are the app's own colours. Pick one and this page wears it.</p>
+    <div class="themes" id="themeRow">
+      <button class="theme" type="button" data-set="yoru" style="background:#171326;color:#fbf6ea"><span>Yoru<em>night, ink and caution tape</em></span><i style="background:#ffd23f"></i></button>
+      <button class="theme" type="button" data-set="shiro" style="background:#fffaee;color:#1b1626"><span>Shiro<em>a printed page, a spot of red</em></span><i style="background:#e5384f"></i></button>
+      <button class="theme" type="button" data-set="sakura" style="background:#412037;color:#fff3f7"><span>Sakura<em>plum and blossom</em></span><i style="background:#ff8fb8"></i></button>
+      <button class="theme" type="button" data-set="neon" style="background:#07090b;color:#ebfff5"><span>Neon<em>an old terminal, wide awake</em></span><i style="background:#2bff9e"></i></button>
     </div>
   </div>
 </section>
 
-<!-- ══ Guide ══ -->
 <section id="how">
-  <div class="container">
-    <div class="section-head reveal">
-      <h2>How to use it</h2>
-      <p>The same quick tour that greets you inside the app — here whenever you need it.</p>
-    </div>
-    <div class="steps">
-      <div class="step reveal"><div class="num">1</div><div>
-        <h3>Add what you're watching</h3>
-        <p>Open the Library, click <strong>Add Series</strong>, search for a show and pick it.
-           Sentrychan grabs the poster and starts tracking it. Already on MyAnimeList? Import
-           your whole watching list from Settings.</p></div></div>
-      <div class="step reveal"><div class="num">2</div><div>
-        <h3>Point it at your folders</h3>
-        <p>In <strong>Settings → General</strong>, set a download folder and a library folder.
-           Finished downloads move from one to the other, renamed and filed into Show / Season
-           folders on the way.</p></div></div>
-      <div class="step reveal"><div class="num">3</div><div>
-        <h3>Let it handle new episodes</h3>
-        <p>Matches from your feeds are detected and fetched automatically. Turn on
-           auto-download to skip even the confirmation, or review and confirm each one
-           yourself.</p></div></div>
-      <div class="step reveal"><div class="num">4</div><div>
-        <h3>Fill in the gaps</h3>
-        <p>Fill an entire season in one pass, let Sentrychan spot which episodes are missing
-           from a series you already own and fetch only those, or use the Unmatched Files
-           screen to place anything the matcher couldn't identify.</p></div></div>
-      <div class="step reveal"><div class="num">5</div><div>
-        <h3>Track &amp; read manga and novels</h3>
-        <p>Switch to Manga or Novels, add a series and read chapters in-app — paged or webtoon —
-           or download them for offline. Point it at a local folder to read what you already
-           have.</p></div></div>
-      <div class="step reveal"><div class="num">6</div><div>
-        <h3>Manage downloads</h3>
-        <p>The Downloads page gives you pause, resume, speed limits and a queue. Right-click any
-           download to open its folder or copy the link.</p></div></div>
-      <div class="step reveal"><div class="num">7</div><div>
-        <h3>Tune it &amp; relax</h3>
-        <p>Pick a theme and layout, set your preferred release groups, and let the background
-           monitor and notifications keep everything current.</p></div></div>
-    </div>
+  <div class="wrap">
+    <h2>Getting started</h2>
+    <ol class="guide">
+      <li><span class="num">1</span><div><h3>Choose two folders</h3>
+        <p>One where downloads arrive, one where your library lives. The first start asks, and
+          Settings can change them later.</p></div></li>
+      <li><span class="num">2</span><div><h3>Add what you're watching</h3>
+        <p>Search for a show and say where you are in it: from the first episode, only what comes next,
+          or watched up to some episode. A MyAnimeList can come along whole.</p></div></li>
+      <li><span class="num">3</span><div><h3>Tell it where to look</h3>
+        <p>Add the feeds you use, or import a sources file. "Check my sources" tries each one and says
+          which of them answer.</p></div></li>
+      <li><span class="num">4</span><div><h3>Leave it running</h3>
+        <p>It sits in the tray, checks, fetches and files, and tells you when something lands.
+          Missing episodes of older shows can be filled in with one button.</p></div></li>
+    </ol>
   </div>
 </section>
 
-<!-- ══ Installing ══ -->
-<section class="band">
-  <div class="container">
-    <div class="section-head reveal">
-      <h2>Installing</h2>
-      <p>One download, no account, no .NET to install — everything's bundled, and it updates
-         itself from then on. <span class="js-os-list">Windows</span>.</p>
-    </div>
-
-    <div class="notice reveal">
-      <h3>Windows may warn you the first time</h3>
-      <p>Sentrychan is a small free app from an independent developer, so it isn't code-signed
-         yet. Windows SmartScreen may show a blue “Windows protected your PC” screen on the
-         first launch.</p>
-      <p>That's expected. Click <code>More info</code> → <code>Run anyway</code>. The warning
-         fades as more people install it.</p>
-    </div>
-
-    <div class="notice reveal" id="install-mac" hidden>
-      <h3>On a Mac: allow it once</h3>
-      <p>The Mac version works, but it isn't signed or notarised by Apple, so the first time you
-         open it macOS says it can't check it for malicious software and won't open it. To
-         allow it:</p>
-      <p>Try to open Sentrychan once, then go to <code>System Settings</code> →
-         <code>Privacy &amp; Security</code>, scroll down to the message about Sentrychan and click
-         <code>Open Anyway</code>, then confirm with your password. You only do this once; after
-         that it opens normally and updates itself. Apple Silicon and Intel Macs each have their
-         own download.</p>
-      <p>Signing and notarising the Mac app takes a paid Apple developer membership, and that
-         needs further funding. Funding is the only thing standing between the Mac build and an
-         install without this warning —
-         <a href="#" class="js-fund">funding the project</a> is what makes it go away.</p>
-    </div>
-
-    <div class="notice reveal" id="install-linux" hidden>
-      <h3>On Linux: an AppImage</h3>
-      <p>Linux gets a single <code>.AppImage</code> file (64-bit), which runs on most
-         distributions without installing anything. Make it executable once — right-click →
-         <code>Properties</code> → <code>Allow executing file as program</code>, or
-         <code>chmod +x Sentrychan*.AppImage</code> — then open it.</p>
-      <p>Video plays through VLC's library, which the AppImage uses from your system: install
-         VLC if you haven't (<code>sudo apt install vlc</code>, <code>sudo dnf install vlc</code>
-         from RPM Fusion, or <code>sudo pacman -S vlc</code>); the player says so if it's missing.
-         Saved sign-ins and the private vault's key are kept in your system keyring (GNOME
-         Keyring, KWallet or KeePassXC through libsecret), which most desktops already run.</p>
-    </div>
-
-    <div class="notice reveal" id="previewNotice" hidden>
-      <h3>Stable or early version?</h3>
-      <p><strong>Stable</strong> is the version to use: it's the one that's been lived with,
-         and it only ever updates to other stable releases.</p>
-      <p><strong>Early versions</strong> get new features first, while they're still changing.
-         It's the same app with the same library, so keep a copy of your data folder if you can't
-         do without it. Already have Sentrychan? Turn on <strong>Get new versions early</strong>
-         in Settings → About instead of downloading it here. Found something broken? That's what
-         they're for —
-         <a href="https://github.com/D4Ron/Sentrychan/issues">tell me on GitHub</a>.</p>
-    </div>
-
-    <div class="notice reveal">
-      <h3>Manga and novels are still in beta</h3>
-      <p>The anime side is the mature half of Sentrychan. Manga and novel support — the
-         library, the reader, offline downloads and progress tracking — works, but it is
-         newer and rougher, and odd chapter numbering or an unusual source layout can still
-         trip it up.</p>
-      <p>Feedback on it is genuinely wanted. Tell me what broke, on
-         <a href="https://github.com/D4Ron/Sentrychan/issues">GitHub issues</a> or
-         <a href="#" class="js-discord">Discord</a>, and include the series and source if
-         you can — that's usually enough to reproduce it.</p>
-    </div>
-
-    <div class="notice reveal">
-      <h3>Do I need an account?</h3>
-      <p>No — and today there is nothing to sign up for. Everything Sentrychan currently does
-         runs entirely on your own machine and never talks to a server of ours: library,
-         downloads, monitoring, the reader, the quiz.</p>
-      <p>The account-backed features are the ones listed under <a href="#soon">On the way</a>,
-         and they aren't in the app yet. When they arrive they'll be opt-in, and you'll be able
-         to run them against your own Supabase project instead if you'd rather.</p>
-    </div>
-  </div>
-</section>
-
-<!-- ══ Coming soon ══ -->
-<section id="soon">
-  <div class="container">
-    <div class="section-head reveal">
-      <h2>On the way</h2>
-      <p>Features that are being built but aren't in the app yet. They need a hosted backend
-         to run, so they'll arrive as supporter features — everything above stays free.
-         <a href="#support">What that funds</a> is spelled out below.</p>
-    </div>
-
-    <div class="features">
-      <div class="card soon reveal">
-        <div class="ico"><svg viewBox="0 0 16 16"><path d="M1.5 3h13v9h-13zM6.4 5.6v3.8l3.4-1.9z"/></svg></div>
-        <h3>Watch parties</h3>
-        <p>Watch together in a shared room and stay in sync with friends, without anyone
-           having to pass files around. Each room runs on a hosted machine, which is what
-           makes this the one feature that genuinely costs money per hour of use.</p>
-        <span class="badge badge-soon">Coming soon</span>
+<section class="band" id="installing">
+  <div class="wrap">
+    <h2>Installing</h2>
+    <p class="lead">One download, no account and nothing else to install. It keeps itself up to date from then on.</p>
+    <div class="notes">
+      <div class="note">
+        <h3>Windows may warn you once</h3>
+        <p>Sentrychan isn't code-signed yet, so SmartScreen may show a blue "Windows protected your PC"
+          screen the first time. Click <code>More info</code>, then <code>Run anyway</code>. The warning
+          fades as more people install it.</p>
       </div>
 
-      <div class="card soon reveal">
-        <div class="ico"><svg viewBox="0 0 16 16"><path d="M4.2 12.5a3.7 3.7 0 01-.4-7.4 4.6 4.6 0 018.7-1.2 3.4 3.4 0 01-.3 6.8zM7.2 7v2.2H5.6L8 12l2.4-2.8H8.8V7z"/></svg></div>
-        <h3>Cloud sync &amp; friends</h3>
-        <p>Keep one library across machines, follow what friends are watching, and get
-           realtime alerts when something you track starts airing.</p>
-        <span class="badge badge-soon">Coming soon</span>
+      <div class="note" id="install-mac" hidden>
+        <h3>On a Mac: allow it once</h3>
+        <p>The Mac version works, but Apple hasn't signed or notarised it, so macOS won't open it the
+          first time. Try to open Sentrychan, then go to <code>System Settings</code>,
+          <code>Privacy &amp; Security</code>, scroll down to the message about it and click
+          <code>Open Anyway</code>. After that it opens normally and updates itself. Apple Silicon and
+          Intel Macs each have their own download.</p>
+        <p>Signing takes a paid Apple developer membership. That needs further funding, and it's the only
+          thing between the Mac build and an install without this warning:
+          <a href="#" class="js-fund">funding the project</a> is what makes it go away.</p>
       </div>
 
-      <div class="card soon reveal">
-        <div class="ico"><svg viewBox="0 0 16 16"><path d="M8 1.6l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.4l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></svg></div>
-        <h3>Self-host it instead</h3>
-        <p>None of this will be locked behind a wall you can't route around: point the app at
-           your own Supabase project, run <code>schema.sql</code>, and the same features work
-           against your own backend for free.</p>
-        <span class="badge">Always free</span>
+      <div class="note" id="install-linux" hidden>
+        <h3>On Linux: an AppImage</h3>
+        <p>A single 64-bit <code>.AppImage</code> that runs on most distributions. Make it executable once
+          (right-click, <code>Properties</code>, or <code>chmod +x Sentrychan*.AppImage</code>) and open it.</p>
+        <p>Video plays through your system's VLC, so install that if you haven't
+          (<code>sudo apt install vlc</code>, <code>sudo dnf install vlc</code> from RPM Fusion, or
+          <code>sudo pacman -S vlc</code>). Sign-ins are kept in your system keyring.</p>
+      </div>
+
+      <div class="note" id="previewNotice" hidden>
+        <h3>Stable or early version?</h3>
+        <p>Stable is the one to use. Early versions get new features first, while they're still changing.
+          It's the same app with the same library, so keep a copy of your data folder if you can't do
+          without it. Already have Sentrychan? Turn on <strong>Get new versions early</strong> in Settings,
+          About. When something breaks, <a href="https://github.com/D4Ron/Sentrychan/issues">tell me on GitHub</a>.</p>
+      </div>
+
+      <div class="note">
+        <h3>Manga and novels are in beta</h3>
+        <p>The anime side is the mature half. The manga and novel side works, but it's younger, and an odd
+          chapter number or an unusual source can still trip it up. If it does, tell me the series and the
+          source on <a href="https://github.com/D4Ron/Sentrychan/issues">GitHub</a> or
+          <a href="#" class="js-discord">Discord</a>. That's usually enough to find it.</p>
       </div>
     </div>
   </div>
 </section>
 
-<!-- ══ Supporting ══ -->
-<section id="support" class="band">
-  <div class="container">
-    <div class="section-head reveal">
-      <h2>Supporting Sentrychan</h2>
-      <p>The app is free and stays free. Some things genuinely cost money to run every
-         month, though, and this is what support would pay for — stated plainly so you can
-         judge whether it's worth it.</p>
-    </div>
-
-    <div class="features">
-      <div class="card reveal">
-        <div class="ico"><svg viewBox="0 0 16 16"><path d="M8 1l5.5 2.4v4c0 3.4-2.3 6.6-5.5 7.6-3.2-1-5.5-4.2-5.5-7.6v-4zm-.8 9.6l4-4-1.1-1.1-2.9 2.9-1.3-1.3-1.1 1.1z"/></svg></div>
-        <h3>A code-signing certificate</h3>
-        <p>The blue “Windows protected your PC” warning on first launch exists because
-           signing certificates cost a few hundred a year. This is the first thing support
-           would buy, and it helps <strong>everyone</strong> who installs Sentrychan —
-           supporter or not.</p>
-        <span class="badge">Benefits everyone</span>
-      </div>
-
-      <div class="card reveal">
-        <div class="ico"><svg viewBox="0 0 16 16"><path d="M1.5 3h13v9h-13zM6.4 5.6v3.8l3.4-1.9z"/></svg></div>
-        <h3>Watch party rooms</h3>
-        <p>A shared room runs on a hosted machine and is billed by the hour. It is the one
-           part of Sentrychan with a real per-use cost, so it is the one part that has to be
-           funded rather than simply written once.</p>
-        <span class="badge badge-soon">Coming soon</span>
-      </div>
-
-      <div class="card reveal">
-        <div class="ico"><svg viewBox="0 0 16 16"><path d="M8 2c3 0 5.5 1 5.5 2.3v7.4C13.5 13 11 14 8 14s-5.5-1-5.5-2.3V4.3C2.5 3 5 2 8 2zm0 1.3c-2.5 0-4.2.8-4.2 1s1.7 1 4.2 1 4.2-.8 4.2-1-1.7-1-4.2-1z"/></svg></div>
-        <h3>Sync, friends and alerts</h3>
-        <p>One library across machines, an activity feed, and realtime alerts when something
-           you follow starts airing. All of that needs a database and a server that stays
-           awake — a monthly bill rather than a one-off.</p>
-        <span class="badge badge-soon">Coming soon</span>
-      </div>
-
-      <div class="card reveal">
-        <div class="ico"><svg viewBox="0 0 16 16"><path d="M8 14.2l-.9-.8C3.5 10.1 1.4 8.2 1.4 5.9 1.4 4 2.9 2.5 4.8 2.5c1.1 0 2.1.5 2.7 1.3l.5.6.5-.6c.6-.8 1.6-1.3 2.7-1.3 1.9 0 3.4 1.5 3.4 3.4 0 2.3-2.1 4.2-5.7 7.5z"/></svg></div>
-        <h3>Or just fund me</h3>
-        <p>No feature attached, no unlock, nothing to install. This one goes to the one person
-           who writes all of this at 2am and then reads the bug reports at 9. It buys evenings
-           spent on Sentrychan instead of on something sensible.</p>
-        <!-- Swapped for a random line on load; this one is the no-JS fallback. -->
-        <p class="quip" id="quip">It's not like I'm building this for you or anything… b-baka.</p>
-        <span class="badge">No strings attached</span>
-      </div>
-    </div>
-
-    <div class="fund-row reveal">
-      <a class="btn btn-brand btn-lg js-fund" href="#">Fund the project</a>
-      <span class="fund-note">One-off or monthly. Cancel whenever, no hard feelings.</span>
-    </div>
-
-    <div class="notice reveal" style="margin-top:32px">
-      <h3>Where the money actually goes</h3>
-      <p>Being straight about this: it is not all infrastructure. Part of every contribution
-         goes to <strong>me, the developer</strong>, as payment for my time. Sentrychan is
-         built by one person in evenings and weekends, and a project that pays for some of
-         those evenings is a project that is still here in two years. I would rather say that
-         plainly than dress it up as server costs.</p>
-      <p>The rest is the real bills: a code-signing certificate, hosted rooms for watch
-         parties, and the database behind sync and alerts.</p>
-      <p><strong>The app itself will never be for sale.</strong> Not a trial, not a licence,
-         not a paywalled build. Supporting Sentrychan will never get you more sources, faster
-         downloads, or any advantage in finding or fetching content — none of that is a
-         product here and none of it ever will be. The downloader, the library, the reader and
-         the quiz are finished, free, and stay that way for everyone, forever.</p>
-      <p>And if you would rather not fund the hosting at all, run it yourself: point the app
-         at your own <a href="https://supabase.com">Supabase</a> project, apply
-         <code>schema.sql</code> from the repository, and the same features work against your
-         own backend for nothing. That escape hatch is deliberate and will not be closed.</p>
+<section id="sources">
+  <div class="wrap">
+    <h2>What to know first</h2>
+    <div class="faq">
+      <details open>
+        <summary>Where does it get things from?</summary>
+        <p>From where you tell it to. Sentrychan comes with no content sources and isn't affiliated with any
+          content site. You add the feeds you use, and manga and novel sources are <strong>source
+          packs</strong>: separate plug-ins by third parties that you import yourself in
+          <code>Settings → Sources</code>. Sentrychan neither distributes them nor links to them.</p>
+        <p>Your existing files, your own folders of chapters, MyAnimeList import, the readers, the season,
+          the news and the quiz work without any of that.</p>
+      </details>
+      <details>
+        <summary>What is it meant for?</summary>
+        <p>For organising a library you're entitled to hold: your own rips, public domain and Creative Commons
+          works, freely distributed releases, and anything you have permission to download.</p>
+        <p>It isn't intended for copyright infringement, and using it that way is neither supported nor
+          endorsed. What you point it at, and whether that's lawful where you live, is your responsibility.</p>
+      </details>
+      <details>
+        <summary>Do I need an account?</summary>
+        <p>No. The library, downloads, readers, news and quiz run on your own computer. You can join a watch
+          party with just its code.</p>
+        <p>Signing in is optional. It adds friends: what they watched last, joining their open party with one
+          click, and a copy of your progress to pick up on another computer.</p>
+      </details>
+      <details>
+        <summary>How does a watch party work over the internet?</summary>
+        <p>Everyone plays their own copy, and only "play", "pause", "we're at 12:04" and the chat travel
+          between you, encrypted with the room's code. The video itself never does. If you don't have the
+          episode, the room can look for it with your own sources and starts by itself once it's there.</p>
+      </details>
     </div>
   </div>
 </section>
 
-<!-- ══ CTA ══ -->
-<section>
-  <div class="container">
-    <div class="cta reveal">
-      <h2>Open source</h2>
-      <p>Sentrychan is built in the open by one person, under the AGPL-3.0. Read the code,
-         file an issue, or build it yourself.</p>
-      <div class="row">
-        <a class="btn btn-brand" href="https://github.com/D4Ron/Sentrychan">View on GitHub</a>
-        <a class="btn btn-alt" href="https://github.com/D4Ron/Sentrychan/issues">Report an issue</a>
+<section class="band" id="support">
+  <div class="wrap split">
+    <img class="logo" id="heroLogo" src="logo.png" alt="The Sentrychan logo" width="220" height="220">
+    <div>
+      <h2>Free, and made by one person</h2>
+      <p class="lead">Sentrychan is open source under the AGPL-3.0, and it will never be for sale: no trial, no
+        licence, no paid build. Supporting it never gets you more sources, faster downloads or anything else
+        in the app.</p>
+      <p class="lead">Being straight about where money would go: part of it to me, for evenings spent on this
+        instead of on something sensible. The rest to real bills: a code-signing certificate, which removes the
+        Windows warning for everyone, Apple's membership for the Mac build, and the small server behind friends
+        and online rooms. You can also build the app against your own <a href="https://supabase.com">Supabase</a>
+        project with the <code>schema.sql</code> in the repository, and owe nobody anything.</p>
+      <div class="actions">
+        <a class="btn btn-main js-fund" href="#">Fund the project</a>
+        <a class="btn" href="https://github.com/D4Ron/Sentrychan">Read the code</a>
+        <a class="btn js-discord" href="#">Join the Discord</a>
       </div>
+      <!-- Swapped for a random line on load; this one is the no-JS fallback. -->
+      <p class="quip" id="quip">It's not like I'm building this for you or anything… b-baka.</p>
     </div>
   </div>
 </section>
 
 <footer>
-  <div class="container">
+  <div class="wrap">
+    <span class="spr sleep" aria-hidden="true"></span>
     <div class="foot-links">
       <a href="https://github.com/D4Ron/Sentrychan/releases">Releases</a>
       <a href="https://github.com/D4Ron/Sentrychan">Source</a>
@@ -907,12 +579,10 @@
       <a href="#" class="js-fund">Fund</a>
       <a href="https://github.com/D4Ron/Sentrychan/blob/main/LICENSE">License</a>
     </div>
-    <p>Released under the AGPL-3.0 License. Made by D4Ron.</p>
-    <p class="disclaim">Uses Jikan (MyAnimeList), AnitomySharp and the anime-offline-database.</p>
-    <p class="disclaim">Sentrychan is a general-purpose library manager and download client.
-       It hosts no content and is not affiliated with any content site. It is not intended
-       for copyright infringement. You are responsible for what you point it at and for
-       complying with the laws that apply to you.</p>
+    <p>Made by D4Ron. Uses AniList, Jikan (MyAnimeList), AnitomySharp and the anime-offline-database.</p>
+    <p>Sentrychan is a general-purpose library manager and download client. It hosts no content and is not
+      affiliated with any content site. It is not intended for copyright infringement. You are responsible for
+      what you point it at and for complying with the laws that apply to you.</p>
   </div>
 </footer>
 
@@ -932,24 +602,234 @@
   // ══════════════════════════════════════════════════════════════
   var FUNDING_URL = '';
 
-  // ── Theme toggle ────────────────────────────────────────────────
+  // ── Themes ──────────────────────────────────────────────────────
   var root = document.documentElement;
-  var meta = document.querySelector('meta[name="theme-color"]');
-  function syncMeta() {
-    if (meta) meta.setAttribute('content', root.classList.contains('dark') ? '#0d0d1a' : '#ffffff');
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var themeMeta = document.querySelector('meta[name="theme-color"]');
+  var themeChanged = [];
+  function setTheme(name, keep) {
+    root.setAttribute('data-theme', name);
+    if (themeMeta) themeMeta.setAttribute('content', getComputedStyle(root).getPropertyValue('--app').trim());
+    document.querySelectorAll('.theme').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.set === name)); });
+    if (keep) try { localStorage.setItem('sc-theme', name); } catch (e) {}
+    themeChanged.forEach(function (f) { f(); });
   }
-  syncMeta();
+  var lastDark = root.getAttribute('data-theme') === 'shiro' ? 'yoru' : root.getAttribute('data-theme');
+  setTheme(root.getAttribute('data-theme'), false);
   document.getElementById('themeToggle').addEventListener('click', function () {
-    root.classList.toggle('dark');
-    try { localStorage.setItem('sc-theme', root.classList.contains('dark') ? 'dark' : 'light'); } catch (e) {}
-    syncMeta();
+    var now = root.getAttribute('data-theme');
+    if (now !== 'shiro') lastDark = now;
+    setTheme(now === 'shiro' ? lastDark : 'shiro', true);
+  });
+  document.getElementById('themeRow').addEventListener('click', function (e) {
+    var b = e.target.closest('.theme');
+    if (b) setTheme(b.dataset.set, true);
   });
 
-  // ── Nav background on scroll ────────────────────────────────────
-  var nav = document.getElementById('nav');
-  function onScroll() { nav.classList.toggle('scrolled', window.scrollY > 16); }
-  onScroll();
-  window.addEventListener('scroll', onScroll, { passive: true });
+  // ── Her rounds ──────────────────────────────────────────────────
+  // The strip under the headline: she walks past endless shelves with a torch, finds an empty
+  // spot, catches what belongs there and puts it in. Drawn small and enlarged by a whole number,
+  // so every pixel is the size of hers. Only runs while it's on screen.
+  (function () {
+    var box = document.getElementById('rounds'), say = document.getElementById('roundsSay');
+    var cv = box && box.querySelector('canvas');
+    if (!cv || !cv.getContext) return;
+    var g = cv.getContext('2d');
+    var sheet = new Image();
+    var H = 104, FLOOR = 10, UNIT = 60, SHELF = 26, S = 3, W = 400, px = 90;
+    var ink = {}, spines = [];
+    var IDLE = 0, PATROL = 1, SEARCH = 2, CATCH = 3, SLEEP = 4, CHEER = 6, READ = 7;
+
+    var finds = [
+      ['Episode 5 is missing.', 'Lantern Harbor, S01E05. Filed.'],
+      ['Chapter 41 is out.', 'On the shelf, next to 40.'],
+      ['A whole season? Now?', 'Twelve episodes, one folder.'],
+      ['This one is called "final_v2".', 'Not any more.']
+    ];
+    var rests = [[READ, 'One chapter. Just one.'], [SLEEP, 'Nothing due until Thursday.']];
+
+    var world = 0, tick = 0, pose = PATROL, until = 0, round = 0, step = 'walk', filled = {}, target = 2, landed = 0;
+
+    // The same shelf looks the same every time it goes by.
+    function rnd(n) { var x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+
+    function inks() {
+      var c = getComputedStyle(root);
+      ['ink', 'app', 'surface', 'card', 'hover', 'accent', 'subtle', 'line', 'text-3', 'green', 'red', 'dots'].forEach(function (k) {
+        ink[k] = c.getPropertyValue('--' + k).trim();
+      });
+      ink.lamp = parseFloat(c.getPropertyValue('--lamp'));
+      spines = [ink.accent, ink.subtle, '#7b4fd0', ink['text-3'], ink.red, '#4aa3c7', '#e8dcc0', ink.green];
+      draw();
+    }
+
+    function size() {
+      var w = box.clientWidth;
+      S = w < 700 ? 2 : 3;
+      W = Math.ceil(w / S);
+      px = Math.round(W * (w < 700 ? 0.1 : 0.27));
+      cv.width = W; cv.height = H;
+      cv.style.width = W * S + 'px'; cv.style.height = H * S + 'px';
+      place();
+      draw();
+    }
+
+    // Over her head, but never past the edge of a phone: then only the tail points at her.
+    function place() {
+      var over = (px + 32) * S, half = say.offsetWidth / 2, at = Math.max(over, half + 8);
+      say.style.left = at + 'px';
+      say.style.setProperty('--tail', half + over - at + 'px');
+    }
+
+    function rect(x, y, w, h, c) { g.fillStyle = c; g.fillRect(x, y, w, h); }
+
+    function windowUnit(x, top, bottom) {
+      rect(x + 8, top + 8, 44, 52, ink.ink);
+      rect(x + 10, top + 10, 40, 48, '#241c4a');
+      rect(x + 32, top + 16, 10, 10, '#ffe9a8'); rect(x + 30, top + 18, 14, 6, '#ffe9a8'); rect(x + 34, top + 14, 6, 14, '#ffe9a8');
+      [[15, 18], [22, 30], [17, 44], [40, 40], [28, 50]].forEach(function (s) { rect(x + s[0], top + s[1], 1, 1, '#fff'); });
+      rect(x + 29, top + 10, 2, 48, ink.ink); rect(x + 10, top + 33, 40, 2, ink.ink);
+      rect(x + 5, top + 60, 50, 3, ink.line);
+      rect(x + 14, bottom - 12, 14, 12, ink.ink); rect(x + 15, bottom - 11, 12, 11, '#c08a4e'); rect(x + 19, bottom - 11, 4, 11, ink.accent);
+    }
+
+    function shelfUnit(u, x, top) {
+      rect(x, top, UNIT, SHELF * 3 + 2, ink.ink);
+      for (var s = 0; s < 3; s++) {
+        var y = top + 2 + s * SHELF, floor = y + SHELF - 2;
+        rect(x + 2, y, UNIT - 4, SHELF - 2, ink.app);
+        rect(x + 1, floor, UNIT - 2, 1, ink.line);
+        var gap = s === 1 && u % 4 === 2;
+        for (var at = 3, i = 0; at < UNIT - 6; i++) {
+          var r = rnd(u * 97 + s * 31 + i * 7), r2 = rnd(u * 13 + s * 71 + i * 19);
+          var w = 3 + Math.floor(r * 4), h = 13 + Math.floor(r2 * 9);
+          if (gap && at + w > 20 && at < 38) {
+            if (at < 20) at = 20;
+            if (filled[u]) {
+              var up = u === target ? Math.max(0, 6 - (tick - landed)) : 0;
+              for (var k = 0; k < 3; k++) { rect(x + 20 + k * 6, floor - 20 - up, 5, 20, ink.accent); rect(x + 21 + k * 6, floor - 17 - up, 3, 2, ink.ink); }
+            } else if (tick % 16 < 10) {
+              // An empty spot, marked the way she would.
+              for (var d = 0; d < 18; d += 4) { rect(x + 20 + d, floor - 20, 2, 1, ink.accent); rect(x + 20 + d, floor - 1, 2, 1, ink.accent); }
+              for (d = 0; d < 20; d += 4) { rect(x + 20, floor - 20 + d, 1, 2, ink.accent); rect(x + 37, floor - 20 + d, 1, 2, ink.accent); }
+            }
+            at = 39; continue;
+          }
+          if (r2 > 0.93) { at += 5; continue; }
+          rect(x + at, floor - h, w, h, spines[Math.floor(rnd(u * 7 + s * 3 + i * 41) * spines.length)]);
+          if (w > 4) rect(x + at + 1, floor - h + 3, w - 2, 2, ink.ink);
+          at += w + 1;
+        }
+      }
+    }
+
+    function draw() {
+      if (!ink.ink) return;
+      var ground = H - FLOOR, top = ground - SHELF * 3 - 2;
+      rect(0, 0, W, H, ink.surface);
+      for (var dy = 2; dy < top; dy += 4) for (var dx = (dy / 2) % 4; dx < W; dx += 4) rect(dx, dy, 1, 1, ink.dots);
+      for (var u = Math.floor(world / UNIT); u * UNIT - world < W; u++) {
+        var x = u * UNIT - world;
+        if (((u % 4) + 4) % 4 === 0) windowUnit(x, top, ground); else shelfUnit(u, x, top);
+      }
+      rect(0, ground, W, FLOOR, ink.hover); rect(0, ground, W, 1, ink.ink);
+      for (var f = -(world % 24); f < W; f += 24) rect(f, ground + 1, 1, FLOOR, ink.line);
+
+      // The dark, and the part of it her light takes away: row by row, so its edge is as square as the rest.
+      // Twice, the second time with a longer reach, so it fades in two flat steps.
+      g.fillStyle = ink.ink; g.globalAlpha = 1 - Math.sqrt(1 - ink.lamp);
+      var cy = ground - 56 + 36, hx = px + 48, k = Math.sin(tick / 9) * 0.12;
+      for (var y = 0; y < H; y++) for (var far = 0; far < 2; far++) {
+        var a, b;
+        if (pose === PATROL) {
+          var off = y - cy;
+          a = hx + Math.max(0, Math.round(off > 0 ? (off - 2) / (0.36 + k) : (-off - 2) / (0.36 - k))); var reach = far ? 190 : 125; b = hx + Math.floor(Math.sqrt(reach * reach - off * off) / 2) * 2;
+        } else {
+          var R = (pose === SLEEP ? 40 : 70) + far * 16, q = R * R - (y - cy + 6) * (y - cy + 6), half = q > 0 ? Math.floor(Math.sqrt(q) / 3) * 3 : 0;
+          a = px + (pose === SEARCH || pose === CATCH || pose === CHEER ? 58 : 32) - half; b = a + half * 2;
+        }
+        if (b <= a) { g.fillRect(0, y, W, 1); continue; }
+        g.fillRect(0, y, a, 1); g.fillRect(b, y, W - b, 1);
+      }
+      g.globalAlpha = 1;
+
+      if (sheet.complete && sheet.naturalWidth) {
+        var frame = reduced ? 0 : Math.floor(tick / 2) % (pose === IDLE ? 6 : 8);
+        g.drawImage(sheet, frame * 64, pose * 56, 64, 56, px, ground - 52, 64, 56);
+      }
+    }
+
+    function speak(text) {
+      if (say.textContent === text) return;
+      say.textContent = text;
+      place();
+      say.classList.remove('pop'); void say.offsetWidth; if (text) say.classList.add('pop');
+    }
+
+    function enter(name, newPose, ticks, text) { step = name; pose = newPose; until = tick + ticks; speak(text || ''); }
+
+    function advance() {
+      tick++;
+      if (step === 'walk') {
+        world++;
+        // The empty spot is just past her magnifying glass.
+        if (target * UNIT + 29 - world <= px + 74) enter('search', SEARCH, 38, finds[round % finds.length][0]);
+      } else if (tick >= until) {
+        if (step === 'search') { tick += tick % 2; while (Math.floor(tick / 2) % 8) tick++; enter('catch', CATCH, 16, ''); }
+        else if (step === 'catch') { filled[target] = true; landed = tick; enter('cheer', CHEER, 38, finds[round % finds.length][1]); }
+        else if (step === 'cheer' && round % 2 === 1) { var r = rests[(round >> 1) % rests.length]; enter('rest', r[0], 60, r[1]); round++; target += 4; }
+        else { if (step === 'cheer') { round++; target += 4; } enter('walk', PATROL, 0, ''); }
+      }
+      draw();
+    }
+
+    box.addEventListener('click', function () {
+      if (step === 'walk' || step === 'poked') enter('poked', CHEER, 26, ['Hi! I\'m working.', 'Shelves don\'t fill themselves.', 'Yes? Yes?'][Math.floor(Math.random() * 3)]);
+      if (reduced) draw();
+    });
+
+    // On wide screens the bubble sits inside the strip, over her head; on narrow ones it stands above it.
+    say.style.top = '14px';
+    themeChanged.push(inks);
+    sheet.onload = draw;
+    sheet.src = 'img/sentrychan.png';
+    inks(); size();
+    window.addEventListener('resize', size);
+
+    if (reduced) { pose = IDLE; speak('On duty.'); draw(); return; }
+    // Start a few steps before the first empty spot, so something happens while the headline is read.
+    world = target * UNIT + 29 - px - 74 - 34;
+    var timer = null;
+    function run(on) {
+      if (on && !timer) timer = setInterval(advance, 65);
+      if (!on && timer) { clearInterval(timer); timer = null; }
+    }
+    var seen = true;
+    if ('IntersectionObserver' in window)
+      new IntersectionObserver(function (e) { seen = e[0].isIntersecting; run(seen && !document.hidden); }).observe(box);
+    document.addEventListener('visibilitychange', function () { run(seen && !document.hidden); });
+    run(!document.hidden);
+  })();
+
+  // ── A name, before and after ────────────────────────────────────
+  (function () {
+    var was = document.getElementById('nameWas'), now = document.getElementById('nameNow');
+    if (!was || reduced) return;
+    var names = [
+      [was.textContent, now.textContent],
+      ['Clockwork.Orchard.S01E02.1080p.WEB.x264-GRP.mkv', 'Clockwork Orchard (2025) / Season 01 / Clockwork Orchard S01E02.mkv'],
+      ['[Grp] Lantern Harbor - 17v2 [720p].mkv', 'Lantern Harbor (2024) / Season 02 / Lantern Harbor S02E05.mkv'],
+      ['Midnight Ferry Club OVA (BD 1080p).mkv', 'Midnight Ferry Club (2023) / Season 00 / Midnight Ferry Club S00E01.mkv']
+    ];
+    var i = 0;
+    setInterval(function () {
+      if (document.hidden) return;
+      i = (i + 1) % names.length;
+      was.textContent = names[i][0]; now.textContent = '\u00a0';
+      now.classList.remove('stamp');
+      setTimeout(function () { now.textContent = names[i][1]; now.classList.add('stamp'); }, 650);
+    }, 4200);
+  })();
 
   // ── Rotating quip ───────────────────────────────────────────────
   // One of these per page load. Add lines freely — the only rule is that they
@@ -1134,20 +1014,8 @@
       .catch(function () { /* keep the static copy */ });
   })();
 
-  // ── Scroll progress ─────────────────────────────────────────────
-  var bar = document.getElementById('progress');
-  function onProgress() {
-    var max = document.documentElement.scrollHeight - window.innerHeight;
-    bar.style.width = (max > 0 ? (window.scrollY / max) * 100 : 0) + '%';
-  }
-  onProgress();
-  window.addEventListener('scroll', onProgress, { passive: true });
-  window.addEventListener('resize', onProgress);
-
   // ── Easter eggs ─────────────────────────────────────────────────
   // Deliberately small and skippable: none of them block or alter the page.
-  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
   function toast(msg, ms) {
     var el = document.createElement('div');
     el.className = 'egg-toast';
@@ -1169,8 +1037,7 @@
           p.className = 'petal';
           p.style.left = Math.random() * 100 + 'vw';
           p.style.animationDuration = (4 + Math.random() * 4) + 's';
-          p.style.opacity = 0.5 + Math.random() * 0.5;
-          var s = 8 + Math.random() * 10;
+          var s = [6, 9, 12][i % 3]; // square, like everything else here
           p.style.width = p.style.height = s + 'px';
           document.body.appendChild(p);
           setTimeout(function () { p.remove(); }, 9000);
@@ -1187,13 +1054,13 @@
     clearTimeout(pokeTimer);
     pokeTimer = setTimeout(function () { pokes = 0; }, 1500);
     if (!reduced) {
-      logo.classList.remove('spin');
+      logo.classList.remove('hop');
       void logo.offsetWidth; // restart the animation
-      logo.classList.add('spin');
+      logo.classList.add('hop');
     }
     if (pokes === 3) {
       pokes = 0;
-      toast('やめて! (Please stop poking the mascot.)');
+      toast('やめて! (Please stop poking the logo.)');
     }
   });
 
@@ -1211,19 +1078,20 @@
     if (progress === konami.length) {
       progress = 0;
       petals(60);
+      setTheme('sakura', false);
       toast('Sakura mode. (It is also a theme in the app.)', 4000);
     }
   });
 
-  // 3. Type "nyaa" anywhere.
+  // 3. Type "nya" anywhere.
   var buf = '';
   window.addEventListener('keydown', function (e) {
     if (e.key && e.key.length === 1) {
       buf = (buf + e.key.toLowerCase()).slice(-8);
-      if (buf.indexOf('nyaa') !== -1) {
+      if (buf.indexOf('nya') !== -1) {
         buf = '';
         petals(14);
-        toast('(=^･ω･^=) nyaa~');
+        toast('(=^･ω･^=) nya~');
       }
     }
   });
@@ -1232,14 +1100,14 @@
   try {
     console.log(
       '%c ✦ Sentrychan ✦ ',
-      'background:#7c3aed;color:#fff;font-size:15px;font-weight:700;padding:6px 14px;border-radius:12px'
+      'background:#ffd23f;color:#17120a;font-size:15px;font-weight:700;padding:6px 14px'
     );
     console.log(
       '%cSo we meet in the console. Respect.\n' +
       'Source: https://github.com/D4Ron/Sentrychan  (AGPL-3.0)\n' +
-      'Try the Konami code. Or type "nyaa". Or poke the mascot three times.\n' +
+      'Try the Konami code. Or type "nya". Or poke the logo three times.\n' +
       '"People die when they are killed." — every localisation, eventually',
-      'color:#a78bfa;font-size:12px;line-height:1.7'
+      'font-size:12px;line-height:1.7'
     );
   } catch (e) {}
 
@@ -1261,23 +1129,6 @@
   }
   wireLinks('.js-discord', DISCORD_URL, 'Discord server is being set up — check back soon.');
   wireLinks('.js-fund', FUNDING_URL, 'Funding page is not open yet — thank you for trying, though.');
-
-  // ── Scroll reveal ───────────────────────────────────────────────
-  var items = document.querySelectorAll('.reveal');
-  if (!('IntersectionObserver' in window)) {
-    items.forEach(function (el) { el.classList.add('shown'); });
-  } else {
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry, i) {
-        if (!entry.isIntersecting) return;
-        // Stagger siblings that scroll into view together.
-        entry.target.style.transitionDelay = (i * 70) + 'ms';
-        entry.target.classList.add('shown');
-        io.unobserve(entry.target);
-      });
-    }, { rootMargin: '0px 0px -10% 0px', threshold: 0.1 });
-    items.forEach(function (el) { io.observe(el); });
-  }
 </script>
 
 </body>

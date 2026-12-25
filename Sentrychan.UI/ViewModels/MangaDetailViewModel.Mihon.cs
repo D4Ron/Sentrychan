@@ -100,8 +100,9 @@ public partial class MangaDetailViewModel
     {
         var order = ChapterQuery.Apply(Manga, Chapters.Select(c => c.Chapter), _chapterFilters, _chapterSort, _sortDescending, _bookmarks);
         VisibleChapters.Clear();
+        var find = _chapterFind.Trim();
         foreach (var c in order)
-            if (_byId.TryGetValue(c.Id, out var vm)) VisibleChapters.Add(vm);
+            if (_byId.TryGetValue(c.Id, out var vm) && vm.Matches(find)) VisibleChapters.Add(vm);
         OnChapterSelectionChanged();
     }
 

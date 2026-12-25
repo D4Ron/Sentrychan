@@ -17,11 +17,11 @@ Delete it, and the pointer to it in `.claude/CLAUDE.md`, once the lists below ar
 
 | | |
 |---|---|
-| Work branch | Merged into `main` (`39c43eb`). `claude/vault-chapters-cleanup` came after it and is merged too: see the progress log |
+| Work branch | Merged into `main` (`39c43eb`). `claude/vault-chapters-cleanup` came after it and is merged too. `claude/downloads-search-novels` (downloads, search, novels, seasonal, news, website) is newer: see the progress log |
 | `main` | Has the one-app work. The developer's everyday app is built from it |
 | `preview` branch | Not used any more |
 | Last public release | v1.0.6 (2026-10-06). Everything from 2026-10-10 on is unreleased, not only this branch |
-| Tests | 477 pass, 3 skipped (they need a real keyring or extension server), 0 fail; on Windows |
+| Tests | 572 pass, 3 skipped (they need a real keyring or extension server), 0 fail; on Windows |
 | CI, "Desktop builds" | On `3295a97`: build and tests, Linux package and Intel Mac package succeeded. The **Apple Silicon package never ran**: GitHub had no free machine. So the run shows as failed; start that job again on GitHub |
 | Windows | Builds, passes its tests, and starts on a copy of a real library (drawn off screen, all four themes). Not yet used day to day, and CI has no Windows job |
 
@@ -116,9 +116,8 @@ Done on Windows, 2026-12-25: the branch, backups of both data folders, build and
   the Preview. An app installed as `SentrychanPreview` stays on its own update channel for good, so sending it one
   last update would leave it without any after that.
 - **Packaging:** `pack.ps1` packs one app. A version with a dash (`1.1.0-beta.1`) is an early one: publish it as a pre-release.
-- **Website** (`docs/index.html`): the Preview card and text now speak of early versions. Its two **watch party** cards
-  still say rooms run on a paid, hosted machine, and one asks for funding for it. That isn't true of the new watch
-  party; what to say instead is the developer's call.
+- **Website** (`docs/index.html`): redone in the app's look, and it describes the app as it is on `main`. v1.0.6 is what
+  the button downloads until there's a new release, so release soon after the page goes live.
 - **Release notes** are in `Sentrychan.UI/Assets/changelog.json` (`2026-12-24` to `2026-12-25`). Fixes made
   from here on need a line of their own.
 - **Tell users** about the two things above they have to do themselves: the downloader setting and "Watched up to here".
