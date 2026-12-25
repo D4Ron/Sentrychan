@@ -187,7 +187,9 @@ public sealed class VideoPlayerViewModel : ViewModelBase, IDisposable
         {
             (libVlc, player) = await Task.Run(() =>
             {
-                var lib = new LibVLC("--no-video-title-show", "--quiet");
+                var extra = Environment.GetEnvironmentVariable("SENTRYCHAN_VLC_ARGS")?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
+                var lib = new LibVLC(["--no-video-title-show", "--quiet", .. extra]);
+                if (Environment.GetEnvironmentVariable("SENTRYCHAN_VLC_LOG") is { Length: > 0 } vlcLog) lib.SetLogFile(vlcLog);
                 return (lib, new MediaPlayer(lib) { EnableHardwareDecoding = true });
             });
         }
@@ -258,6 +260,7 @@ public sealed class VideoPlayerViewModel : ViewModelBase, IDisposable
             if (resume > 0) _media.AddOption($":start-time={resume:F0}");
 
             Player.Play(_media);
+            _ = NotePictureAsync(_media);
             _log?.LogInformation("[Player] Playing {Kind} item {Index}/{Count}{Resume}",
                 item.VaultId != null ? "vault" : "library", index + 1, _playlist.Count,
                 resume > 0 ? $", resuming at {Format((long)(resume * 1000))}" : "");
@@ -267,6 +270,16 @@ public sealed class VideoPlayerViewModel : ViewModelBase, IDisposable
             Status = "This file couldn't be opened.";
             _log?.LogWarning("[Player] Open failed: {Error}", ex.Message);
         }
+    }
+
+    // "Playing" only means VLC's clock runs. Whether anything reached the screen is what a report has to say.
+    private async Task NotePictureAsync(Media media)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(8));
+        if (_disposed || Player is not { } p || !ReferenceEquals(media, _media)) return;
+        var s = media.Statistics;
+        _log?.LogInformation("[Player] After 8 s: {State} at {Time} ms, {Outputs} video output(s), {Shown} pictures shown, {Lost} lost, {Decoded} decoded",
+            p.State, p.Time, p.VoutCount, s.DisplayedPictures, s.LostPictures, s.DecodedVideo);
     }
 
     private double ResumePoint(PlaybackItem item)
