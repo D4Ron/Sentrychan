@@ -416,7 +416,7 @@ public class LatestArrivalsViewModel : ViewModelBase
 
                 var placeholder = new AnimeResult
                 {
-                    MalId = entry.Title.GetHashCode(),
+                    MalId = 0, // not known yet: a made-up one could be some other show's
                     Title = entry.Title,
                     Status = SubLabel(entry),
                     Episodes = null
@@ -763,7 +763,7 @@ public class LatestArrivalsViewModel : ViewModelBase
                 {
                     var titleResult = new AnimeResult
                     {
-                        MalId  = entry.RawTitle.GetHashCode(),
+                        MalId  = 0,
                         Title  = entry.Title,
                         Status = SubLabel(entry),
                         Images = new AnimeImages { Jpg = new AnimeImageSet { LargeImageUrl = titleCover } }
@@ -787,7 +787,7 @@ public class LatestArrivalsViewModel : ViewModelBase
                     {
                         var scrapedResult = new AnimeResult
                         {
-                            MalId  = entry.RawTitle.GetHashCode(),
+                            MalId  = 0,
                             Title  = entry.Title,
                             Status = SubLabel(entry),
                             Images = new AnimeImages

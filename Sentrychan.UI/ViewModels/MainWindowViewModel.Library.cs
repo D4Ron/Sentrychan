@@ -213,40 +213,44 @@ public partial class MainWindowViewModel
         _          => offlineStatus ?? string.Empty
     };
 
-    /// <summary>
-    /// Opens the lightweight anime preview popup with a direct "Add to Library"
-    /// action. Enriches the synopsis from Jikan by-id (that endpoint works even
-    /// when search is down). malId 0 → falls back to opening the source page.
-    /// </summary>
-    public async Task ShowAnimePreviewAsync(
-        int malId, string title, string posterUrl, int? episodes,
-        string status, int? year, string pageUrl)
-    {
-        var owner = GetMainWindow();
-        if (owner == null || _seriesService == null) return;
-
-        bool inLibrary = malId > 0 && _allSeries.Any(s => s.MalId == malId);
-        var vm = new AnimePreviewViewModel(
-            _seriesService, this, malId, title, posterUrl, episodes, status, year, inLibrary, pageUrl);
-
-        var dialog = new Sentrychan.UI.Views.Dialogs.AnimePreviewDialog(vm);
-
-        // Fetch the synopsis in the background — the by-id endpoint is reliable.
-        if (malId > 0 && _apiService != null)
+    /// <summary>From Airing Today: what's known about a show there, opened for reading and adding.</summary>
+    public Task ShowAnimePreviewAsync(int malId, string title, string posterUrl, int? episodes, string status, int? year, string pageUrl) =>
+        AddShowAsync(new Sentrychan.Core.Models.Api.AnimeResult
         {
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    var details = await _apiService.GetAnimeByIdAsync(malId);
-                    Avalonia.Threading.Dispatcher.UIThread.Post(() => vm.SetSynopsis(details?.Synopsis));
-                }
-                catch { Avalonia.Threading.Dispatcher.UIThread.Post(() => vm.SetSynopsis(null)); }
-            });
-        }
-        else vm.SetSynopsis(null);
+            MalId = malId, Title = title, Episodes = episodes, Status = status, Year = year,
+            Images = new() { Jpg = new() { LargeImageUrl = posterUrl } },
+        }, pageUrl: pageUrl);
 
-        await dialog.ShowDialog(owner);
+    /// <summary>A show from Seasonal: its page when it's in the library, else what it is and the way to add it.</summary>
+    public async Task OpenShowAsync(Sentrychan.Core.Models.Api.AnimeResult show)
+    {
+        if (show.MalId > 0 && _allSeries.FirstOrDefault(s => s.MalId == show.MalId) is { } mine) await OpenSeriesDetailsAsync(mine, onSeason: true);
+        else await AddShowAsync(show, show.IsAdult);
+    }
+
+    /// <summary>
+    /// Shows a show and lets it be added. True when it's in the library afterwards. One that couldn't be
+    /// identified goes to the search with its name, so the right one is picked instead of guessed.
+    /// </summary>
+    public async Task<bool> AddShowAsync(Sentrychan.Core.Models.Api.AnimeResult show, bool isPrivate = false, string pageUrl = "")
+    {
+        if (GetMainWindow() is not { } owner || _seriesService == null) return false;
+        if (show.MalId <= 0 && show.Relations.Count == 0 && show.Aired == null)
+        {
+            // Private releases are in no database worth searching: they get an entry of the user's own.
+            if (!isPrivate || _dbContextFactory == null) { await OpenAddSeriesAsync(show.Title); return false; }
+            await using var db = await _dbContextFactory.CreateDbContextAsync();
+            var own = await Sentrychan.Core.Library.OwnTorrents.CreateEntryAsync(db, show.Title, isFilm: false, isPrivate: true);
+            if (string.IsNullOrEmpty(own.PosterPath)) { own.PosterPath = show.LargeImageUrl; await db.SaveChangesAsync(); }
+            AddSeriesToLibrary(own);
+            return true;
+        }
+
+        var vm = new AnimePreviewViewModel(show, _seriesService, _dbContextFactory, _allSeries, isPrivate, pageUrl);
+        if (_apiService != null) _ = vm.LoadAsync(_apiService);
+        await new Sentrychan.UI.Views.Dialogs.AnimePreviewDialog(vm).ShowDialog(owner);
+        if (vm.Added != null) AddSeriesToLibrary(vm.Added);
+        return vm.InLibrary;
     }
 
     // Full, unfiltered library — the source of truth that search filters against.

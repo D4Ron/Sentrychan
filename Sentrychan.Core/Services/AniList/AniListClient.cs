@@ -43,6 +43,12 @@ public sealed class AniListClient
     private DateTime _notBefore = DateTime.MinValue;
     private int _waitingInFront;
 
+    // Background work leaves this many of a minute's requests free. It used to take them all, so a page
+    // opened while the show list was being topped up waited up to a minute for the limit to reset.
+    private const int KeptForForeground = 8;
+    private readonly Queue<DateTime> _sent = new();
+    private int _perMinute = 30;
+
     public AniListClient(ILogger<AniListClient> log, HttpMessageHandler? handler = null)
     {
         _log = log;
@@ -68,7 +74,13 @@ public sealed class AniListClient
                     await Task.Delay(250, ct);
 
                 await _gate.WaitAsync(ct);
-                if (background && Volatile.Read(ref _waitingInFront) > 0) { _gate.Release(); continue; }
+                if (background && (Volatile.Read(ref _waitingInFront) > 0 || !HasRoomForBackground()))
+                {
+                    _gate.Release();
+                    await Task.Delay(500, ct);
+                    attempt--;
+                    continue;
+                }
                 try
                 {
                     var wait = _notBefore - DateTime.UtcNow;
@@ -90,13 +102,22 @@ public sealed class AniListClient
         }
     }
 
+    private bool HasRoomForBackground()
+    {
+        while (_sent.TryPeek(out var first) && DateTime.UtcNow - first > TimeSpan.FromMinutes(1)) _sent.Dequeue();
+        return _sent.Count < Math.Max(5, _perMinute - KeptForForeground);
+    }
+
     private async Task<JsonNode?> SendAsync(string query, object? variables, CancellationToken ct)
     {
+        _sent.Enqueue(DateTime.UtcNow);
+        if (_sent.Count > 200) _sent.Dequeue();
         var body = JsonSerializer.Serialize(new { query, variables });
         using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
         using var response = await _http.SendAsync(request, ct);
 
         _notBefore = DateTime.UtcNow + MinSpacing;
+        if (Header(response, "X-RateLimit-Limit") is > 0 and var perMinute) _perMinute = (int)perMinute;
         if (response.StatusCode == HttpStatusCode.TooManyRequests)
             throw new RateLimitedException(response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(60));
         // Out of requests for this minute: let the next one wait for the window to reset, not hit a 429.
@@ -181,6 +202,21 @@ public sealed class AniListClient
     public Task<List<AniListMedia>> SeasonAsync(int year, string season, int maxPages = 3, CancellationToken ct = default) =>
         PagesAsync("season: $season, seasonYear: $year, type: ANIME, sort: POPULARITY_DESC", ", $season: MediaSeason, $year: Int",
             new() { ["season"] = season.ToUpperInvariant(), ["year"] = year }, MediaFields, maxPages, false, ct);
+
+    /// <summary>One page of a season, 50 at a time, so the most popular shows can be drawn before the rest is here. Music videos are left out.</summary>
+    public async Task<(List<AniListMedia> Items, bool HasMore)> SeasonPageAsync(int year, string season, int page, CancellationToken ct = default)
+    {
+        var query = $"query ($page: Int, $season: MediaSeason, $year: Int) {{ Page(page: $page, perPage: 50) {{ pageInfo {{ hasNextPage }} " +
+                    $"media(season: $season, seasonYear: $year, type: ANIME, format_not: MUSIC, sort: POPULARITY_DESC) {{ {MediaFields} }} }} }}";
+        var data = await QueryAsync(query, new { page, season = season.ToUpperInvariant(), year }, false, ct);
+        var items = data?["Page"]?["media"]?.Deserialize<List<AniListMedia>>(Json) ?? [];
+        return (items, items.Count > 0 && data?["Page"]?["pageInfo"]?["hasNextPage"]?.GetValue<bool>() == true);
+    }
+
+    /// <summary>Shows on air that began before a day: the ones that run on from earlier seasons, most popular first.</summary>
+    public Task<List<AniListMedia>> RunningSinceBeforeAsync(DateTime day, CancellationToken ct = default) =>
+        PagesAsync("type: ANIME, status: RELEASING, startDate_lesser: $before, format_in: [TV, TV_SHORT, ONA], sort: POPULARITY_DESC", ", $before: FuzzyDateInt",
+            new() { ["before"] = int.Parse(day.ToString("yyyyMMdd")) }, MediaFields, 1, false, ct);
 
     /// <summary>Episodes airing between two moments, in airing order.</summary>
     public async Task<List<AniListAiringSchedule>> AiringBetweenAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken ct = default)

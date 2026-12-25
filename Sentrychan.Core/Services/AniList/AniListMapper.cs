@@ -43,6 +43,11 @@ public static partial class AniListMapper
             Studios = (m.Studios?.Nodes ?? []).Where(s => s.Name != null).Select(s => new AnimeTag { Name = s.Name! }).ToList(),
             Aired = new AnimeAired { From = Iso(m.StartDate), To = Iso(m.EndDate) },
             Broadcast = Broadcast(m.NextAiringEpisode),
+            NextEpisode = m.NextAiringEpisode?.Episode,
+            NextEpisodeAt = m.NextAiringEpisode is { } next ? DateTimeOffset.FromUnixTimeSeconds(next.AiringAt) : null,
+            IsShort = m.Format == "TV_SHORT",
+            StartMonthKnown = m.StartDate?.Month != null,
+            StartDayKnown = m.StartDate?.Day != null,
             Relations = Relations(m, relationMal),
         };
     }

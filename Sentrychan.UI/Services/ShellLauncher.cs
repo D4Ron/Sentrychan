@@ -32,6 +32,17 @@ public static class ShellLauncher
         else OpenFolder(Path.GetDirectoryName(file));
     }
 
+    /// <summary>
+    /// A web address in the browser. Nothing else: links come from feeds and other people, and the
+    /// shell would as gladly start a program.
+    /// </summary>
+    public static void OpenLink(string? address)
+    {
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return;
+        try { using var _ = Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
+        catch { /* no browser */ }
+    }
+
     private static void Run(string program, params string[] args)
     {
         try

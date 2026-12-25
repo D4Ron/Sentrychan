@@ -917,12 +917,7 @@ public partial class MainWindowViewModel
     {
         if (SeasonalVm == null && _apiService != null && _dbContextFactory != null)
         {
-            var picker = App.Services?.GetService(typeof(IDownloadPickerService)) as IDownloadPickerService;
-            SeasonalVm = new SeasonalViewModel(_apiService, _seriesService, this, async anime =>
-            {
-                var series = new Series { MalId = anime.MalId, Title = anime.Title, PosterPath = anime.LargeImageUrl, TotalEpisodes = anime.Episodes, AiringStatus = Sentrychan.Core.Services.AiringStatusNormalizer.Normalize(anime.Status) };
-                await OpenSeriesDetailsAsync(series);
-            });
+            SeasonalVm = new SeasonalViewModel(_apiService, _seriesService, OpenShowAsync, () => IsSecretMode);
         }
         SeasonalVm?.LoadCommand.Execute().Subscribe();
         SetCurrentView(AppView.Seasonal);

@@ -1,4 +1,4 @@
-﻿using ReactiveUI;
+using ReactiveUI;
 using Sentrychan.Core.Models.Api;
 using Sentrychan.Core.Interfaces;
 using System;
@@ -7,9 +7,9 @@ using System.Threading.Tasks;
 
 namespace Sentrychan.UI.ViewModels;
 
+/// <summary>A release on the Latest page, as a card of its show.</summary>
 public class SeasonalAnimeVm : ViewModelBase
 {
-    private readonly ISeriesService _seriesService;
     private readonly MainWindowViewModel _mainWindowVm;
     private readonly AnimeResult _anime;
 
@@ -41,7 +41,6 @@ public class SeasonalAnimeVm : ViewModelBase
     public SeasonalAnimeVm(AnimeResult anime, ISeriesService seriesService, MainWindowViewModel mainWindowVm, Action<AnimeResult> onOpenDetails, bool isInLibrary = false, bool isCensored = false, Func<Task>? onDownload = null, Func<Task>? onShowDetails = null)
     {
         _anime = anime;
-        _seriesService = seriesService;
         _mainWindowVm = mainWindowVm;
         _isInLibrary = isInLibrary;
         IsCensored = isCensored;
@@ -64,47 +63,8 @@ public class SeasonalAnimeVm : ViewModelBase
         IsAdding = true;
         try
         {
-            // Prompt for current episode
-            int startEpisode = 0;
-            if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop && desktop.MainWindow != null)
-            {
-                var dialog = new Sentrychan.UI.Views.Dialogs.EpisodePickerDialog();
-                var result = await dialog.ShowDialog<int>(desktop.MainWindow);
-                if (result == -1) 
-                {
-                    IsAdding = false;
-                    return; // Cancelled
-                }
-                startEpisode = result;
-            }
-
-            var series = new Sentrychan.Core.Models.Series
-            {
-                MalId = _anime.MalId,
-                Title = _anime.Title,
-                OriginalTitle = _anime.TitleJapanese ?? _anime.Title,
-                LastEpisodeNumber = startEpisode,
-                AddedAt = DateTime.UtcNow,
-                AiringStatus = Sentrychan.Core.Services.AiringStatusNormalizer.Normalize(_anime.Status),
-                TotalEpisodes = _anime.Episodes,
-                IsCensored = IsCensored
-            };
-
-            var addedSeries = await _seriesService.AddAsync(series, _anime.LargeImageUrl);
-            if (addedSeries != null)
-            {
-                IsInLibrary = true;
-                _mainWindowVm.AddSeriesToLibrary(addedSeries);
-            }
+            if (await _mainWindowVm.AddShowAsync(_anime, IsCensored)) IsInLibrary = true;
         }
-        catch (Exception ex)
-        {
-            // Log or show error
-            Console.WriteLine($"[SeasonalAnimeVm] Error adding anime: {ex.Message}");
-        }
-        finally
-        {
-            IsAdding = false;
-        }
+        finally { IsAdding = false; }
     }
 }

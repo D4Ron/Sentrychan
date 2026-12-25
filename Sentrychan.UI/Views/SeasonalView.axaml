@@ -2,28 +2,85 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Sentrychan.UI.ViewModels"
              xmlns:controls="using:Sentrychan.UI.Controls"
-             x:Class="Sentrychan.UI.Views.SeasonalView" x:DataType="vm:SeasonalViewModel">
-    <Grid Margin="24,6,14,0" RowDefinitions="Auto,*" RowSpacing="14">
-        <WrapPanel ItemSpacing="8" LineSpacing="8">
-            <ComboBox ItemsSource="{Binding SeasonOptions}" SelectedItem="{Binding SelectedSeason}" Width="120"/>
-            <ComboBox ItemsSource="{Binding YearOptions}" SelectedItem="{Binding SelectedYear}" Width="100"/>
-            <Button Content="Show" Command="{Binding LoadCommand}" Classes="accent" Margin="0,0,16,0"/>
-            <ListBox Classes="tabs" ItemsSource="{Binding DayOptions}" SelectedItem="{Binding SelectedDay}"/>
-        </WrapPanel>
-        <Panel Grid.Row="1">
+             x:Class="Sentrychan.UI.Views.SeasonalView" x:DataType="vm:SeasonalViewModel" x:Name="Page">
+    <Grid Margin="24,6,14,0" RowDefinitions="Auto,Auto,*" RowSpacing="12">
+        <!-- Which season this is, before anything else -->
+        <Border Classes="panel" Padding="16,12">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                <Button Classes="ghost" Command="{Binding PreviousCommand}" VerticalAlignment="Center" ToolTip.Tip="The season before">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <PathIcon Data="{StaticResource ChevronRight}" Width="11" Height="11" RenderTransform="rotate(180deg)"/>
+                        <TextBlock Text="{Binding PreviousText}"/>
+                    </StackPanel>
+                </Button>
+                <WrapPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" ItemSpacing="12" LineSpacing="4">
+                    <TextBlock Classes="h1" Text="{Binding SeasonTitle}" FontSize="26" VerticalAlignment="Center"/>
+                    <Border Classes="chip" Classes.good="{Binding IsNow}" VerticalAlignment="Center"><TextBlock Text="{Binding SeasonWhen}"/></Border>
+                    <TextBlock Classes="hint" Text="{Binding SeasonMonths}" VerticalAlignment="Center"/>
+                    <Button Classes="accent small" Content="Back to now" Command="{Binding NowCommand}" IsVisible="{Binding !IsNow}" VerticalAlignment="Center"/>
+                </WrapPanel>
+                <Button Grid.Column="2" Classes="ghost" Command="{Binding NextCommand}" VerticalAlignment="Center" ToolTip.Tip="The season after">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="{Binding NextText}"/>
+                        <PathIcon Data="{StaticResource ChevronRight}" Width="11" Height="11"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+
+        <StackPanel Grid.Row="1" Spacing="8">
+            <WrapPanel ItemSpacing="8" LineSpacing="8">
+                <ListBox Classes="tabs" ItemsSource="{Binding Piles}" SelectedItem="{Binding Pile}">
+                    <ListBox.ItemTemplate><DataTemplate x:DataType="vm:SeasonPile"><TextBlock Text="{Binding Label}"/></DataTemplate></ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Classes="hint" Text="Updating…" VerticalAlignment="Center" IsVisible="{Binding IsUpdating}"/>
+            </WrapPanel>
+            <WrapPanel ItemSpacing="8" LineSpacing="8">
+                <TextBox Text="{Binding Find}" Watermark="Find a show" Width="200"/>
+                <ComboBox ItemsSource="{Binding Days}" SelectedItem="{Binding Day}" Width="170"/>
+                <ComboBox ItemsSource="{Binding Genres}" SelectedItem="{Binding Genre}" Width="150"/>
+                <ComboBox ItemsSource="{Binding Sorts}" SelectedItem="{Binding Sort}" Width="150"/>
+                <ComboBox ItemsSource="{Binding SeasonNames}" SelectedItem="{Binding SelectedSeasonName}" Width="115" ToolTip.Tip="Jump to a season"/>
+                <ComboBox ItemsSource="{Binding Years}" SelectedItem="{Binding SelectedYear}" Width="95" ToolTip.Tip="Jump to a year"/>
+                <Button Classes="ghost" Command="{Binding RefreshCommand}" ToolTip.Tip="Ask for the list again"><PathIcon Data="{StaticResource RefreshRegular}" Width="14" Height="14"/></Button>
+            </WrapPanel>
+        </StackPanel>
+
+        <Panel Grid.Row="2">
             <controls:SentryState IsVisible="{Binding IsLoading}" Pose="Search" Title="Looking up the season…"/>
-            <controls:SentryState Pose="Error" Title="Nothing here." Text="{Binding StatusMessage}" ActionText="Try again" Command="{Binding LoadCommand}">
-                <controls:SentryState.IsVisible>
-                    <MultiBinding Converter="{x:Static BoolConverters.And}">
-                        <Binding Path="!IsLoading"/>
-                        <Binding Path="!AnimeList.Count"/>
-                    </MultiBinding>
-                </controls:SentryState.IsVisible>
-            </controls:SentryState>
-            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-                <ItemsControl ItemsSource="{Binding AnimeList}">
+            <controls:SentryState IsVisible="{Binding IsEmpty}" Pose="Idle" Title="{Binding EmptyTitle}" Text="{Binding EmptyText}" ActionText="{Binding EmptyAction}" Command="{Binding EmptyCommand}"/>
+            <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" ScrollChanged="OnScrolled">
+                <ItemsControl ItemsSource="{Binding Shown}" Margin="0,2,0,20">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SeasonalAnimeVm"><controls:AnimeTile/></DataTemplate></ItemsControl.ItemTemplate>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SeasonShowVm">
+                            <Border Classes="tile" Width="172" Margin="0,0,16,18">
+                                <StackPanel>
+                                    <Button Classes="poster" Command="{Binding #Page.((vm:SeasonalViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding Title}">
+                                        <Panel Width="168" Height="236" ClipToBounds="True">
+                                            <Panel Background="{DynamicResource CardHoverBackgroundBrush}"><controls:Halftone Fill="{DynamicResource HalftoneBrush}"/></Panel>
+                                            <controls:AsyncImage Url="{Binding PosterUrl}" DecodeWidth="340" Stretch="UniformToFill"/>
+                                            <Border Classes="count" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,-2,0" IsVisible="{Binding Badge, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                                <TextBlock Text="{Binding Badge}"/>
+                                            </Border>
+                                            <Border Background="{DynamicResource BarBrush}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Padding="8,3" IsVisible="{Binding AirLine, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                <TextBlock Text="{Binding AirLine}" FontSize="12" FontWeight="ExtraBold" Foreground="{DynamicResource BarTextBrush}"/>
+                                            </Border>
+                                        </Panel>
+                                    </Button>
+                                    <StackPanel Margin="10,8,10,10" Spacing="6">
+                                        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Bold" TextWrapping="Wrap" Height="38" MaxLines="2" LineHeight="19" TextTrimming="CharacterEllipsis"/>
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                            <TextBlock Classes="hint" Text="{Binding Facts}" MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Grid.Column="1" Classes="pixel" Text="{Binding Score}" FontSize="12.5" IsVisible="{Binding HasScore}" ToolTip.Tip="Average rating"/>
+                                        </Grid>
+                                        <Button Classes="ghost small" Content="{Binding ActionText}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                                Command="{Binding #Page.((vm:SeasonalViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </ScrollViewer>
         </Panel>

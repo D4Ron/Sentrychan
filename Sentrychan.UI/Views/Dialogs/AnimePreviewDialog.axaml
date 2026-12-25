@@ -4,37 +4,57 @@
         xmlns:controls="using:Sentrychan.UI.Controls"
         x:Class="Sentrychan.UI.Views.Dialogs.AnimePreviewDialog"
         x:DataType="vm:AnimePreviewViewModel"
-        Title="Anime"
-        Width="540">
-
-    <Grid RowDefinitions="Auto,Auto" Margin="22">
-        <Grid Grid.Row="0" ColumnDefinitions="Auto,*" ColumnSpacing="18">
-            <Border Grid.Column="0" Width="140" Height="196" CornerRadius="4" ClipToBounds="True"
-                    VerticalAlignment="Top" Background="{DynamicResource SurfaceBackgroundBrush}">
-                <controls:AsyncImage Url="{Binding PosterUrl}" Stretch="UniformToFill"/>
+        Title="About this show"
+        Width="640">
+    <StackPanel Margin="22" Spacing="16">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="18">
+            <Border Classes="tile" Width="160" Height="226" ClipToBounds="True" VerticalAlignment="Top">
+                <Panel>
+                    <controls:Halftone Fill="{DynamicResource HalftoneBrush}"/>
+                    <controls:AsyncImage Url="{Binding PosterUrl}" DecodeWidth="320" Stretch="UniformToFill"/>
+                </Panel>
             </Border>
             <StackPanel Grid.Column="1" Spacing="8">
-                <TextBlock Text="{Binding Title}" Classes="h2" FontSize="18" TextWrapping="Wrap"/>
-                <TextBlock Text="{Binding MetaLine}" FontSize="12"
-                           Foreground="{DynamicResource AccentLightBrush}"/>
-                <ScrollViewer MaxHeight="180">
-                    <TextBlock Text="{Binding Synopsis}" FontSize="12.5" TextWrapping="Wrap"
-                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <TextBlock Text="{Binding Title}" Classes="h2" FontSize="19" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding OtherTitle}" Classes="hint" TextWrapping="Wrap" IsVisible="{Binding OtherTitle, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                <TextBlock Text="{Binding AirLine}" FontWeight="ExtraBold" Foreground="{DynamicResource AccentLightBrush}"
+                           IsVisible="{Binding AirLine, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                <ItemsControl ItemsSource="{Binding Facts}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="5" LineSpacing="5"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><Border Classes="chip"><TextBlock Text="{Binding}"/></Border></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ScrollViewer MaxHeight="150">
+                    <TextBlock Text="{Binding Synopsis}" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,12,0"/>
                 </ScrollViewer>
             </StackPanel>
         </Grid>
 
-        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,18,0,0">
-            <Button Grid.Column="0" Content="Open source" Classes="ghost"
-                    Command="{Binding OpenPageCommand}" IsVisible="{Binding HasPage}"/>
-            <Button Grid.Column="2" Content="Close" Classes="ghost" Margin="0,0,8,0"
-                    Command="{Binding CloseCommand}"/>
-            <Button Grid.Column="3" Content="Add to Library" Classes="accent"
-                    Command="{Binding AddCommand}" IsVisible="{Binding !InLibrary}"/>
-            <Border Grid.Column="3" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="4"
-                    Padding="12,7" IsVisible="{Binding InLibrary}">
-                <TextBlock Text="In library" Foreground="{DynamicResource AccentLightBrush}" FontSize="12" FontWeight="SemiBold"/>
-            </Border>
+        <TextBlock Classes="hint" Text="{Binding JoinsText}" TextWrapping="Wrap" IsVisible="{Binding JoinsText, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+        <TextBlock Classes="hint warn" TextWrapping="Wrap" IsVisible="{Binding IsUnlinked}"
+                   Text="This one is so new that the library can't follow it yet. Try again nearer its start."/>
+
+        <Border Classes="panel" Padding="16,12" IsVisible="{Binding CanAdd}">
+            <StackPanel Spacing="6">
+                <StackPanel Spacing="2" IsVisible="{Binding AsksWhere}">
+                    <TextBlock Classes="label" Text="Where are you in it?"/>
+                    <RadioButton GroupName="where" Content="{Binding FromStartText}" IsChecked="{Binding FromStart}"/>
+                    <RadioButton GroupName="where" Content="{Binding NewOnlyText}" IsChecked="{Binding NewOnly}" IsVisible="{Binding CanTakeNewOnly}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <RadioButton GroupName="where" Content="I've watched up to episode" IsChecked="{Binding Watched}"/>
+                        <NumericUpDown Value="{Binding WatchedUpTo}" Minimum="1" Maximum="{Binding MostWatched}" FormatString="0" Width="120" IsEnabled="{Binding Watched}"/>
+                    </StackPanel>
+                </StackPanel>
+                <CheckBox Content="Download new episodes without asking me" IsChecked="{Binding WithoutAsking}" IsVisible="{Binding !IsOver}"/>
+                <TextBlock Classes="hint" Text="{Binding StartHint}" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+
+        <TextBlock Classes="hint bad" Text="{Binding Problem}" TextWrapping="Wrap" IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+            <Button Content="Open its page" Classes="ghost" Command="{Binding OpenPageCommand}" IsVisible="{Binding HasPage}"/>
+            <Button Grid.Column="2" Content="Close" Classes="ghost" Command="{Binding CloseCommand}"/>
+            <Button Grid.Column="3" Content="Add to library" Classes="accent" Command="{Binding AddCommand}" IsVisible="{Binding CanAdd}"/>
+            <Border Grid.Column="3" Classes="chip good" VerticalAlignment="Center" IsVisible="{Binding InLibrary}"><TextBlock Text="In your library"/></Border>
         </Grid>
-    </Grid>
+    </StackPanel>
 </controls:AppDialog>

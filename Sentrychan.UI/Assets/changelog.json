@@ -1,8 +1,11 @@
 [
   {
     "id": "2026-12-25c",
-    "title": "A quick clean for Downloads",
+    "title": "A better Seasonal page, and a quick clean",
     "changes": [
+      "Seasonal says which season it is, how far in, and what comes before and after. It opens at once from what it knows and fills in the rest, and the list is sorted into new shows, returning ones, films and specials, and shows still running from before.",
+      "Air times are in your own time, with the number of the next episode. A date that isn't known yet says so.",
+      "Adding a show from Seasonal, Latest or Airing Today first shows you which show it is, and asks where you are in it in plain words: from episode 1, only what comes next, or watched up to an episode. It's saved with all its names, so the feeds recognise it.",
       "Downloads has a Quick clean button. It removes the records you don't need any more: finished over a month ago, failed over a week ago, listed twice, or whose file is gone. It tells you how many of each first, and never touches a file or anything still downloading.",
       "Delete all records asks whether to keep the downloads that aren't finished, instead of always cancelling them.",
       "Deleting the record of an episode you already had no longer lets the feeds download it again."

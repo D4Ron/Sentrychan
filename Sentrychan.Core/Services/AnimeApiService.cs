@@ -16,7 +16,7 @@ namespace Sentrychan.Core.Services;
 /// Jikan (MyAnimeList) behind it for when AniList can't answer. Characters and a MyAnimeList user's
 /// list only exist on Jikan.
 /// </summary>
-public class AnimeApiService : IAnimeApiService
+public partial class AnimeApiService : IAnimeApiService
 {
     private readonly IJikanApi _jikan;
     private readonly AniList.AniListShows? _aniList;
@@ -39,9 +39,11 @@ public class AnimeApiService : IAnimeApiService
         IDbContextFactory<AppDbContext> dbFactory,
         IHttpClientFactory httpClientFactory,
         ILogger<AnimeApiService> logger,
-        AniList.AniListShows? aniList = null)
+        AniList.AniListShows? aniList = null,
+        AniList.AniListCatalog? catalog = null)
     {
         _jikan = jikan;
+        _catalog = catalog;
         _aniList = aniList;
         _memoryCache = memoryCache;
         _dbFactory = dbFactory;
@@ -182,7 +184,7 @@ public class AnimeApiService : IAnimeApiService
         int malId, CancellationToken ct = default)
     {
         if (malId <= 0) return null; // an entry of the user's own; nobody online knows it
-        var aniListKey = $"al_anime2_{malId}";
+        var aniListKey = $"al_anime3_{malId}";
         if (_memoryCache.TryGetValue(aniListKey, out AnimeResult? fresh) && fresh != null)
             return fresh;
         if (await GetFromPersistentCacheAsync<AnimeResult>(aniListKey, ct) is { } stored)
