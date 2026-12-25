@@ -187,8 +187,7 @@ public sealed class VideoPlayerViewModel : ViewModelBase, IDisposable
         {
             (libVlc, player) = await Task.Run(() =>
             {
-                var extra = Environment.GetEnvironmentVariable("SENTRYCHAN_VLC_ARGS")?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
-                var lib = new LibVLC(["--no-video-title-show", "--quiet", .. extra]);
+                var lib = new LibVLC("--no-video-title-show", "--quiet");
                 if (Environment.GetEnvironmentVariable("SENTRYCHAN_VLC_LOG") is { Length: > 0 } vlcLog) lib.SetLogFile(vlcLog);
                 return (lib, new MediaPlayer(lib) { EnableHardwareDecoding = true });
             });

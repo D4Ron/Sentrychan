@@ -195,16 +195,22 @@ jobs:
         run: |
           data="$HOME/Library/Application Support/$PACK_TITLE"
           python3 packaging/test/make_video.py "$HOME/test video.y4m"
-          open -a "/Applications/$PACK_TITLE.app" --args --play "$HOME/test video.y4m"
-          sleep 40
+          # These machines have no graphics card for OpenGL, which VLC insists on: see software_gl.c.
+          clang -dynamiclib -framework OpenGL packaging/test/software_gl.c -o "$HOME/software_gl.dylib"
+          exe=$(/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" "/Applications/$PACK_TITLE.app/Contents/Info.plist")
+          DYLD_INSERT_LIBRARIES="$HOME/software_gl.dylib" SENTRYCHAN_VLC_LOG="$PWD/started/vlc.log" \
+            "/Applications/$PACK_TITLE.app/Contents/MacOS/$exe" --play "$HOME/test video.y4m" > started/console.txt 2>&1 &
+          for i in $(seq 60); do sleep 2; grep -qs "\[Player\] After 8 s" "$data"/logs/*.log && break; done
           screencapture -x started/playing-1.png
-          sleep 5
+          sleep 3
           screencapture -x started/playing-2.png
           alive=no; pgrep -f "$PACK_TITLE.app/Contents/MacOS" >/dev/null && alive=yes
           mkdir -p started/logs-playing && cp -R "$data/logs/" started/logs-playing/ || true
           cp "$HOME"/Library/Logs/DiagnosticReports/Sentrychan* started/ 2>/dev/null || true
           pkill -f "$PACK_TITLE.app/Contents/MacOS" || true
           test $alive = yes || { echo "the app went down while playing"; exit 1; }
+          grep -h "\[Player\] After 8 s" "$data"/logs/*.log || { echo "it never got to playing"; exit 1; }
+          grep -qhE "After 8 s.* [1-9][0-9]* pictures shown" "$data"/logs/*.log || { echo "no picture reached the screen"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         if: always() && startsWith(matrix.rid, 'osx')
