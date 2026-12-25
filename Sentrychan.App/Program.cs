@@ -232,6 +232,7 @@ public static class Program
                 services.AddSingleton<IFillGapsService, FillGapsService>();
                 services.AddSingleton<EpisodeRepairService>();
                 services.AddSingleton<Sentrychan.Core.Library.LibraryTidyService>();
+                services.AddSingleton<Sentrychan.Core.Cleanup.CleanupService>();
                 services.AddSingleton<Sentrychan.Core.Sources.SourcesTransferService>();
                 services.AddSingleton<Sentrychan.Core.Sources.SourcesChecker>();
                 services.AddSingleton(sp => new SeasonFamilyService(

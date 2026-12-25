@@ -16,7 +16,7 @@ namespace Sentrychan.UI.Services;
 /// </summary>
 public static class SecretPin
 {
-    private const string ConfigKey = "UiLockHash";
+    public const string ConfigKey = "UiLockHash";
     private const int Iterations = 200_000;
 
     private static AppDbContext? Db() =>

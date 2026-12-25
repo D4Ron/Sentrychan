@@ -219,6 +219,9 @@ public class UnmatchedResolverViewModel : ViewModelBase
                 foreach (var s in allSeries) LibrarySeries.Add(s);
             });
 
+            // Files moved or deleted by hand would otherwise sit here for good.
+            await Sentrychan.Core.Cleanup.CleanupService.ForgetMissingFilesAsync(db, ct);
+
             // Load unresolved unmatched files
             var unmatched = await db.UnmatchedFiles
                 .AsNoTracking()

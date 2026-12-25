@@ -1344,7 +1344,10 @@ public class SettingsViewModel : ViewModelBase
             db.WatchHistory.RemoveRange(db.WatchHistory);
             db.TitleAliases.RemoveRange(db.TitleAliases);
             db.DownloadJobs.RemoveRange(db.DownloadJobs);
-            db.AppConfigs.RemoveRange(db.AppConfigs);
+            // Without these the vault would open as a new, empty one in the default place, and unlock
+            // with the built-in code. Neither is part of the library.
+            string[] keep = [Sentrychan.Core.Vault.VaultService.RootConfigKey, Services.SecretPin.ConfigKey, Sentrychan.Core.Services.PreviewLibraryImport.AnsweredKey];
+            db.AppConfigs.RemoveRange(db.AppConfigs.Where(c => !keep.Contains(c.Key)));
             db.ApiCaches.RemoveRange(db.ApiCaches);
 
             db.Series.RemoveRange(db.Series);
