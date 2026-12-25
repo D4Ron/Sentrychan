@@ -183,7 +183,8 @@ jobs:
           cp -R "$data/logs" started/ || true
           cp "$HOME"/Desktop/Sentrychan*.zip started/ || true
           cp "$HOME"/Library/Logs/DiagnosticReports/Sentrychan* started/ 2>/dev/null || true
-          pkill -f "$PACK_TITLE.app/Contents/MacOS" || true
+          pkill -9 -f "$PACK_TITLE.app/Contents/MacOS" || true
+          sleep 2
           find started -type f
           if grep -rE '\[(ERR|FTL)\]' started/logs --include='*.log'; then echo "::warning::errors in the log of the first start"; fi
           test $alive = yes || { echo "the app isn't running a minute after it was opened"; exit 1; }
@@ -193,11 +194,9 @@ jobs:
         if: startsWith(matrix.rid, 'osx')
         run: |
           data="$HOME/Library/Application Support/$PACK_TITLE"
-          which ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg
-          ffmpeg -loglevel error -f lavfi -i testsrc=size=1280x720:rate=24 -f lavfi -i sine=frequency=440 \
-            -t 120 -pix_fmt yuv420p -c:v libx264 -c:a aac "$HOME/test video.mp4"
-          open -a "/Applications/$PACK_TITLE.app" --args --play "$HOME/test video.mp4"
-          sleep 35
+          python3 packaging/test/make_video.py "$HOME/test video.y4m"
+          open -a "/Applications/$PACK_TITLE.app" --args --play "$HOME/test video.y4m"
+          sleep 40
           screencapture -x started/playing-1.png
           sleep 5
           screencapture -x started/playing-2.png
