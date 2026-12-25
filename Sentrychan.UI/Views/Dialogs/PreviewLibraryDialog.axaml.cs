@@ -29,7 +29,7 @@ public partial class PreviewLibraryDialog : AppDialog
         (PreviewHolds.Text, PreviewUsed.Text) = Describe(preview);
         (OwnHolds.Text, OwnUsed.Text) = Describe(own);
         if (own.IsEmpty) OwnUsed.Text = "";
-        if (InstanceGuard.PausedForOtherInstance) ShowNotice(ClosePreviewFirst);
+        if (InstanceGuard.OtherInstance) ShowNotice(ClosePreviewFirst);
     }
 
     private static (string Holds, string Used) Describe(PreviewLibraryImport.Library l)

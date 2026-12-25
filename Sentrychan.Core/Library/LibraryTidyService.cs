@@ -72,7 +72,7 @@ public sealed class LibraryTidyService
             TidyPlanner.MatcherPlacement(_resolver));
 
         var plan = await Task.Run(() => planner.Build(library, series.Select(TidySeries.From).ToList()), ct);
-        if (InstanceGuard.PausedForOtherInstance)
+        if (InstanceGuard.Paused)
             plan.Notes.Insert(0, InstanceGuard.PausedMessage + " Tidying is off here too.");
         return plan;
     }
@@ -80,7 +80,7 @@ public sealed class LibraryTidyService
     public async Task<TidyResult> ApplyAsync(TidyPlan plan, CancellationToken ct = default)
     {
         // The other app files downloads into this same library; moving files under it isn't safe.
-        if (InstanceGuard.PausedForOtherInstance)
+        if (InstanceGuard.Paused)
             throw new InvalidOperationException(InstanceGuard.PausedMessage);
 
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
@@ -96,7 +96,7 @@ public sealed class LibraryTidyService
     /// <summary>Reverses the newest tidy that hasn't been undone. Null when there's nothing to undo.</summary>
     public async Task<TidyResult?> UndoLastAsync(CancellationToken ct = default)
     {
-        if (InstanceGuard.PausedForOtherInstance)
+        if (InstanceGuard.Paused)
             throw new InvalidOperationException(InstanceGuard.PausedMessage);
 
         var journalPath = TidyExecutor.LatestUndoable(JournalDir);

@@ -133,14 +133,14 @@ public partial class MainWindowViewModel : ViewModelBase,
     /// <summary>Sidebar label. Used to be the hardcoded literal "Monitoring Active".</summary>
     public string MonitorStatusText =>
         IsMonitoring ? "Monitoring active"
-        : IsPausedForOtherInstance ? "Paused — other app running"
+        : IsPausedForOtherInstance ? (InstanceGuard.OtherInstance ? "Paused — other app running" : "Paused — pick a library first")
         : "Monitoring paused";
 
     /// <summary>
     /// The other flavour (stable or preview) was already running when this one started, so
     /// monitoring and downloads are paused here for the session. Shown as a banner.
     /// </summary>
-    public bool IsPausedForOtherInstance => InstanceGuard.PausedForOtherInstance;
+    public bool IsPausedForOtherInstance => InstanceGuard.Paused;
     public string OtherInstanceMessage => InstanceGuard.PausedMessage;
 
     // ── Background image ───────────────────────────────────────────

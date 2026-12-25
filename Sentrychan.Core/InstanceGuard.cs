@@ -16,19 +16,32 @@ public static class InstanceGuard
     public const string InstanceMutex        = @"Global\Sentrychan_SingleInstance";
     public const string PreviewInstanceMutex = @"Global\SentrychanPreview_SingleInstance";
 
-    /// <summary>True when an old Sentrychan Preview was running as this app started; see the class notes.</summary>
-    public static bool PausedForOtherInstance { get; private set; }
+    /// <summary>Monitoring, downloads and filing are off for this session; <see cref="PausedMessage"/> says why.</summary>
+    public static bool Paused => OtherInstance || LibraryChoice;
+
+    /// <summary>An old Sentrychan Preview was running as this app started; see the class notes.</summary>
+    public static bool OtherInstance { get; private set; }
+
+    /// <summary>
+    /// There are two libraries and nobody has said yet which one to go on with. The one that's open may
+    /// be months old: working on it would fetch episodes the other already has, into the same folders.
+    /// </summary>
+    public static bool LibraryChoice { get; private set; }
 
     /// <summary>What the banner (and anything refused because of the pause) tells the user.</summary>
-    public const string PausedMessage =
-        "Sentrychan Preview is still running, so monitoring and downloads are paused here and nothing " +
-        "downloads twice. Close it and restart Sentrychan to resume.";
+    public static string PausedMessage => LibraryChoice && !OtherInstance
+        ? "Monitoring and downloads wait until you've picked which library to go on with. Restart Sentrychan to be asked again."
+        : "Sentrychan Preview is still running, so monitoring and downloads are paused here and nothing " +
+          "downloads twice. Close it and restart Sentrychan to resume.";
 
     /// <summary>Called once at startup, after this app has taken its own instance mutex.</summary>
     public static void CheckOtherInstance()
     {
-        if (IsHeldElsewhere(PreviewInstanceMutex)) PausedForOtherInstance = true;
+        if (IsHeldElsewhere(PreviewInstanceMutex)) OtherInstance = true;
     }
+
+    /// <summary>Called once at startup, before anything works on the library.</summary>
+    public static void WaitForLibraryChoice(bool wait) => LibraryChoice = wait;
 
     /// <summary>
     /// Whether another process currently owns the named mutex. Merely existing isn't enough: on

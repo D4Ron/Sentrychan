@@ -173,7 +173,7 @@ public class DownloadQueueManager : IDisposable
             _logger.LogWarning("Enqueue ignored — empty download link for {Title}", seriesTitle);
             return EnqueueOutcome.Failed("no download link");
         }
-        if (InstanceGuard.PausedForOtherInstance)
+        if (InstanceGuard.Paused)
             return EnqueueOutcome.Failed(InstanceGuard.PausedMessage);
 
         // Looks at the library on disk, so it's done before taking the queue's turn.
@@ -264,7 +264,7 @@ public class DownloadQueueManager : IDisposable
     /// </summary>
     public async Task BalanceAsync(CancellationToken ct = default)
     {
-        if (InstanceGuard.PausedForOtherInstance) return;
+        if (InstanceGuard.Paused) return;
         await _gate.WaitAsync(ct);
         try { await BalanceLockedAsync(ct); }
         catch (Exception ex) when (ex is not OperationCanceledException) { _logger.LogError(ex, "Balancing the download queue failed"); }
@@ -479,7 +479,7 @@ public class DownloadQueueManager : IDisposable
                 await change(db);
                 await db.SaveChangesAsync(ct);
             }
-            if (!InstanceGuard.PausedForOtherInstance) await BalanceLockedAsync(ct);
+            if (!InstanceGuard.Paused) await BalanceLockedAsync(ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { _logger.LogError(ex, "Changing the download queue failed"); }
         finally { _gate.Release(); }
@@ -505,6 +505,13 @@ public class DownloadQueueManager : IDisposable
                 // Marked as running but never handed over (the app was closed in between): these sat in
                 // the list as "downloading" for good.
                 foreach (var lost in started.Where(j => TakesASlot(j) && j.TorrentHash == null)) lost.Status = JobStatus.Pending;
+                // Another program never says it gave up: what it hasn't delivered in a month counted as
+                // "downloading" for good, 58 of them in one library.
+                foreach (var gone in started.Where(j => !TakesASlot(j) && DateTime.UtcNow - j.CreatedAt > OtherProgramWait))
+                {
+                    gone.Status = JobStatus.Failed;
+                    gone.FailureReason = "Handed to another download program, and it never arrived.";
+                }
                 var running = started
                     .Where(j => TakesASlot(j) && j.TorrentHash != null).OrderBy(j => j.QueueOrder).ToList();
                 if (limit > 0) foreach (var extra in running.Skip(limit)) extra.Status = JobStatus.Pending;
@@ -553,6 +560,9 @@ public class DownloadQueueManager : IDisposable
         if (row?.Value is "0" or "") row.Value = DefaultMaxConcurrent.ToString();
         await db.SaveChangesAsync(ct);
     }
+
+    /// <summary>How long a download handed to another program may take before it's given up on.</summary>
+    internal static readonly TimeSpan OtherProgramWait = TimeSpan.FromDays(30);
 
     public void Dispose() => _timer?.Dispose();
 

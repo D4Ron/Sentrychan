@@ -154,6 +154,30 @@ public sealed class DownloadQueueTests : IDisposable
     }
 
     [Fact]
+    public async Task What_another_program_never_delivered_stops_counting_as_downloading()
+    {
+        await using (var db = _factory.CreateDbContext())
+        {
+            DownloadJob Job(string name, DownloadBackend by, int daysAgo) => new()
+            {
+                RssTitle = name, Backend = by, Status = JobStatus.Downloading, CreatedAt = DateTime.UtcNow.AddDays(-daysAgo), TorrentHash = name,
+            };
+            db.DownloadJobs.AddRange(Job("old", DownloadBackend.FDM, 40), Job("recent", DownloadBackend.FDM, 3), Job("ours", DownloadBackend.MonoTorrent, 40));
+            await db.SaveChangesAsync();
+        }
+        _engine.Torrents["ours"] = BackendState.Downloading;
+
+        await _queue.StartAsync();
+
+        await using var after = _factory.CreateDbContext();
+        var jobs = await after.DownloadJobs.ToDictionaryAsync(j => j.RssTitle);
+        Assert.Equal(JobStatus.Failed, jobs["old"].Status);
+        Assert.False(string.IsNullOrEmpty(jobs["old"].FailureReason));
+        Assert.Equal(JobStatus.Downloading, jobs["recent"].Status);
+        Assert.Equal(JobStatus.Downloading, jobs["ours"].Status);
+    }
+
+    [Fact]
     public async Task An_old_zero_nobody_chose_becomes_the_default_once()
     {
         Limit(0);

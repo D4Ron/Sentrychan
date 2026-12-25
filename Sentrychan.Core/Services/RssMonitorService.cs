@@ -26,7 +26,7 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
 
     // Monitoring is "on" only while the loop is alive AND not paused — by the user, or because
     // the other flavour of the app is running.
-    public bool IsMonitoring => _running && !_paused && !InstanceGuard.PausedForOtherInstance;
+    public bool IsMonitoring => _running && !_paused && !InstanceGuard.Paused;
 
     // Regex and normalization moved to IEpisodeNormalizer
     private readonly IEpisodeNormalizer _normalizer;
@@ -158,7 +158,7 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
     {
         // Covers manual checks too (the tray's Check Now, a single feed): a check enqueues downloads.
         // Not persisted like a user pause, so the user's own choice is intact for next time.
-        if (InstanceGuard.PausedForOtherInstance)
+        if (InstanceGuard.Paused)
         {
             _logger.LogInformation("RSS check skipped — {Reason}", InstanceGuard.PausedMessage);
             return;

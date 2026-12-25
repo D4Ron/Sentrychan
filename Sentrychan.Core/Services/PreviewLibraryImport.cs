@@ -69,6 +69,35 @@ public static class PreviewLibraryImport
         catch (SqliteException) { return null; }
     }
 
+    /// <summary>
+    /// A preview library is there and this app hasn't been told what to do about it. Call at startup,
+    /// before anything opens the database.
+    /// </summary>
+    public static bool IsUnanswered(string previewDir, string dataDir)
+    {
+        // A library that was already brought over once is never up for replacement again.
+        if (IsStaged(dataDir) || Directory.Exists(dataDir) && Directory.EnumerateDirectories(dataDir, BackupPrefix + "*").Any()) return false;
+        if (Peek(previewDir) is null or { IsEmpty: true }) return false;
+
+        var own = Path.Combine(dataDir, DatabaseName);
+        if (!File.Exists(own)) return true;
+        try
+        {
+            // Not Peek's "immutable": that skips the -wal, and an app that was killed leaves its answer there.
+            using var conn = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = own, Mode = SqliteOpenMode.ReadWrite, Pooling = false,
+            }.ToString());
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT COUNT(*) FROM AppConfigs WHERE Key = $k";
+            cmd.Parameters.AddWithValue("$k", AnsweredKey);
+            return Convert.ToInt32(cmd.ExecuteScalar()) == 0;
+        }
+        // Unreadable: leave it alone. Startup says what's wrong with it.
+        catch (SqliteException) { return false; }
+    }
+
     /// <summary>Whether a staged copy is waiting for the next startup.</summary>
     public static bool IsStaged(string dataDir) => Directory.Exists(Path.Combine(dataDir, StagingName));
 

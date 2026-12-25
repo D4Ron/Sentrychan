@@ -90,6 +90,29 @@ public static class Program
         }
         catch (Exception ex) { LogCrash("Applying the library from Sentrychan Preview", ex); }
 
+        // Two libraries and no answer yet: monitoring, downloads and filing wait. They used to start on
+        // whichever was open while the question was still on screen, and that one can be months old.
+        // "--bring-preview-library" is the answer given up front, for a shortcut that always meant the preview.
+        try
+        {
+            if (PreviewLibraryImport.IsUnanswered(AppPaths.PreviewDataDir, AppPaths.DataDir))
+            {
+                if (args.Contains("--bring-preview-library") && !InstanceGuard.OtherInstance)
+                {
+                    PreviewLibraryImport.Stage(AppPaths.PreviewDataDir, AppPaths.DataDir, Sentrychan.Core.Secrets.SecretStores.OfPreview());
+                    PreviewLibraryImport.ApplyStaged(AppPaths.DataDir);
+                    Sentrychan.UI.Services.LoginItem.ReplacePreview();
+                    Console.WriteLine("[Program] Brought the library from Sentrychan Preview over");
+                }
+                else InstanceGuard.WaitForLibraryChoice(PreviewLibraryImport.Peek(AppPaths.DataDir) is { IsEmpty: false });
+            }
+        }
+        catch (Exception ex)
+        {
+            LogCrash("Bringing the library from Sentrychan Preview over", ex);
+            InstanceGuard.WaitForLibraryChoice(true);
+        }
+
         // ── Global crash handling ──────────────────────────────────
         // Without a console (WinExe), an unhandled exception would vanish.
         // Log it to disk and show the user where the log is.
@@ -528,7 +551,7 @@ public static class Program
                 catch (Exception ex) { Console.WriteLine($"Vault open failed: {ex.Message}"); }
                 // The other flavour is running and resuming its own copy of these jobs; two
                 // engines writing the same files would corrupt them.
-                if (InstanceGuard.PausedForOtherInstance) return;
+                if (InstanceGuard.Paused) return;
                 await downloads.StartAsync(CancellationToken.None);
             });
 

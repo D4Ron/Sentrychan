@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Sentrychan.Core;
 using Sentrychan.Core.Data;
 using Sentrychan.Core.Models;
 using Sentrychan.Core.Secrets;
@@ -9,6 +10,7 @@ using Sentrychan.Core.Vault;
 
 namespace Sentrychan.Tests;
 
+[Collection(EnvironmentCollection.Name)] // one test pauses the whole process
 public sealed class PreviewLibraryImportTests : IDisposable
 {
     private readonly string _root   = Directory.CreateTempSubdirectory("sentrychan-copy-").FullName;
@@ -291,5 +293,52 @@ public sealed class PreviewLibraryImportTests : IDisposable
         File.Delete(Path.Combine(Preview, "sentrychan.db"));
         Assert.Throws<FileNotFoundException>(() => PreviewLibraryImport.Stage(Preview, Own));
         Assert.False(PreviewLibraryImport.IsStaged(Own));
+    }
+
+    [Fact]
+    public void Which_library_to_use_is_only_open_until_it_was_answered()
+    {
+        Assert.False(PreviewLibraryImport.IsUnanswered(Preview, Own));   // no Preview library at all
+        SeedPreview();
+        Assert.True(PreviewLibraryImport.IsUnanswered(Preview, Own));    // nothing here yet
+        using (var db = Open(Own)) db.Database.Migrate();
+        Assert.True(PreviewLibraryImport.IsUnanswered(Preview, Own));
+
+        // The answer still sitting in the write-ahead log, as an app that was killed leaves it, counts.
+        using (var db = Open(Own))
+        {
+            db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;");
+            db.AppConfigs.Add(new AppConfig { Key = PreviewLibraryImport.AnsweredKey, Value = "true" });
+            db.SaveChanges();
+            Assert.False(PreviewLibraryImport.IsUnanswered(Preview, Own));
+        }
+    }
+
+    [Fact]
+    public void A_library_brought_over_is_never_up_for_replacement_again()
+    {
+        SeedPreview();
+        using (var db = Open(Own)) db.Database.Migrate();
+        PreviewLibraryImport.Stage(Preview, Own);
+        PreviewLibraryImport.ApplyStaged(Own);
+        using (var db = Open(Own))
+        {
+            db.Database.Migrate();
+            db.AppConfigs.RemoveRange(db.AppConfigs.Where(c => c.Key == PreviewLibraryImport.AnsweredKey));   // settings were reset
+            db.SaveChanges();
+        }
+        Assert.False(PreviewLibraryImport.IsUnanswered(Preview, Own));
+    }
+
+    [Fact]
+    public void Nothing_runs_while_the_library_is_undecided()
+    {
+        try
+        {
+            InstanceGuard.WaitForLibraryChoice(true);
+            Assert.True(InstanceGuard.Paused);
+            Assert.Contains("which library", InstanceGuard.PausedMessage);
+        }
+        finally { InstanceGuard.WaitForLibraryChoice(false); }
     }
 }

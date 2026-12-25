@@ -280,7 +280,10 @@ public partial class MainWindowViewModel
             {
                 db.AppConfigs.Add(new Sentrychan.Core.Models.AppConfig { Key = PreviewLibraryImport.AnsweredKey, Value = "true" });
                 await db.SaveChangesAsync();
-                return false;
+                // Everything waited for this answer (InstanceGuard.LibraryChoice); a restart sets it going.
+                if (!InstanceGuard.LibraryChoice || App.Restart == null) return false;
+                App.Restart();
+                return true;
             }
 
             Services.LoginItem.ReplacePreview();
