@@ -61,8 +61,6 @@ public sealed class SourcesCheckViewModel : ViewModelBase
     public bool NeedsRestart { get => _needsRestart; private set => this.RaiseAndSetIfChanged(ref _needsRestart, value); }
     public bool CanRestart => App.Restart != null;
 
-    public string FolderPath => AppPaths.Sources;
-
     /// <param name="live">Also try every feed, the search and each manga source (takes a few seconds).</param>
     public async Task RunAsync(bool live)
     {

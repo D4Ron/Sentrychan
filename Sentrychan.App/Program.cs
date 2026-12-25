@@ -1,3 +1,4 @@
+using Avalonia.Media;
 using Avalonia;
 using Avalonia.ReactiveUI;
 using Microsoft.EntityFrameworkCore;
@@ -26,11 +27,9 @@ public static class Program
 {
     private static string _logDir = string.Empty;
 
-    // Single-instance plumbing. Kept alive for the process lifetime. Per flavour: a preview
-    // launch must not just surface a running stable window and exit. Stable keeps the names
-    // older builds used, so an updated and a not-yet-updated stable still see each other.
+    // Single-instance plumbing. Kept alive for the process lifetime.
     private static System.Threading.Mutex? _instanceMutex;
-    private static readonly string MutexName = InstanceGuard.OwnInstanceMutex;
+    private static readonly string MutexName = InstanceGuard.InstanceMutex;
     private static IDisposable? _showWindowListener;
 
     // Passed to the new process by RestartApp, which starts it before this one has exited.
@@ -67,12 +66,12 @@ public static class Program
         {
             // Ask the running instance to surface its window. It may be mid-startup and not
             // listening yet — then just exit quietly.
-            ShowWindowSignal.Send(BuildInfo.IsPreview);
+            ShowWindowSignal.Send();
             return;
         }
         StartShowWindowListener();
 
-        // Stable and preview may run side by side, but only one of them works the library.
+        // An old Sentrychan Preview may still be installed; only one of the two works the library.
         InstanceGuard.CheckOtherInstance();
 
         AppPaths.EnsureDataDir();
@@ -81,15 +80,38 @@ public static class Program
         _logDir = AppPaths.Logs;
         Directory.CreateDirectory(_logDir);
 
-        // A library copied from stable on the preview's first run is swapped in here, before
-        // anything opens the database (see StableLibraryCopy). If it fails the app starts on
+        // A library brought over from Sentrychan Preview is swapped in here, before
+        // anything opens the database (see PreviewLibraryImport). If it fails the app starts on
         // what it had; the staged copy stays for the next attempt.
         try
         {
-            if (StableLibraryCopy.ApplyStaged(AppPaths.DataDir))
-                Console.WriteLine("[Program] Library copied from Sentrychan is now in place");
+            if (PreviewLibraryImport.ApplyStaged(AppPaths.DataDir))
+                Console.WriteLine("[Program] The library from Sentrychan Preview is now in place");
         }
-        catch (Exception ex) { LogCrash("Applying the library copied from Sentrychan", ex); }
+        catch (Exception ex) { LogCrash("Applying the library from Sentrychan Preview", ex); }
+
+        // Two libraries and no answer yet: monitoring, downloads and filing wait. They used to start on
+        // whichever was open while the question was still on screen, and that one can be months old.
+        // "--bring-preview-library" is the answer given up front, for a shortcut that always meant the preview.
+        try
+        {
+            if (PreviewLibraryImport.IsUnanswered(AppPaths.PreviewDataDir, AppPaths.DataDir))
+            {
+                if (args.Contains("--bring-preview-library") && !InstanceGuard.OtherInstance)
+                {
+                    PreviewLibraryImport.Stage(AppPaths.PreviewDataDir, AppPaths.DataDir, Sentrychan.Core.Secrets.SecretStores.OfPreview());
+                    PreviewLibraryImport.ApplyStaged(AppPaths.DataDir);
+                    Sentrychan.UI.Services.LoginItem.ReplacePreview();
+                    Console.WriteLine("[Program] Brought the library from Sentrychan Preview over");
+                }
+                else InstanceGuard.WaitForLibraryChoice(PreviewLibraryImport.Peek(AppPaths.DataDir) is { IsEmpty: false });
+            }
+        }
+        catch (Exception ex)
+        {
+            LogCrash("Bringing the library from Sentrychan Preview over", ex);
+            InstanceGuard.WaitForLibraryChoice(true);
+        }
 
         // ── Global crash handling ──────────────────────────────────
         // Without a console (WinExe), an unhandled exception would vanish.
@@ -167,17 +189,6 @@ public static class Program
                 services.AddSingleton<ITitleAliasService, TitleAliasService>();
                 services.AddSingleton<DownloadQueueManager>();
                 services.AddSingleton<IEpisodeNormalizer, EpisodeNormalizer>();
-                services.AddSingleton<IWatchPartyHostService, WatchPartyHostService>();
-                services.AddSingleton<IWatchPartyClientService, WatchPartyClientService>();
-                services.AddSingleton<IPlayerBridgeService>(sp => new PlayerBridgeService(
-                    sp.GetRequiredService<ILogger<PlayerBridgeService>>(),
-                    sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                    sp.GetRequiredService<ILoggerFactory>()));
-                services.AddSingleton<ISyncEngine, SyncEngine>();
-                services.AddSingleton<IReactionOverlayService, ReactionOverlayService>();
-                services.AddSingleton<IVoiceChatService, VoiceChatService>();
-                services.AddSingleton<ITunnelService, FrpTunnelService>();
-                services.AddSingleton<ILanDiscoveryService, LanDiscoveryService>();
                 services.AddSingleton<AniDbUdpClient>();
                 services.AddSingleton<IAniDbApiService, AniDbApiService>();
                 services.AddSingleton<IThemeService, ThemeService>();
@@ -200,7 +211,6 @@ public static class Program
                 services.AddSingleton<INotificationService>(_ => DesktopNotifications.ForCurrentOs());
                 services.AddSingleton<QuoteService>();
                 services.AddSingleton<IAccountService, SupabaseAccountService>();
-                services.AddSingleton<IHyperbeamService, HyperbeamService>();
                 services.AddSingleton<AniDbCoverService>();
                 services.AddHttpClient("AniDb", client =>
                 {
@@ -261,8 +271,6 @@ public static class Program
                     sp => sp.GetRequiredService<MainWindowViewModel>());
                 services.AddSingleton<MediatR.INotificationHandler<Sentrychan.Core.Events.UnmatchedFileEvent>>(
                     sp => sp.GetRequiredService<MainWindowViewModel>());
-                services.AddSingleton<MediatR.INotificationHandler<Sentrychan.Core.Events.MultiSourceEpisodeEvent>>(
-                    sp => sp.GetRequiredService<MainWindowViewModel>());
                 services.AddSingleton<MediatR.INotificationHandler<Sentrychan.Core.Events.DownloadConfirmationEvent>>(
                     sp => sp.GetRequiredService<MainWindowViewModel>());
 
@@ -285,14 +293,6 @@ public static class Program
                     sp.GetRequiredService<IAniDbApiService>(),
                     sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
                     sp.GetRequiredService<DownloadQueueManager>(),
-                    sp.GetRequiredService<IWatchPartyHostService>(),
-                    sp.GetRequiredService<IWatchPartyClientService>(),
-                    sp.GetRequiredService<IPlayerBridgeService>(),
-                    sp.GetRequiredService<ISyncEngine>(),
-                    sp.GetRequiredService<IReactionOverlayService>(),
-                    sp.GetRequiredService<IVoiceChatService>(),
-                    sp.GetRequiredService<ITunnelService>(),
-                    sp.GetRequiredService<ILanDiscoveryService>(),
                     sp.GetRequiredService<AniDbUdpClient>(),
                     sp.GetRequiredService<IThemeService>(),
                     sp.GetRequiredService<QuoteService>(),
@@ -336,8 +336,8 @@ public static class Program
 
         var startLog = host.Services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("Startup");
         Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(startLog,
-            "[Startup] {App} {Version} ({Flavor}{Test}) on {OS} {Arch}, .NET {Runtime}, data {Data}",
-            BuildInfo.AppName, typeof(Program).Assembly.GetName().Version, BuildInfo.Flavor, BuildInfo.IsTestBuild ? ", test build" : "",
+            "[Startup] {App} {Version}{Test} on {OS} {Arch}, .NET {Runtime}, data {Data}",
+            BuildInfo.AppName, typeof(Program).Assembly.GetName().Version, BuildInfo.IsTestBuild ? " (test build)" : "",
             System.Runtime.InteropServices.RuntimeInformation.OSDescription, System.Runtime.InteropServices.RuntimeInformation.OSArchitecture,
             Environment.Version, AppPaths.DataDir);
         if (BuildInfo.IsTestBuild)
@@ -351,6 +351,8 @@ public static class Program
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.Database.Migrate();
+
+            Sentrychan.Core.Library.OwnTorrents.TidyCopiesAsync(db).GetAwaiter().GetResult();
 
             // Cleanup expired API cache entries
             var expired = db.ApiCaches.Where(c => c.ExpiresAt < DateTime.UtcNow);
@@ -472,6 +474,10 @@ public static class Program
                 var status = packLoader.LoadNewPacks();
                 await transfer.ApplyPackDefaultsAsync(releaseProviders);
                 RegisterImageSettings(mangaRegistry);
+            // Titles added from an adult source whose results didn't say so were kept as ordinary ones,
+            // and stayed on the shelf outside secret mode.
+            using (var scope = host.Services.CreateScope())
+                MarkAdultTitles(scope.ServiceProvider.GetRequiredService<AppDbContext>(), mangaRegistry);
                 return status;
             };
 
@@ -512,31 +518,31 @@ public static class Program
 
             qbit.DownloadCompleted += async (evt) =>
             {
-                await pipeline.OnBackendCompletedAsync(evt.Handle, evt.FilePath, evt.OriginalTitle, CancellationToken.None);
+                await pipeline.OnBackendCompletedAsync(evt.Handle, evt.FilePath, evt.OriginalTitle, CancellationToken.None, evt.Verified);
             };
             monoTorrent.DownloadCompleted += async (evt) =>
             {
-                await pipeline.OnBackendCompletedAsync(evt.Handle, evt.FilePath, evt.OriginalTitle, CancellationToken.None);
+                await pipeline.OnBackendCompletedAsync(evt.Handle, evt.FilePath, evt.OriginalTitle, CancellationToken.None, evt.Verified);
             };
 
-            // A stalled torrent never reaches Seeding, so it would never raise a
-            // completion event — previously it just sat unfinished with nothing shown.
-            // Surface it instead, and say why (0 peers = connectivity, not the release).
+            var downloads = host.Services.GetRequiredService<Sentrychan.Core.Services.DownloadQueueManager>();
+            monoTorrent.DownloadFailed += (handle, reason) => _ = downloads.FailAsync(handle, reason);
+
+            // A stalled torrent lets the next one go first and tries again later. The user hears about
+            // it once, when it has been stuck long enough that waiting alone won't do.
+            var toldAbout = new System.Collections.Concurrent.ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
             monoTorrent.DownloadStalled += (evt) =>
             {
-                var notifier = host.Services.GetRequiredService<INotificationService>();
-                var reason = evt.PeersAvailable == 0
-                    ? "no peers reachable"
-                    : $"{evt.PeersAvailable} peers, no progress";
-                notifier.Notify(
-                    "Sentrychan · download stalled",
-                    $"{Sentrychan.Core.Vault.Privacy.Name(evt.OriginalTitle, evt.Handle)} stuck at {evt.ProgressPercent:F0}% ({reason})");
+                _ = downloads.StepAsideAsync(evt.Handle);
+                if (evt.StalledFor < TimeSpan.FromMinutes(45) || !toldAbout.TryAdd(evt.Handle, 0)) return;
+                host.Services.GetRequiredService<INotificationService>().Notify(
+                    "Nobody is sharing this one",
+                    $"{Sentrychan.Core.Vault.Privacy.Name(evt.OriginalTitle, evt.Handle)} has been at {evt.ProgressPercent:F0}% for a while. " +
+                    "Another release may be quicker: Downloads, then Find another.");
             };
 
             // Downloads that were still running when the app closed pick up where they
             // left off — only now that completion is wired, so none can finish unheard.
-            // Then jobs held under the MaxConcurrentDownloads cap (Pending rows) get the
-            // slots that are left.
             _ = Task.Run(async () =>
             {
                 // The vault holds the list of private downloads; it must be open before any
@@ -545,11 +551,8 @@ public static class Program
                 catch (Exception ex) { Console.WriteLine($"Vault open failed: {ex.Message}"); }
                 // The other flavour is running and resuming its own copy of these jobs; two
                 // engines writing the same files would corrupt them.
-                if (InstanceGuard.PausedForOtherInstance) return;
-                try { await monoTorrent.RestoreAsync(CancellationToken.None); }
-                catch (Exception ex) { Console.WriteLine($"Torrent restore failed: {ex.Message}"); }
-                await host.Services.GetRequiredService<Sentrychan.Core.Services.DownloadQueueManager>()
-                          .PromotePendingAsync(CancellationToken.None);
+                if (InstanceGuard.Paused) return;
+                await downloads.StartAsync(CancellationToken.None);
             });
 
             // "Sentrychan.App.exe --play <file>": open a video straight in the built-in player
@@ -615,6 +618,7 @@ public static class Program
             throw;
         }
 
+        host.Services.GetRequiredService<MainWindowViewModel>().PartyVm?.ShutDown();
         host.StopAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
     }
 
@@ -633,13 +637,20 @@ public static class Program
         }
     }
 
+    private static void MarkAdultTitles(AppDbContext db, Sentrychan.Core.Interfaces.IMangaSourceRegistry registry)
+    {
+        var adult = registry.Sources.Where(s => s.IsAdultSource).Select(s => s.SourceName).ToList();
+        if (adult.Count > 0)
+            db.Manga.Where(m => !m.IsCensored && adult.Contains(m.Source)).ExecuteUpdate(m => m.SetProperty(x => x.IsCensored, true));
+    }
+
     /// <summary>
     /// Waits for a second launch to ask for the window, then brings this instance's main window
     /// to the front instead of letting a duplicate start.
     /// </summary>
     private static void StartShowWindowListener()
     {
-        _showWindowListener = ShowWindowSignal.Listen(BuildInfo.IsPreview, () =>
+        _showWindowListener = ShowWindowSignal.Listen(() =>
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
                 if (Avalonia.Application.Current?.ApplicationLifetime

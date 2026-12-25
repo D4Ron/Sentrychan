@@ -7,9 +7,7 @@ namespace Sentrychan.Core.Updates;
 public sealed record ChangelogEntry(
     [property: JsonPropertyName("id")] string Id,
     [property: JsonPropertyName("title")] string Title,
-    [property: JsonPropertyName("changes")] IReadOnlyList<string> Changes,
-    // Preview-only notes: features a stable build doesn't have yet.
-    [property: JsonPropertyName("preview")] bool PreviewOnly = false)
+    [property: JsonPropertyName("changes")] IReadOnlyList<string> Changes)
 {
     /// <summary>"11 October 2026", from an id like "2026-10-11" or "2026-10-11b".</summary>
     public string DateText => DateTime.TryParseExact(Id.Length >= 10 ? Id[..10] : Id, "yyyy-MM-dd",
@@ -20,8 +18,7 @@ public sealed record ChangelogEntry(
 /// <summary>
 /// "What's new": the notes shipped with the app (<c>Assets/changelog.json</c>, newest first), shown
 /// once on the first start after an update. Which ones are new is decided by the id of the newest
-/// note already seen, not by the app's version — the preview built from source keeps one version
-/// number across builds.
+/// note already seen, not by the app's version: builds made from source all carry the same one.
 /// </summary>
 public static class Changelog
 {
@@ -30,12 +27,9 @@ public static class Changelog
     /// <summary>At most this many are shown at once: someone who skipped a lot of updates sees the latest.</summary>
     public const int MaxShown = 6;
 
+    /// <summary>The notes, newest first.</summary>
     public static IReadOnlyList<ChangelogEntry> Parse(string json) =>
-        JsonSerializer.Deserialize<List<ChangelogEntry>>(json) ?? [];
-
-    /// <summary>The notes for this build, newest first.</summary>
-    public static IReadOnlyList<ChangelogEntry> ForBuild(IEnumerable<ChangelogEntry> all, bool isPreview) =>
-        all.Where(e => isPreview || !e.PreviewOnly).OrderByDescending(e => e.Id, StringComparer.Ordinal).ToList();
+        (JsonSerializer.Deserialize<List<ChangelogEntry>>(json) ?? []).OrderByDescending(e => e.Id, StringComparer.Ordinal).ToList();
 
     /// <summary>
     /// What to show at this start, and the id to remember afterwards. With nothing remembered, a

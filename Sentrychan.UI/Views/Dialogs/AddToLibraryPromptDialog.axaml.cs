@@ -1,3 +1,4 @@
+using Sentrychan.UI.Controls;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 
@@ -8,7 +9,7 @@ namespace Sentrychan.UI.Views.Dialogs;
 /// Closes with "add" (add series, then download), "download" (download into
 /// the _Standalone library folder), or null (cancel).
 /// </summary>
-public partial class AddToLibraryPromptDialog : Window
+public partial class AddToLibraryPromptDialog : AppDialog
 {
     public AddToLibraryPromptDialog()
     {

@@ -18,10 +18,6 @@ public class AniDbCoverService
     private readonly ILogger<AniDbCoverService> _logger;
     private readonly SemaphoreSlim _rateLimitSemaphore = new(1, 1);
 
-    // AniDB HTTP API endpoint for anime info by title
-    private const string AniDbApiUrl =
-        "http://api.anidb.net:9001/httpapi?request=animetitles&client=sentrychan&clientver=1&protover=1";
-
     // AniDB CDN for images
     private const string AniDbImageCdn = "https://cdn.anidb.net/images/main/";
 

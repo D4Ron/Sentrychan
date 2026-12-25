@@ -1,12 +1,11 @@
-<Window xmlns="https://github.com/avaloniaui"
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Sentrychan.UI.Controls"
         xmlns:mihon="using:Sentrychan.UI.ViewModels.Mihon"
         x:Class="Sentrychan.UI.Views.Dialogs.MangaCategoriesDialog"
         x:DataType="mihon:EditCategoriesViewModel"
         Title="Categories"
-        Width="480" Height="520" MinHeight="320"
-        WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource AppBackgroundBrush}">
+        Width="480" Height="562" MinHeight="362">
 
     <!-- Two uses: "Edit categories" (rename/reorder/delete) and, when PickMode is on, "Set categories"
          for the chosen titles (tick boxes). The same list serves both. -->
@@ -32,27 +31,27 @@
                     <DataTemplate x:DataType="mihon:CategoryChoiceVm">
                         <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,3">
                             <CheckBox IsChecked="{Binding IsChecked}" VerticalAlignment="Center" Margin="0,0,6,0"
-                                      IsVisible="{Binding $parent[Window].Tag, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                                      IsVisible="{Binding $parent[controls:AppDialog].Tag, Converter={x:Static ObjectConverters.IsNotNull}}"/>
                             <TextBox Grid.Column="1" Text="{Binding Name}">
                                 <TextBox.KeyBindings>
                                     <KeyBinding Gesture="Enter"
-                                                Command="{Binding $parent[Window].((mihon:EditCategoriesViewModel)DataContext).RenameCommand}"
+                                                Command="{Binding $parent[controls:AppDialog].((mihon:EditCategoriesViewModel)DataContext).RenameCommand}"
                                                 CommandParameter="{Binding}"/>
                                 </TextBox.KeyBindings>
                             </TextBox>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" Margin="6,0,0,0">
                                 <Button Content="Rename" Classes="ghost" FontSize="11" Padding="8,4"
-                                        Command="{Binding $parent[Window].((mihon:EditCategoriesViewModel)DataContext).RenameCommand}"
+                                        Command="{Binding $parent[controls:AppDialog].((mihon:EditCategoriesViewModel)DataContext).RenameCommand}"
                                         CommandParameter="{Binding}"/>
                                 <Button Content="↑" Classes="ghost" FontSize="11" Padding="8,4" ToolTip.Tip="Move up"
-                                        Command="{Binding $parent[Window].((mihon:EditCategoriesViewModel)DataContext).MoveUpCommand}"
+                                        Command="{Binding $parent[controls:AppDialog].((mihon:EditCategoriesViewModel)DataContext).MoveUpCommand}"
                                         CommandParameter="{Binding}"/>
                                 <Button Content="↓" Classes="ghost" FontSize="11" Padding="8,4" ToolTip.Tip="Move down"
-                                        Command="{Binding $parent[Window].((mihon:EditCategoriesViewModel)DataContext).MoveDownCommand}"
+                                        Command="{Binding $parent[controls:AppDialog].((mihon:EditCategoriesViewModel)DataContext).MoveDownCommand}"
                                         CommandParameter="{Binding}"/>
                                 <Button Content="Delete" Classes="ghost" FontSize="11" Padding="8,4"
                                         Foreground="{DynamicResource StatusRedBrush}"
-                                        Command="{Binding $parent[Window].((mihon:EditCategoriesViewModel)DataContext).DeleteCommand}"
+                                        Command="{Binding $parent[controls:AppDialog].((mihon:EditCategoriesViewModel)DataContext).DeleteCommand}"
                                         CommandParameter="{Binding}"/>
                             </StackPanel>
                         </Grid>
@@ -70,4 +69,4 @@
             </StackPanel>
         </Grid>
     </Grid>
-</Window>
+</controls:AppDialog>

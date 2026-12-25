@@ -92,7 +92,7 @@ public static partial class DiagnosticReport
         H("App");
         var asm = Assembly.GetEntryAssembly();
         L($"Version:   {asm?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? asm?.GetName().Version?.ToString()}");
-        L($"Flavour:   {BuildInfo.Flavor}{(BuildInfo.IsTestBuild ? " (test build)" : "")}");
+        if (BuildInfo.IsTestBuild) L("Build:     test build");
         L($"System:    {RuntimeInformation.OSDescription} · {RuntimeInformation.OSArchitecture} · process {RuntimeInformation.ProcessArchitecture}");
         L($"Runtime:   {RuntimeInformation.FrameworkDescription} · {Environment.ProcessorCount} cores · culture {System.Globalization.CultureInfo.CurrentCulture.Name}");
         L($"Started:   {Environment.ProcessPath}");

@@ -14,9 +14,6 @@ public class AppDbContext : DbContext
     public DbSet<DownloadJob> DownloadJobs => Set<DownloadJob>();
     public DbSet<AppConfig> AppConfigs => Set<AppConfig>();
     public DbSet<ApiCache> ApiCaches => Set<ApiCache>();
-    public DbSet<WatchPartySession> WatchPartySessions => Set<WatchPartySession>();
-    public DbSet<WatchPartyParticipant> WatchPartyParticipants => Set<WatchPartyParticipant>();
-    public DbSet<WatchPartyMessage> WatchPartyMessages => Set<WatchPartyMessage>();
     public DbSet<WatchHistoryEntry> WatchHistory => Set<WatchHistoryEntry>();
     public DbSet<TitleAlias> TitleAliases => Set<TitleAlias>();
     public DbSet<UnmatchedFile> UnmatchedFiles => Set<UnmatchedFile>();
@@ -124,6 +121,7 @@ public class AppDbContext : DbContext
              .HasConversion<string>();
             e.Property(j => j.Backend)
              .HasConversion<string>();
+            e.Ignore(j => j.QueueOrder);
             e.HasOne(j => j.Series)
              .WithMany(s => s.DownloadJobs)
              .HasForeignKey(j => j.SeriesId)
@@ -141,37 +139,6 @@ public class AppDbContext : DbContext
         {
             e.HasKey(c => c.CacheKey);
             e.HasIndex(c => c.ExpiresAt);
-        });
-
-        // WatchPartySession
-        modelBuilder.Entity<WatchPartySession>(e =>
-        {
-            e.HasKey(s => s.Id);
-            e.Property(s => s.Name).IsRequired();
-            e.HasOne(s => s.HostedSeries)
-             .WithMany()
-             .HasForeignKey(s => s.HostedSeriesId)
-             .OnDelete(DeleteBehavior.Restrict);
-        });
-
-        // WatchPartyParticipant
-        modelBuilder.Entity<WatchPartyParticipant>(e =>
-        {
-            e.HasKey(p => p.Id);
-            e.HasOne(p => p.Session)
-             .WithMany()
-             .HasForeignKey(p => p.SessionId)
-             .OnDelete(DeleteBehavior.Cascade);
-        });
-
-        // WatchPartyMessage
-        modelBuilder.Entity<WatchPartyMessage>(e =>
-        {
-            e.HasKey(m => m.Id);
-            e.HasOne(m => m.Session)
-             .WithMany()
-             .HasForeignKey(m => m.SessionId)
-             .OnDelete(DeleteBehavior.Cascade);
         });
 
         // WatchHistoryEntry

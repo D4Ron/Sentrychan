@@ -70,12 +70,9 @@ public class InstanceGuardTests
     }
 
     [Fact]
-    public void Each_flavour_watches_the_other()
+    public void The_names_older_builds_used_never_change()
     {
-        Assert.NotEqual(InstanceGuard.OwnInstanceMutex, InstanceGuard.OtherInstanceMutex);
-        Assert.Contains(InstanceGuard.StableInstanceMutex,
-            new[] { InstanceGuard.OwnInstanceMutex, InstanceGuard.OtherInstanceMutex });
-        // The name every stable build before the preview existed used — must not change.
-        Assert.Equal(@"Global\Sentrychan_SingleInstance", InstanceGuard.StableInstanceMutex);
+        Assert.Equal(@"Global\Sentrychan_SingleInstance", InstanceGuard.InstanceMutex);
+        Assert.Equal(@"Global\SentrychanPreview_SingleInstance", InstanceGuard.PreviewInstanceMutex);
     }
 }

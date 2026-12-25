@@ -100,6 +100,7 @@ public sealed class MangaLibraryService
         var manga = await db.Manga.AsNoTracking().Include(m => m.Chapters)
             .Where(m => m.IsNovel == novels && (includeAdult || !m.IsCensored))
             .ToListAsync(ct);
+        manga.RemoveAll(m => Vault.AiContent.Hides(m.Title));
         var ids = manga.Select(m => m.Id).ToList();
 
         var links = (await db.MangaCategoryLinks.AsNoTracking().Where(l => ids.Contains(l.MangaId)).ToListAsync(ct))
@@ -131,7 +132,7 @@ public sealed class MangaLibraryService
             .Take(limit)
             .Include(c => c.Manga)
             .ToListAsync(ct);
-        return rows.Select(c => new ChapterUpdate(c.Manga!, c, c.FetchedAt!.Value)).ToList();
+        return rows.Where(c => !Vault.AiContent.Hides(c.Manga!.Title)).Select(c => new ChapterUpdate(c.Manga!, c, c.FetchedAt!.Value)).ToList();
     }
 
     /// <summary>The most recent reading of each title, newest first.</summary>
@@ -143,7 +144,7 @@ public sealed class MangaLibraryService
             .Include(h => h.Manga).Include(h => h.Chapter)
             .OrderByDescending(h => h.ReadAt)
             .ToListAsync(ct);
-        return rows.GroupBy(h => h.MangaId).Select(g => g.First())
+        return rows.Where(h => !Vault.AiContent.Hides(h.Manga!.Title)).GroupBy(h => h.MangaId).Select(g => g.First())
                    .Take(limit)
                    .Select(h => new HistoryEntry(h.Manga!, h.Chapter!, h.ReadAt, h.LastPage))
                    .ToList();

@@ -45,10 +45,20 @@ public static class SecretStores
     private static readonly Lazy<ISecretStore> _current = new(() => Select(AppPaths.CurrentOs, LibSecretVault.TryLoad, KeychainVault.Create));
 
     /// <summary>The store for this system. Choosing it never throws; using an unavailable one does.</summary>
-    public static ISecretStore Current => _current.Value;
+    public static ISecretStore Current => Override ?? _current.Value;
 
-    /// <summary>The keyring entry's name, per flavour, so stable and preview never share a key.</summary>
-    public static string ServiceName => BuildInfo.AppName;
+    /// <summary>A store for tests: a build server has no unlocked keyring to keep a key in.</summary>
+    internal static ISecretStore? Override { get; set; }
+
+    /// <summary>The keyring entry's name.</summary>
+    public const string ServiceName = BuildInfo.AppName;
+
+    /// <summary>
+    /// What an old "Sentrychan Preview" sealed its secrets with, when that differs from what this app
+    /// uses: DPAPI knows only the user, the other systems keep one key per app name.
+    /// </summary>
+    public static ISecretStore? OfPreview() => AppPaths.CurrentOs == AppPaths.Os.Windows ? null
+        : Select(AppPaths.CurrentOs, () => LibSecretVault.TryLoad(ServiceName + " Preview", collection: null), () => KeychainVault.For(ServiceName + " Preview"));
 
     /// <summary>The selection rule, separated from the machine so it can be tested.</summary>
     public static ISecretStore Select(AppPaths.Os os, Func<(IMasterKeyVault? Vault, string? Problem)> linux,

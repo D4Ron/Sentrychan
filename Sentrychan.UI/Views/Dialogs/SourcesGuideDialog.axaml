@@ -1,18 +1,16 @@
-<Window xmlns="https://github.com/avaloniaui"
+<ctl:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Sentrychan.UI.ViewModels"
         xmlns:ctl="using:Sentrychan.UI.Controls"
         x:Class="Sentrychan.UI.Views.Dialogs.SourcesGuideDialog"
         x:DataType="vm:SourcesGuideViewModel"
         Title="Add your sources"
-        Width="740" Height="680" MinWidth="560" MinHeight="420"
-        WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource AppBackgroundBrush}">
+        Width="740" Height="722" MinWidth="560" MinHeight="462">
 
-    <Window.Styles>
+    <ctl:AppDialog.Styles>
         <Style Selector="Border.step">
             <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
-            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="CornerRadius" Value="4"/>
             <Setter Property="Padding" Value="18,14"/>
         </Style>
         <Style Selector="TextBlock.body">
@@ -31,17 +29,14 @@
         <Style Selector="TextBlock.result.bad">
             <Setter Property="Foreground" Value="{DynamicResource StatusRedBrush}"/>
         </Style>
-    </Window.Styles>
+    </ctl:AppDialog.Styles>
 
     <Grid RowDefinitions="Auto,*,Auto" Margin="26,22">
         <!-- Header -->
         <StackPanel Grid.Row="0" Spacing="10" Margin="0,0,0,14">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
-                <Border Width="48" Height="48" CornerRadius="24" ClipToBounds="True" Background="#0B0D14">
-                    <Image Source="avares://Sentrychan.UI/Assets/logo.png" Stretch="UniformToFill"/>
-                </Border>
+                <ctl:PixelSprite Pose="Search" Scale="2" VerticalAlignment="Center"/>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                    <TextBlock Text="Add your sources" FontSize="20" FontWeight="Bold"/>
                     <TextBlock Classes="body"
                                Text="Sentrychan doesn't come with any. It finds and downloads only from sources you add — here are the ways to add them."/>
                 </StackPanel>
@@ -59,7 +54,7 @@
                         <TextBlock Text="1 · Were you sent sources?" FontSize="14.5" FontWeight="SemiBold"/>
                         <TextBlock Classes="body"
                                    Text="A sources file (.scsources) or a source pack (.dll) sets things up in one go: RSS feeds, preferred release groups, episode search and manga sources. Don't unpack it — but if your computer already did, import the folder it made instead."/>
-                        <Border x:Name="DropZone" CornerRadius="10" Padding="16,18" BorderThickness="1.5"
+                        <Border x:Name="DropZone" CornerRadius="4" Padding="16,18" BorderThickness="1.5"
                                 BorderBrush="{DynamicResource BorderEmphasisBrush}" Background="{DynamicResource AccentSubtleBrush}">
                             <StackPanel Spacing="10" HorizontalAlignment="Center">
                                 <TextBlock Text="Drag the file (or its folder) here" HorizontalAlignment="Center"
@@ -72,7 +67,7 @@
                         </Border>
                         <TextBlock Classes="result" Text="{Binding FileMessage}"
                                    IsVisible="{Binding FileMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-                        <ctl:SourcesCheckView DataContext="{Binding Check}" IsVisible="{Binding $parent[Window].((vm:SourcesGuideViewModel)DataContext).ShowCheck}"/>
+                        <ctl:SourcesCheckView DataContext="{Binding Check}" IsVisible="{Binding $parent[ctl:AppDialog].((vm:SourcesGuideViewModel)DataContext).ShowCheck}"/>
                     </StackPanel>
                 </Border>
 
@@ -131,4 +126,4 @@
             <Button Grid.Column="1" Content="Done" Classes="accent" Click="OnDone"/>
         </Grid>
     </Grid>
-</Window>
+</ctl:AppDialog>

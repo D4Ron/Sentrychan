@@ -92,15 +92,19 @@
                         </StackPanel>
 
                         <Grid ColumnDefinitions="Auto, *">
-                            <Border Grid.Column="0" Width="214" Height="304" CornerRadius="10" ClipToBounds="True"
-                                    Background="{DynamicResource CardBackgroundBrush}" BoxShadow="0 10 30 0 #60000000" VerticalAlignment="Top">
-                                <ctrls:AsyncImage Url="{Binding HeroPoster}" Stretch="UniformToFill"/>
+                            <Border Grid.Column="0" Width="214" Height="304" CornerRadius="4" ClipToBounds="True"
+                                    Background="{DynamicResource CardBackgroundBrush}" VerticalAlignment="Top">
+                                <Panel>
+                                    <ctrls:Halftone Fill="{DynamicResource HalftoneBrush}"/>
+                                    <TextBlock Classes="h1" Text="{Binding Series.Initial}" FontSize="84" Opacity="0.35" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <ctrls:AsyncImage Url="{Binding HeroPoster}" Stretch="UniformToFill"/>
+                                </Panel>
                             </Border>
 
                             <StackPanel Grid.Column="1" Margin="32,6,0,0" Spacing="10" VerticalAlignment="Top">
                                 <TextBlock Text="{Binding HeroEyebrow}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"
                                            Foreground="{DynamicResource AccentLightBrush}" IsVisible="{Binding HasEyebrow}"/>
-                                <TextBlock Text="{Binding HeroTitle}" FontSize="34" FontWeight="Bold" TextWrapping="Wrap"
+                                <TextBlock Text="{Binding HeroTitle}" FontSize="28" FontFamily="{StaticResource DisplayFont}" TextWrapping="Wrap"
                                            Foreground="{DynamicResource TextPrimaryBrush}"/>
                                 <TextBlock Text="{Binding HeroMeta}" FontSize="13" FontWeight="SemiBold" Opacity="0.85" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                 <TextBlock Text="{Binding FamilyLine}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource AccentLightBrush}"
@@ -114,7 +118,7 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Background="{DynamicResource CardHoverBackgroundBrush}" CornerRadius="10" Padding="10,3" Margin="0,0,6,6">
+                                            <Border Background="{DynamicResource CardHoverBackgroundBrush}" CornerRadius="4" Padding="10,3" Margin="0,0,6,6">
                                                 <TextBlock Text="{Binding}" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                             </Border>
                                         </DataTemplate>
@@ -129,7 +133,8 @@
 
                                 <!-- The show's way in, and a season's own actions: a card can only offer one season. -->
                                 <Button Content="{Binding ContinueText}" Classes="accent" Margin="0,8,0,0" HorizontalAlignment="Left" Padding="18,8"
-                                        Command="{Binding ContinueCommand}" IsVisible="{Binding IsShowView}"/>
+                                        Command="{Binding ContinueCommand}" IsVisible="{Binding CanContinue}"/>
+                                <TextBlock Classes="hint" Text="{Binding PlayStatus}" IsVisible="{Binding PlayStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                                 <WrapPanel Margin="0,8,0,0" IsVisible="{Binding IsSeasonView}">
                                     <ToggleSwitch IsChecked="{Binding Series.MonitoringState, Converter={StaticResource MonitoringStateToBoolConverter}, Mode=OneWay}"
                                                   Command="{Binding ToggleMonitoringCommand}" OnContent="Following" OffContent="Not followed"
@@ -140,6 +145,8 @@
                                     <Button Content="Download All Episodes…" Classes="ghost" Padding="12,6" Margin="0,0,8,8"
                                             Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).DownloadAllMissingCommand}"
                                             CommandParameter="{Binding Series}"/>
+                                    <Button Content="Add a torrent…" Classes="ghost" Padding="12,6" Margin="0,0,8,8"
+                                            Command="{Binding AddOwnCommand}" ToolTip.Tip="Your own torrent or magnet, filed into this show"/>
                                     <Button Content="Remove this season" Classes="ghost" Padding="12,6" Margin="0,0,8,8"
                                             IsVisible="{Binding HasOtherSeasons}"
                                             Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RemoveSeasonCommand}"
@@ -154,7 +161,7 @@
 
                     <!-- ══ The show: its seasons as posters ══ -->
                     <StackPanel Spacing="16" IsVisible="{Binding IsShowView}">
-                        <TextBlock Text="Seasons" FontSize="20" FontWeight="Bold"/>
+                        <TextBlock Text="Seasons" Classes="h2" FontSize="20"/>
                         <ItemsControl ItemsSource="{Binding SeasonTabs}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -167,7 +174,7 @@
                                             Command="{Binding $parent[UserControl].DataContext.OpenSeasonTabCommand}"
                                             CommandParameter="{Binding}">
                                         <StackPanel Width="156" Spacing="2">
-                                            <Border Name="Poster" Height="222" CornerRadius="8" ClipToBounds="True" Margin="0,0,0,8"
+                                            <Border Name="Poster" Height="222" CornerRadius="4" ClipToBounds="True" Margin="0,0,0,8"
                                                     Background="{DynamicResource CardBackgroundBrush}"
                                                     BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
                                                 <Panel>
@@ -181,17 +188,17 @@
                                                     <!-- Not in the library yet -->
                                                     <Border IsVisible="{Binding CanAdd}" Width="38" Height="38" CornerRadius="19" Background="#99000000"
                                                             HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                        <TextBlock Text="+" FontSize="22" FontWeight="SemiBold" Foreground="White"
+                                                        <TextBlock Text="+" Classes="h2" FontSize="22" Foreground="White"
                                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                     </Border>
 
                                                     <!-- Jellyfin's corner mark: done, or how many are left -->
-                                                    <Border IsVisible="{Binding IsFinished}" Width="24" Height="24" CornerRadius="12" Margin="6"
+                                                    <Border IsVisible="{Binding IsFinished}" Width="24" Height="24" CornerRadius="4" Margin="6"
                                                             Background="{DynamicResource StatusGreenBrush}" HorizontalAlignment="Right" VerticalAlignment="Top">
                                                         <TextBlock Text="✓" FontSize="13" FontWeight="Bold" Foreground="White"
                                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                     </Border>
-                                                    <Border IsVisible="{Binding HasLeft}" MinWidth="24" Height="24" CornerRadius="12" Margin="6" Padding="6,0"
+                                                    <Border IsVisible="{Binding HasLeft}" MinWidth="24" Height="24" CornerRadius="4" Margin="6" Padding="6,0"
                                                             Background="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Top">
                                                         <TextBlock Text="{Binding LeftText}" FontSize="11" FontWeight="Bold" Foreground="White"
                                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -218,12 +225,12 @@
                         <ItemsControl ItemsSource="{Binding FolderFiles}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Padding="14,10" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="8" Margin="0,0,0,6">
+                                    <Border Padding="14,10" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="4" Margin="0,0,0,6">
                                         <Grid ColumnDefinitions="*, Auto, Auto">
                                             <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                             <TextBlock Grid.Column="1" Text="{Binding Size}" FontSize="11" Margin="14,0" VerticalAlignment="Center"
                                                        Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                            <Button Grid.Column="2" Content="▶ Play" Classes="ghost" Padding="12,4" FontSize="11"
+                                            <Button Grid.Column="2" Content="Play" Classes="ghost" Padding="12,4" FontSize="11"
                                                     Command="{Binding $parent[UserControl].DataContext.PlayFileCommand}"
                                                     CommandParameter="{Binding}"/>
                                         </Grid>
@@ -235,16 +242,11 @@
 
                     <!-- ══ A season: its episodes ══ -->
                     <StackPanel Spacing="14" IsVisible="{Binding IsSeasonView}">
-                        <TextBlock Text="Episodes" FontSize="20" FontWeight="Bold"/>
+                        <TextBlock Text="Episodes" Classes="h2" FontSize="20"/>
 
-                        <!-- Separate TextBlocks: inline Run bindings show nothing in this app. -->
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="Currently at episode " FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                            <TextBlock Text="{Binding CurrentEpisode}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentLightBrush}"/>
-                            <TextBlock Text="{Binding CurrentAbsoluteText}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                            <TextBlock Text=" of " FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                            <TextBlock Text="{Binding TotalEpisodesDisplay}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                            <TextBlock Text="  —  click a tile to set your progress, right-click to play" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="body" Text="{Binding PlaceText}"/>
+                            <TextBlock Classes="hint" Text="Click an episode to play it, or to look for it when it isn't here. Right-click for more."/>
                         </StackPanel>
 
                         <ItemsControl ItemsSource="{Binding EpisodeGrid}">
@@ -263,14 +265,14 @@
                                             ToolTip.Tip="{Binding TooltipText}"
                                             BorderBrush="{DynamicResource AccentLightBrush}"
                                             BorderThickness="{Binding IsCurrentEpisode, Converter={StaticResource BoolToThicknessConverter}}"
-                                            Command="{Binding $parent[UserControl].DataContext.SetCurrentEpisodeCommand}"
+                                            Command="{Binding $parent[UserControl].DataContext.OpenEpisodeCommand}"
                                             CommandParameter="{Binding EpisodeNumber}">
                                         <Button.Template>
                                             <ControlTemplate>
                                                 <Border Background="{TemplateBinding Background}"
                                                         BorderBrush="{TemplateBinding BorderBrush}"
                                                         BorderThickness="{TemplateBinding BorderThickness}"
-                                                        CornerRadius="8" ClipToBounds="True">
+                                                        CornerRadius="4" ClipToBounds="True">
                                                     <Panel>
                                                         <ContentPresenter Content="{TemplateBinding Content}"
                                                                           HorizontalContentAlignment="Center"
@@ -283,14 +285,27 @@
                                         </Button.Template>
                                         <Button.ContextMenu>
                                             <ContextMenu>
-                                                <MenuItem Header="▶ Play"
+                                                <MenuItem Header="Play"
                                                           Command="{Binding $parent[UserControl].DataContext.PlayEpisodeCommand}"
                                                           CommandParameter="{Binding EpisodeNumber}"/>
+                                                <MenuItem Header="Watch together…"
+                                                          Command="{Binding $parent[UserControl].DataContext.WatchTogetherCommand}"
+                                                          CommandParameter="{Binding EpisodeNumber}"/>
                                                 <Separator/>
-                                                <MenuItem Header="Mark as Downloaded"
+                                                <MenuItem Header="{Binding SeenText}"
+                                                          Command="{Binding $parent[UserControl].DataContext.ToggleSeenCommand}"
+                                                          CommandParameter="{Binding EpisodeNumber}"/>
+                                                <MenuItem Header="Watched up to here"
+                                                          Command="{Binding $parent[UserControl].DataContext.SeenUpToCommand}"
+                                                          CommandParameter="{Binding EpisodeNumber}"/>
+                                                <Separator/>
+                                                <MenuItem Header="Only download what comes after this"
+                                                          Command="{Binding $parent[UserControl].DataContext.SetCurrentEpisodeCommand}"
+                                                          CommandParameter="{Binding EpisodeNumber}"/>
+                                                <MenuItem Header="Mark as downloaded"
                                                           Command="{Binding $parent[UserControl].DataContext.MarkEpisodeDownloadedCommand}"
                                                           CommandParameter="{Binding EpisodeNumber}"/>
-                                                <MenuItem Header="Mark as Missing"
+                                                <MenuItem Header="Mark as missing"
                                                           Command="{Binding $parent[UserControl].DataContext.MarkEpisodeMissingCommand}"
                                                           CommandParameter="{Binding EpisodeNumber}"/>
                                             </ContextMenu>
@@ -301,11 +316,11 @@
                                                 <TextBlock Text="{Binding EpisodeNumber}" FontSize="14" FontWeight="Bold"
                                                            Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
                                                 <!-- The number groups counting straight through give it. -->
-                                                <TextBlock Text="{Binding AbsoluteText}" FontSize="9" Opacity="0.7"
+                                                <TextBlock Text="{Binding AbsoluteText}" FontSize="11" Opacity="0.7"
                                                            Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"
                                                            IsVisible="{Binding AbsoluteText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                                             </StackPanel>
-                                            <TextBlock Text="✓" FontSize="10" FontWeight="Bold" IsVisible="{Binding IsWatched}" Margin="0,3,5,0"
+                                            <TextBlock Text="✓" FontSize="11" FontWeight="Bold" IsVisible="{Binding IsWatched}" Margin="0,3,5,0"
                                                        HorizontalAlignment="Right" VerticalAlignment="Top" Foreground="{DynamicResource StatusGreenBrush}"/>
                                         </Panel>
                                     </Button>
@@ -321,7 +336,7 @@
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,0">
                                 <Border Width="14" Height="4" CornerRadius="2" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
-                                <TextBlock Text="On disk" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                <TextBlock Text="Here, not watched yet" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,0">
                                 <Border Width="14" Height="4" CornerRadius="2" Background="{DynamicResource StatusAmberBrush}" VerticalAlignment="Center"/>
@@ -329,11 +344,11 @@
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,0">
                                 <Border Width="14" Height="4" CornerRadius="2" Background="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
-                                <TextBlock Text="Watched, not on disk" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                <TextBlock Text="Watched, no longer on disk" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <Border Width="14" Height="4" CornerRadius="2" Background="{DynamicResource StatusRedBrush}" VerticalAlignment="Center"/>
-                                <TextBlock Text="Missing" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                <TextBlock Text="Not here" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}"/>
                             </StackPanel>
                         </WrapPanel>
                     </StackPanel>
@@ -344,7 +359,7 @@
                             <Grid ColumnDefinitions="*, *">
                                 <!-- Watch History -->
                                 <StackPanel Grid.Column="0" Spacing="12" Margin="0,0,20,0">
-                                    <TextBlock Text="Watch History" FontSize="16" FontWeight="Bold"/>
+                                    <TextBlock Text="Watched" FontSize="16" FontWeight="Bold"/>
                                     <ItemsControl ItemsSource="{Binding WatchHistoryShown}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
@@ -362,7 +377,7 @@
 
                                 <!-- Download History -->
                                 <StackPanel Grid.Column="1" Spacing="12" Margin="20,0,0,0">
-                                    <TextBlock Text="Download History" FontSize="16" FontWeight="Bold"/>
+                                    <TextBlock Text="Downloaded" FontSize="16" FontWeight="Bold"/>
                                     <ItemsControl ItemsSource="{Binding DownloadHistoryShown}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
@@ -370,7 +385,7 @@
                                                     <Grid ColumnDefinitions="*, Auto">
                                                         <TextBlock Grid.Column="0" Text="{Binding RssTitle}" FontSize="12" TextTrimming="CharacterEllipsis"/>
                                                         <Border Grid.Column="1" Padding="6,2" CornerRadius="4" Background="{DynamicResource AccentSubtleBrush}" Margin="8,0,0,0">
-                                                            <TextBlock Text="{Binding Status}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource AccentLightBrush}"/>
+                                                            <TextBlock Text="{Binding Status}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentLightBrush}"/>
                                                         </Border>
                                                     </Grid>
                                                 </Border>
@@ -396,7 +411,7 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Background="{DynamicResource AccentSubtleBrush}" Padding="10,6" CornerRadius="16" Margin="0,0,8,8">
+                                            <Border Background="{DynamicResource AccentSubtleBrush}" Padding="10,6" CornerRadius="4" Margin="0,0,8,8">
                                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                                     <TextBlock Text="{Binding Alias}" FontSize="12" Foreground="{DynamicResource AccentLightBrush}" VerticalAlignment="Center"/>
                                                     <Button Command="{Binding $parent[UserControl].((vm:SeriesDetailViewModel)DataContext).RemoveAliasCommand}" CommandParameter="{Binding}"
@@ -413,30 +428,30 @@
                             <!-- Metadata -->
                             <StackPanel Spacing="12">
                                 <TextBlock Text="Detailed Metadata" FontSize="16" FontWeight="Bold"/>
-                                <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="8" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
+                                <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="4" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
                                     <Grid ColumnDefinitions="*, *" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
                                         <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,16">
-                                            <TextBlock Text="MAL ID" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="MAL ID" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
                                             <TextBlock Text="{Binding Series.MalId}" FontSize="14"/>
                                         </StackPanel>
                                         <StackPanel Grid.Row="0" Grid.Column="1" Margin="0,0,0,16">
-                                            <TextBlock Text="STATUS" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="STATUS" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
                                             <TextBlock Text="{Binding Metadata.Status}" FontSize="14"/>
                                         </StackPanel>
                                         <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,0,16">
-                                            <TextBlock Text="STUDIO" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="STUDIO" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
                                             <TextBlock Text="{Binding Metadata.Studios[0].Name}" FontSize="14"/>
                                         </StackPanel>
                                         <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,0,0,16">
-                                            <TextBlock Text="SOURCE" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="SOURCE" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
                                             <TextBlock Text="{Binding Metadata.Source}" FontSize="14"/>
                                         </StackPanel>
                                         <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,0,16">
-                                            <TextBlock Text="RATING" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="RATING" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
                                             <TextBlock Text="{Binding Metadata.Rating}" FontSize="14" TextWrapping="Wrap"/>
                                         </StackPanel>
                                         <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,0,0,16">
-                                            <TextBlock Text="AIRED" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="AIRED" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
                                             <TextBlock Text="{Binding Metadata.Season}" FontSize="14"/>
                                         </StackPanel>
                                     </Grid>
@@ -446,10 +461,10 @@
                             <!-- Monitoring Settings -->
                             <StackPanel Spacing="12">
                                 <TextBlock Text="Monitoring Settings" FontSize="16" FontWeight="Bold"/>
-                                <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="8">
+                                <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="4">
                                     <Grid ColumnDefinitions="*, *">
                                         <StackPanel Grid.Column="0" Spacing="8">
-                                            <TextBlock Text="QUALITY PREFERENCE" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="QUALITY PREFERENCE" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
                                             <ComboBox ItemsSource="{Binding QualityOptions}" SelectedItem="{Binding QualityPreferenceChoice}" HorizontalAlignment="Stretch"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Spacing="8" Margin="24,0,0,0" VerticalAlignment="Center">
@@ -463,7 +478,7 @@
                             <!-- This season's release groups (automatic downloads only) -->
                             <StackPanel Spacing="12">
                                 <TextBlock Text="Release Groups" FontSize="16" FontWeight="Bold"/>
-                                <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="8">
+                                <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="4">
                                     <Grid ColumnDefinitions="*, *" RowDefinitions="Auto, Auto">
                                         <StackPanel Grid.Column="0" Spacing="6">
                                             <TextBlock Text="New episodes" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
@@ -490,7 +505,7 @@
                             <!-- Library naming exceptions -->
                             <StackPanel Spacing="12">
                                 <TextBlock Text="Library Files" FontSize="16" FontWeight="Bold"/>
-                                <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="8">
+                                <Border Background="{DynamicResource CardBackgroundBrush}" Padding="20" CornerRadius="4">
                                     <Grid ColumnDefinitions="*, *" RowDefinitions="Auto, Auto">
                                         <StackPanel Grid.Column="0" Spacing="4">
                                             <CheckBox IsChecked="{Binding TidyExcluded}" Content="Don't tidy"/>
@@ -515,7 +530,7 @@
 
                     <!-- ══ Recommendations ══ -->
                     <StackPanel Spacing="16" IsVisible="{Binding ShowRecommendations}">
-                        <TextBlock Text="You Might Also Like" FontSize="20" FontWeight="Bold"/>
+                        <TextBlock Text="You Might Also Like" Classes="h2" FontSize="20"/>
                         <ItemsControl ItemsSource="{Binding Recommendations}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -524,7 +539,7 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Width="140" Margin="0,0,16,16" CornerRadius="8" ClipToBounds="True" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
+                                    <Border Width="140" Margin="0,0,16,16" CornerRadius="4" ClipToBounds="True" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
                                         <StackPanel>
                                             <ctrls:AsyncImage Url="{Binding Images.Jpg.LargeImageUrl}" Height="200" Stretch="UniformToFill"/>
                                             <TextBlock Text="{Binding Title}" Padding="8,6" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxLines="2" Height="40"/>

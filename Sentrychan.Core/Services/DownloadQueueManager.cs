@@ -18,25 +18,41 @@ public sealed record EnqueueOutcome(bool Accepted, bool IsDuplicate, string? Rea
 }
 
 /// <summary>
-/// Single entry point for starting any download. Every trigger — RSS auto-download,
-/// confirmation popup, source pick, the Download Hub, and retries — goes through here.
-/// It hands the link to the active <see cref="IDownloadBackend"/> (MonoTorrent / qBittorrent /
-/// System Default) and records ONE <see cref="DownloadJob"/> carrying the backend handle so the
-/// <see cref="FileMovementPipeline"/> can later find and finalize it.
+/// Everything about downloads goes through here. Every trigger — feeds, the inbox, a picked release, the
+/// Search page, an imported torrent, a retry — adds one <see cref="DownloadJob"/>, and
+/// <see cref="BalanceAsync"/> is the only thing that decides which of them run.
+///
+/// A job is one of: waiting (Pending), waiting because the user paused it (Pending + IsPaused),
+/// running (Downloading — it holds one of the <see cref="MaxConcurrentKey"/> slots), Completed or Failed.
+/// The limit used to be checked by whoever was adding a download, one at a time and without waiting for
+/// each other, so "Download all", a restart, an engine recovery and a resumed pause all went past it.
 /// </summary>
-public class DownloadQueueManager
+public class DownloadQueueManager : IDisposable
 {
     private readonly IDownloadBackendRouter _router;
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
     private readonly IMediator _mediator;
     private readonly ILogger<DownloadQueueManager> _logger;
 
-    // Serialises promotion so a burst of completions can't double-start the same
-    // pending job.
-    private readonly SemaphoreSlim _promoteLock = new(1, 1);
+    // One change to the queue at a time: who runs is decided from a count, and two decisions made
+    // from the same count are how the limit was passed.
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private Timer? _timer;
 
-    /// <summary>AppConfigs key — max simultaneous downloads. 0/absent = unlimited.</summary>
+    /// <summary>AppConfigs key — how many downloads run at once. 0 = no limit.</summary>
     public const string MaxConcurrentKey = "MaxConcurrentDownloads";
+
+    /// <summary>
+    /// Used until the user picks their own. No limit used to be the default, and nine torrents sharing
+    /// one line each get too little to finish — most "stalled" reports looked like that.
+    /// </summary>
+    public const int DefaultMaxConcurrent = 3;
+
+    /// <summary>Set once the old "0 unless you typed something" setting has been replaced by the default.</summary>
+    internal const string LimitAdoptedKey = "MaxConcurrentAdopted";
+
+    /// <summary>The queue changed — something was added, started, held, finished or removed.</summary>
+    public event Action? Changed;
 
     private readonly IVideoFileLocator? _locator;
     private readonly Vault.VaultService? _vault;
@@ -78,30 +94,20 @@ public class DownloadQueueManager
         return _secretMode?.IsSecretModeActive == true;
     }
 
-    private async Task<int> ReadLimitAsync(AppDbContext db, CancellationToken ct)
+    public static async Task<int> ReadLimitAsync(AppDbContext db, CancellationToken ct = default)
     {
         var row = await db.AppConfigs.FirstOrDefaultAsync(c => c.Key == MaxConcurrentKey, ct);
-        return row != null && int.TryParse(row.Value, out var n) && n > 0 ? n : 0;
+        return row != null && int.TryParse(row.Value, out var n) && n >= 0 ? n : DefaultMaxConcurrent;
     }
 
+    private IDownloadBackend BackendOf(DownloadJob job) =>
+        _router.All.FirstOrDefault(b => b.BackendType == job.Backend.ToString()) ?? _router.Active;
+
     /// <summary>
-    /// How many transfers the active backend is really running. Counted from the
-    /// backend rather than the DB so a stale Downloading row (crashed app, removed
-    /// torrent) can never wedge the queue shut. Backends that don't track transfers
-    /// (FDM / system default) report none — the cap simply doesn't apply to them,
-    /// which is accurate: we can't throttle an external download manager.
+    /// An external program (a download manager, the browser) runs its own queue and tells us nothing, so
+    /// the limit doesn't apply to what's handed to it.
     /// </summary>
-    private async Task<int> CountActiveAsync(CancellationToken ct)
-    {
-        try
-        {
-            var statuses = await _router.Active.GetAllStatusAsync(ct);
-            return statuses.Count(s => s.State is BackendState.Downloading
-                                              or BackendState.Checking
-                                              or BackendState.Queued);
-        }
-        catch { return 0; }
-    }
+    private static bool TakesASlot(DownloadJob job) => job.Backend is DownloadBackend.MonoTorrent or DownloadBackend.QBittorrent;
 
     /// <summary>
     /// Why a download would be a duplicate, or null if it wouldn't. Checked in order:
@@ -133,19 +139,20 @@ public class DownloadQueueManager
         if (await open.AnyAsync(j => j.SeriesId == seriesId && j.EpisodeNumber == episodeNumber, ct))
             return $"episode {episodeNumber} is already downloading";
 
-        if (!allowExistingFile && _locator != null)
-        {
-            var existing = await _locator.FindVideoFileAsync(seriesTitle, episodeNumber, ct);
-            if (existing != null && !await Task.Run(() => VideoIntegrity.LooksIncomplete(existing, ct), ct))
-                return $"episode {episodeNumber} is already in your library";
-        }
-        return null;
+        return allowExistingFile ? null : await FindInLibraryAsync(seriesId, episodeNumber, seriesTitle, ct);
+    }
+
+    /// <summary>A healthy copy of the episode in the library, as a reason not to download it.</summary>
+    private async Task<string?> FindInLibraryAsync(int seriesId, int episodeNumber, string seriesTitle, CancellationToken ct)
+    {
+        if (seriesId <= 0 || episodeNumber <= 0 || _locator == null) return null;
+        var existing = await _locator.FindVideoFileAsync(seriesTitle, episodeNumber, ct);
+        return existing != null && !await Task.Run(() => VideoIntegrity.LooksIncomplete(existing, ct), ct)
+            ? $"episode {episodeNumber} is already in your library" : null;
     }
 
     /// <summary>
-    /// Unified enqueue. Resolves the staging folder, hands the link to the active backend,
-    /// and records a single Downloading job. The FileMovementPipeline completes it once the
-    /// file finishes (via torrent-completion event or filesystem detection).
+    /// Adds a download and starts it if there's a free slot.
     ///
     /// Refuses duplicates (see <see cref="FindDuplicateAsync"/>): an episode arriving on two
     /// feeds, a double click, or a batch re-queuing what's already there used to download
@@ -166,172 +173,398 @@ public class DownloadQueueManager
             _logger.LogWarning("Enqueue ignored — empty download link for {Title}", seriesTitle);
             return EnqueueOutcome.Failed("no download link");
         }
-        if (InstanceGuard.PausedForOtherInstance)
+        if (InstanceGuard.Paused)
             return EnqueueOutcome.Failed(InstanceGuard.PausedMessage);
 
-        var duplicate = await FindDuplicateAsync(url, seriesId, episodeNumber, seriesTitle, rssTitle, allowExistingFile, ct);
-        if (duplicate != null)
+        // Looks at the library on disk, so it's done before taking the queue's turn.
+        if (!allowExistingFile && await FindInLibraryAsync(seriesId, episodeNumber, seriesTitle, ct) is { } have)
+            return Refuse(have);
+
+        await _gate.WaitAsync(ct);
+        try
         {
-            _logger.LogInformation("Not downloading {Title} Ep {Ep} again — {Reason}", seriesTitle, episodeNumber, duplicate);
-            return EnqueueOutcome.Duplicate(duplicate);
-        }
+            if (await FindDuplicateAsync(url, seriesId, episodeNumber, seriesTitle, rssTitle, allowExistingFile: true, ct) is { } duplicate)
+                return Refuse(duplicate);
 
-        await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        var savePath = await ResolveSavePathAsync(db, ct);
+            await using var db = await _dbFactory.CreateDbContextAsync(ct);
+            var expectedName = string.IsNullOrWhiteSpace(rssTitle) ? null : rssTitle;
 
-        var active = _router.Active;
-        var expectedName = string.IsNullOrWhiteSpace(rssTitle) ? null : rssTitle;
+            // Private downloads are registered (in the vault's encrypted index) BEFORE the backend
+            // sees them, so even the engine's first log line already knows to hide the name.
+            var isPrivate = await IsPrivateAsync(db, url, seriesId, ct);
+            if (isPrivate) await _vault!.MarkPrivateAsync([url, expectedName], ct);
+            var logTitle = Vault.Privacy.Name(seriesTitle, url, expectedName);
 
-        // Private downloads are registered (in the vault's encrypted index) BEFORE the backend
-        // sees them, so even the engine's first log line already knows to hide the name.
-        var isPrivate = await IsPrivateAsync(db, url, seriesId, ct);
-        if (isPrivate) await _vault!.MarkPrivateAsync([url, expectedName], ct);
-        var storedTitle = isPrivate ? Vault.Privacy.Placeholder : rssTitle ?? string.Empty;
-        var logTitle = Vault.Privacy.Name(seriesTitle, url, expectedName);
-
-        var backendEnum = Enum.TryParse<DownloadBackend>(active.BackendType, ignoreCase: true, out var be)
-            ? be
-            : DownloadBackend.SystemDefault;
-
-        // At capacity? Record the job as Pending instead of starting it. It gets
-        // promoted by PromotePendingAsync when a running download finishes.
-        var limit = await ReadLimitAsync(db, ct);
-        if (limit > 0 && await CountActiveAsync(ct) >= limit)
-        {
-            db.DownloadJobs.Add(new DownloadJob
+            // This try replaces the ones that failed before it, and overrules an earlier "no".
+            if (seriesId > 0 && episodeNumber > 0)
             {
+                await db.DownloadJobs.Where(j => j.SeriesId == seriesId && j.EpisodeNumber == episodeNumber && j.Status == JobStatus.Failed)
+                    .ExecuteDeleteAsync(ct);
+                await db.SkippedDownloads.Where(s => s.SeriesId == seriesId && s.EpisodeNumber == episodeNumber).ExecuteDeleteAsync(ct);
+            }
+
+            var job = new DownloadJob
+            {
+                // 0 = standalone (not in library) — store NULL, an FK to Series id 0
+                // would violate the constraint and kill the insert.
                 SeriesId         = seriesId > 0 ? seriesId : null,
                 EpisodeNumber    = episodeNumber,
                 DownloadLink     = url,
-                RssTitle         = storedTitle,
+                RssTitle         = isPrivate ? Vault.Privacy.Placeholder : rssTitle ?? string.Empty,
                 ExpectedFileName = expectedName,
-                Backend          = backendEnum,
+                Backend          = Enum.TryParse<DownloadBackend>(_router.Active.BackendType, ignoreCase: true, out var be) ? be : DownloadBackend.SystemDefault,
                 Status           = JobStatus.Pending,
-                CreatedAt        = DateTime.UtcNow
-            });
+                CreatedAt        = DateTime.UtcNow,
+                QueuedAt         = DateTime.UtcNow,
+            };
+            db.DownloadJobs.Add(job);
             await db.SaveChangesAsync(ct);
-            _logger.LogInformation(
-                "Queued {Title} Ep {Ep} — at the {Limit}-download limit, will start when a slot frees",
-                logTitle, episodeNumber, limit);
-            return EnqueueOutcome.Queued;
-        }
 
-        string? handle = null;
-        try
-        {
-            handle = await active.AddAsync(url, savePath, expectedName, ct);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Backend {Backend} failed to add {Url}", active.Name, url);
-        }
+            await BalanceLockedAsync(ct);
 
-        // Different link, same torrent (a magnet and a .torrent URL for one release): the
-        // backend hands back the transfer it already has. One row per transfer.
-        if (handle != null && await db.DownloadJobs.AnyAsync(j => j.TorrentHash == handle &&
-                (j.Status == JobStatus.Downloading || j.Status == JobStatus.Pending), ct))
-        {
-            _logger.LogInformation("Not downloading {Title} Ep {Ep} again — same torrent already running", logTitle, episodeNumber);
-            return EnqueueOutcome.Duplicate("that release is already downloading");
-        }
-
-        if (isPrivate && handle != null) await _vault!.MarkPrivateAsync([handle], ct);
-
-        db.DownloadJobs.Add(new DownloadJob
-        {
-            // 0 = standalone (not in library) — store NULL, an FK to Series id 0
-            // would violate the constraint and kill the insert.
-            SeriesId        = seriesId > 0 ? seriesId : null,
-            EpisodeNumber   = episodeNumber,
-            DownloadLink    = url,
-            RssTitle        = storedTitle,
-            ExpectedFileName = expectedName,
-            Backend         = backendEnum,
-            TorrentHash     = handle,
-            Status          = handle != null ? JobStatus.Downloading : JobStatus.Failed,
-            CreatedAt       = DateTime.UtcNow
-        });
-        await db.SaveChangesAsync(ct);
-
-        _logger.LogInformation(
-            "Enqueued {Title} Ep {Ep} via {Backend} (handle: {Handle})",
-            logTitle, episodeNumber, active.Name, handle ?? "none");
-
-        // Surface start failures — the user shouldn't have to discover a dead
-        // job by checking the Downloads tab.
-        if (handle == null)
-        {
-            await _mediator.Publish(new MonitorStatusEvent(
-                MonitorStatus.Error,
-                ErrorMessage: $"Download failed to start: {logTitle} Ep {episodeNumber} via {active.Name}"), ct);
-            return EnqueueOutcome.Failed($"{active.Name} couldn't start it");
-        }
-        return EnqueueOutcome.Started;
-    }
-
-    /// <summary>
-    /// Starts held (Pending) jobs while there are free slots. Called when a download
-    /// finishes, opportunistically after saves that may have raised the limit, and
-    /// once at startup. Unlimited (0) promotes everything still pending.
-    /// </summary>
-    public async Task PromotePendingAsync(CancellationToken ct = default)
-    {
-        if (InstanceGuard.PausedForOtherInstance) return;
-        if (!await _promoteLock.WaitAsync(0, ct)) return; // a promotion pass is already running
-
-        try
-        {
-            await using var db = await _dbFactory.CreateDbContextAsync(ct);
-
-            var pending = await db.DownloadJobs
-                .Where(j => j.Status == JobStatus.Pending)
-                .OrderBy(j => j.CreatedAt)
-                .ToListAsync(ct);
-            if (pending.Count == 0) return;
-
-            var limit    = await ReadLimitAsync(db, ct);
-            var active   = _router.Active;
-            var savePath = await ResolveSavePathAsync(db, ct);
-            var running  = await CountActiveAsync(ct);
-
-            foreach (var job in pending)
+            await using var after = await _dbFactory.CreateDbContextAsync(ct);
+            var now = await after.DownloadJobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == job.Id, ct);
+            switch (now?.Status)
             {
-                if (limit > 0 && running >= limit) break;
-                if (ct.IsCancellationRequested) break;
-
-                string? handle = null;
-                try
-                {
-                    handle = await active.AddAsync(job.DownloadLink, savePath, job.ExpectedFileName, ct);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Backend {Backend} failed to start pending job {Id}",
-                        active.Name, job.Id);
-                }
-
-                job.TorrentHash = handle;
-                job.Status      = handle != null ? JobStatus.Downloading : JobStatus.Failed;
-                if (handle != null && _vault?.IsPrivateDownload(job.DownloadLink) == true)
-                    await _vault.MarkPrivateAsync([handle], ct);
-                if (handle != null)
-                {
-                    running++;
-                    _logger.LogInformation("Promoted pending job {Id} ({Title})", job.Id, job.RssTitle);
-                }
+                case null:
+                    return EnqueueOutcome.Duplicate("that release is already downloading");
+                case JobStatus.Pending:
+                    _logger.LogInformation("Queued {Title} Ep {Ep} — it starts when a slot frees", logTitle, episodeNumber);
+                    return EnqueueOutcome.Queued;
+                case JobStatus.Failed:
+                    // Surface start failures — the user shouldn't have to discover a dead
+                    // job by checking the Downloads tab.
+                    await _mediator.Publish(new MonitorStatusEvent(
+                        MonitorStatus.Error,
+                        ErrorMessage: $"Download failed to start: {logTitle} Ep {episodeNumber} via {_router.Active.Name}"), ct);
+                    return EnqueueOutcome.Failed($"{_router.Active.Name} couldn't start it");
+                default:
+                    _logger.LogInformation("Started {Title} Ep {Ep} via {Backend}", logTitle, episodeNumber, _router.Active.Name);
+                    return EnqueueOutcome.Started;
             }
-
-            await db.SaveChangesAsync(ct);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Pending-download promotion failed");
         }
         finally
         {
-            _promoteLock.Release();
+            _gate.Release();
+            Changed?.Invoke();
+        }
+
+        EnqueueOutcome Refuse(string reason)
+        {
+            _logger.LogInformation("Not downloading {Title} Ep {Ep} again — {Reason}", Vault.Privacy.Name(seriesTitle, url, rssTitle), episodeNumber, reason);
+            return EnqueueOutcome.Duplicate(reason);
         }
     }
+
+    // ── Who runs ───────────────────────────────────────────────────
+
+    /// <summary>
+    /// Makes the running downloads match the limit: starts waiting ones while there are free slots,
+    /// and puts the newest running ones back in line when there are too many (the limit was lowered).
+    /// </summary>
+    public async Task BalanceAsync(CancellationToken ct = default)
+    {
+        if (InstanceGuard.Paused) return;
+        await _gate.WaitAsync(ct);
+        try { await BalanceLockedAsync(ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _logger.LogError(ex, "Balancing the download queue failed"); }
+        finally { _gate.Release(); }
+        Changed?.Invoke();
+    }
+
+    private async Task BalanceLockedAsync(CancellationToken ct)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var open = (await db.DownloadJobs
+                .Where(j => j.Status == JobStatus.Pending || j.Status == JobStatus.Downloading)
+                .ToListAsync(ct))
+            .OrderBy(j => j.QueueOrder).ThenBy(j => j.Id).ToList();
+        if (open.Count == 0) return;
+
+        var limit = await ReadLimitAsync(db, ct);
+        var running = open.Where(j => j.Status == JobStatus.Downloading && TakesASlot(j)).ToList();
+
+        // A slot is only taken by something the engine is really working on: a row left behind by a
+        // crash, or a download that has finished and is being filed, mustn't keep others waiting.
+        var live = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var backend in running.Select(BackendOf).Distinct().ToList())
+        {
+            try
+            {
+                foreach (var s in await backend.GetAllStatusAsync(ct))
+                    if (s.State is BackendState.Downloading or BackendState.Checking or BackendState.Queued) live.Add(s.Handle);
+            }
+            catch (Exception ex) { _logger.LogDebug(ex, "No status from {Backend}", backend.Name); }
+        }
+        running = running.Where(j => j.TorrentHash != null && live.Contains(j.TorrentHash)).ToList();
+
+        if (limit > 0)
+            foreach (var extra in running.Skip(limit).ToList())
+            {
+                await StopAsync(extra, ct);
+                running.Remove(extra);
+                _logger.LogInformation("Held {Title}: {Limit} download(s) at a time", Vault.Privacy.Name(extra.RssTitle, extra.TorrentHash), limit);
+            }
+
+        var savePath = await ResolveSavePathAsync(db, ct);
+        foreach (var job in open.Where(j => j is { Status: JobStatus.Pending, IsPaused: false }).Except(running).ToList())
+        {
+            if (ct.IsCancellationRequested) break;
+            var slot = TakesASlot(job);
+            if (slot && limit > 0 && running.Count >= limit) continue;
+
+            string? handle = null;
+            var isPrivate = _vault?.IsPrivateDownload(job.DownloadLink) == true;
+            try { handle = await BackendOf(job).ReviveAsync(job, savePath, ct); }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "{Backend} couldn't start {Title}", BackendOf(job).Name, Vault.Privacy.Name(job.RssTitle, job.DownloadLink));
+            }
+
+            // Different link, same torrent (a magnet and a .torrent for one release): the backend
+            // hands back the transfer it already has. One row per transfer.
+            if (handle != null && open.Any(o => o != job && o.TorrentHash != null && handle.Equals(o.TorrentHash, StringComparison.OrdinalIgnoreCase)
+                    && o.Status is JobStatus.Downloading or JobStatus.Pending))
+            {
+                _logger.LogInformation("Dropped {Title} — the same torrent is already in the queue", Vault.Privacy.Name(job.RssTitle, handle));
+                db.DownloadJobs.Remove(job);
+                open.Remove(job);
+                continue;
+            }
+
+            if (handle == null)
+            {
+                job.Status = JobStatus.Failed;
+                job.FailureReason = $"{BackendOf(job).Name} couldn't start it. The link may be dead, or the site didn't answer.";
+                continue;
+            }
+            if (isPrivate) await _vault!.MarkPrivateAsync([handle], ct);
+            job.TorrentHash = handle;
+            job.Status = JobStatus.Downloading;
+            job.FailureReason = null;
+            if (slot) running.Add(job);
+            // Saved as it goes: starting one can take seconds, and a crash halfway through must not
+            // leave torrents running that the database doesn't know.
+            await db.SaveChangesAsync(ct);
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Takes a job out of its slot, keeping what it has. The caller saves.</summary>
+    private async Task StopAsync(DownloadJob job, CancellationToken ct)
+    {
+        if (job.TorrentHash is { } handle)
+        {
+            var backend = BackendOf(job);
+            try
+            {
+                if (await backend.GetStatusAsync(handle, ct) is { } status) job.Progress = status.ProgressPercent;
+                await backend.HoldAsync(handle, ct);
+            }
+            catch (Exception ex) { _logger.LogWarning("Couldn't hold a download: {Message}", ex.Message); }
+        }
+        job.Status = JobStatus.Pending;
+    }
+
+    /// <summary>
+    /// A download that has got nowhere for a while. When others are waiting it gives up its slot and
+    /// goes to the back of the line, so three dead torrents can't block thirty good ones; it gets
+    /// another try, with fresh connections, when its turn comes round.
+    /// </summary>
+    public async Task StepAsideAsync(string handle, CancellationToken ct = default)
+    {
+        await ChangeAsync(async db =>
+        {
+            if (await ReadLimitAsync(db, ct) == 0) return;
+            var job = await db.DownloadJobs.FirstOrDefaultAsync(j => j.TorrentHash == handle && j.Status == JobStatus.Downloading, ct);
+            if (job == null || !await db.DownloadJobs.AnyAsync(j => j.Status == JobStatus.Pending && !j.IsPaused, ct)) return;
+            await StopAsync(job, ct);
+            job.QueuedAt = DateTime.UtcNow;
+            _logger.LogInformation("{Title} isn't getting anywhere — letting the next one go first", Vault.Privacy.Name(job.RssTitle, handle));
+        }, ct);
+    }
+
+    /// <summary>The engine gave a download up.</summary>
+    public Task FailAsync(string handle, string reason, CancellationToken ct = default) => ChangeAsync(db =>
+        db.DownloadJobs.Where(j => j.TorrentHash == handle && j.Status == JobStatus.Downloading)
+            .ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, JobStatus.Failed).SetProperty(j => j.FailureReason, reason), ct), ct);
+
+    // ── What the user does ─────────────────────────────────────────
+
+    public Task PauseAsync(IEnumerable<int> ids, CancellationToken ct = default) => ChangeAsync(async db =>
+    {
+        foreach (var job in await OpenJobsAsync(db, ids, ct))
+        {
+            if (job.Status == JobStatus.Downloading) await StopAsync(job, ct);
+            job.IsPaused = true;
+        }
+    }, ct);
+
+    /// <summary>Resumed downloads go to the front: asking for one to go on means now.</summary>
+    public Task ResumeAsync(IEnumerable<int> ids, CancellationToken ct = default) => ChangeAsync(async db =>
+    {
+        var jobs = (await OpenJobsAsync(db, ids, ct)).Where(j => j.IsPaused).ToList();
+        foreach (var job in jobs) job.IsPaused = false;
+        await ToFrontAsync(db, jobs, ct);
+    }, ct);
+
+    /// <summary>Next in line; it starts when a slot frees.</summary>
+    public Task MoveToTopAsync(int id, CancellationToken ct = default) => ChangeAsync(async db =>
+        await ToFrontAsync(db, await OpenJobsAsync(db, [id], ct), ct), ct);
+
+    /// <summary>Tries failed downloads again, from whatever they had.</summary>
+    public Task RetryAsync(IEnumerable<int> ids, CancellationToken ct = default) => ChangeAsync(async db =>
+    {
+        var wanted = ids.ToHashSet();
+        foreach (var job in await db.DownloadJobs.Where(j => wanted.Contains(j.Id) && j.Status == JobStatus.Failed).ToListAsync(ct))
+        {
+            job.Status = JobStatus.Pending;
+            job.IsPaused = false;
+            job.FailureReason = null;
+            job.QueuedAt = DateTime.UtcNow;
+            if (Enum.TryParse<DownloadBackend>(_router.Active.BackendType, true, out var backend)) job.Backend = backend;
+        }
+    }, ct);
+
+    /// <summary>
+    /// Takes downloads off the list. An unfinished one is cancelled and its partial files deleted;
+    /// finished episodes stay where they were filed. An episode cancelled here isn't fetched again by
+    /// the feeds — it can still be picked by hand.
+    /// </summary>
+    public Task RemoveAsync(IEnumerable<int> ids, CancellationToken ct = default) => ChangeAsync(async db =>
+    {
+        var wanted = ids.ToHashSet();
+        var jobs = (await db.DownloadJobs.ToListAsync(ct)).Where(j => wanted.Contains(j.Id)).ToList();
+        foreach (var job in jobs)
+        {
+            var unfinished = job.Status != JobStatus.Completed;
+            // Another row can be the same torrent (a repair of an episode that's listed as done).
+            if (unfinished && job.TorrentHash is { } handle &&
+                !await db.DownloadJobs.AnyAsync(j => j.TorrentHash == handle && !wanted.Contains(j.Id) && j.Status != JobStatus.Completed, ct))
+            {
+                try { await BackendOf(job).RemoveAsync(handle, deleteData: true, ct); }
+                catch (Exception ex) { _logger.LogWarning("Couldn't cancel a download in {Backend}: {Message}", job.Backend, ex.Message); }
+            }
+            if (job is { Status: JobStatus.Pending or JobStatus.Downloading, SeriesId: { } series, EpisodeNumber: > 0 } &&
+                !await db.SkippedDownloads.AnyAsync(s => s.SeriesId == series && s.EpisodeNumber == job.EpisodeNumber, ct))
+                db.SkippedDownloads.Add(new SkippedDownload { SeriesId = series, EpisodeNumber = job.EpisodeNumber, IsPermanent = true });
+            db.DownloadJobs.Remove(job);
+        }
+    }, ct);
+
+    private static async Task<List<DownloadJob>> OpenJobsAsync(AppDbContext db, IEnumerable<int> ids, CancellationToken ct)
+    {
+        var wanted = ids.ToHashSet();
+        return (await db.DownloadJobs.Where(j => j.Status == JobStatus.Pending || j.Status == JobStatus.Downloading).ToListAsync(ct))
+            .Where(j => wanted.Contains(j.Id)).ToList();
+    }
+
+    private static async Task ToFrontAsync(AppDbContext db, IReadOnlyCollection<DownloadJob> jobs, CancellationToken ct)
+    {
+        if (jobs.Count == 0) return;
+        var others = (await db.DownloadJobs.Where(j => j.Status == JobStatus.Pending).ToListAsync(ct)).Except(jobs).ToList();
+        var first = others.Select(j => j.QueueOrder).DefaultIfEmpty(DateTime.UtcNow).Min();
+        var i = jobs.Count;
+        foreach (var job in jobs.OrderBy(j => j.QueueOrder)) job.QueuedAt = first.AddMilliseconds(-i--);
+    }
+
+    /// <summary>A change to the queue, made in turn, followed by working out who runs now.</summary>
+    private async Task ChangeAsync(Func<AppDbContext, Task> change, CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await using (var db = await _dbFactory.CreateDbContextAsync(ct))
+            {
+                await change(db);
+                await db.SaveChangesAsync(ct);
+            }
+            if (!InstanceGuard.Paused) await BalanceLockedAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _logger.LogError(ex, "Changing the download queue failed"); }
+        finally { _gate.Release(); }
+        Changed?.Invoke();
+    }
+
+    // ── Startup ────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Picks up where the last run left off. Only as many as the limit allows go back into the engine;
+    /// all of them used to, whatever the setting said.
+    /// </summary>
+    public async Task StartAsync(CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await using (var db = await _dbFactory.CreateDbContextAsync(ct))
+            {
+                await AdoptDefaultLimitAsync(db, ct);
+                var limit = await ReadLimitAsync(db, ct);
+                var started = await db.DownloadJobs.Where(j => j.Status == JobStatus.Downloading).ToListAsync(ct);
+                // Marked as running but never handed over (the app was closed in between): these sat in
+                // the list as "downloading" for good.
+                foreach (var lost in started.Where(j => TakesASlot(j) && j.TorrentHash == null)) lost.Status = JobStatus.Pending;
+                // Another program never says it gave up: what it hasn't delivered in a month counted as
+                // "downloading" for good, 58 of them in one library.
+                foreach (var gone in started.Where(j => !TakesASlot(j) && DateTime.UtcNow - j.CreatedAt > OtherProgramWait))
+                {
+                    gone.Status = JobStatus.Failed;
+                    gone.FailureReason = "Handed to another download program, and it never arrived.";
+                }
+                var running = started
+                    .Where(j => TakesASlot(j) && j.TorrentHash != null).OrderBy(j => j.QueueOrder).ToList();
+                if (limit > 0) foreach (var extra in running.Skip(limit)) extra.Status = JobStatus.Pending;
+                await db.SaveChangesAsync(ct);
+            }
+            foreach (var backend in _router.All)
+            {
+                try { await backend.RestoreAsync(ct); }
+                catch (Exception ex) { _logger.LogError(ex, "{Backend} couldn't pick up its downloads", backend.Name); }
+            }
+            await RequeueUnknownAsync(ct);
+            await BalanceLockedAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _logger.LogError(ex, "Starting the download queue failed"); }
+        finally { _gate.Release(); }
+        Changed?.Invoke();
+
+        // Every change balances the queue itself; this catches what nothing announces (a torrent
+        // removed in qBittorrent's own window).
+        _timer ??= new Timer(_ => _ = BalanceAsync(), null, TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(45));
+    }
+
+    /// <summary>
+    /// What the built-in engine couldn't take back (its saved state is gone, the link no longer answers)
+    /// goes through the queue again, which starts it afresh or says why it can't.
+    /// </summary>
+    private async Task RequeueUnknownAsync(CancellationToken ct)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var jobs = await db.DownloadJobs.Where(j => j.Status == JobStatus.Downloading && j.Backend == DownloadBackend.MonoTorrent).ToListAsync(ct);
+        if (jobs.Count == 0) return;
+        var known = (await BackendOf(jobs[0]).GetAllStatusAsync(ct)).Select(s => s.Handle).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var job in jobs.Where(j => j.TorrentHash == null || !known.Contains(j.TorrentHash))) job.Status = JobStatus.Pending;
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Saving Settings used to write "0" for a limit nobody had chosen, so an old 0 says nothing. It
+    /// becomes the default once; a 0 set after that is the user's own.
+    /// </summary>
+    private static async Task AdoptDefaultLimitAsync(AppDbContext db, CancellationToken ct)
+    {
+        if (await db.AppConfigs.AnyAsync(c => c.Key == LimitAdoptedKey, ct)) return;
+        db.AppConfigs.Add(new AppConfig { Key = LimitAdoptedKey, Value = "true" });
+        var row = await db.AppConfigs.FirstOrDefaultAsync(c => c.Key == MaxConcurrentKey, ct);
+        if (row?.Value is "0" or "") row.Value = DefaultMaxConcurrent.ToString();
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>How long a download handed to another program may take before it's given up on.</summary>
+    internal static readonly TimeSpan OtherProgramWait = TimeSpan.FromDays(30);
+
+    public void Dispose() => _timer?.Dispose();
 
     /// <summary>Downloads land in the configured staging folder; the pipeline moves them to the library.</summary>
     private static async Task<string> ResolveSavePathAsync(AppDbContext db, CancellationToken ct)

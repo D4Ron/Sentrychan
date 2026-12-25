@@ -24,7 +24,6 @@ public partial class MainWindow : Window
     private readonly IThemeService? _themeService;
     private IDisposable? _welcomeSub;
     private IDisposable? _toastSub;
-    private IDisposable? _undoToastSub;
 
     public MainWindow()
     {
@@ -50,9 +49,15 @@ public partial class MainWindow : Window
         {
             var paths = e.Data.GetFiles()?.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
             if (paths is not { Count: > 0 } || DataContext is not MainWindowViewModel vm) return;
+            if (paths.Where(p => p.EndsWith(".torrent", StringComparison.OrdinalIgnoreCase)).ToList() is { Count: > 0 } torrents)
+            {
+                e.Handled = true;
+                await vm.AddOwnTorrentsAsync(torrents);
+                return;
+            }
             if (!SourcesFileActions.LooksLikeSources(paths))
             {
-                vm.ShowToast("Nothing to import", "Drop a sources file, a source pack (.dll), or the folder one was unpacked to.");
+                vm.ShowToast("Nothing to import", "Drop a torrent, a sources file, a source pack (.dll), or the folder one was unpacked to.");
                 return;
             }
             e.Handled = true;
@@ -86,18 +91,21 @@ public partial class MainWindow : Window
                 // overlay and duplicate every toast.
                 _welcomeSub?.Dispose();
                 _toastSub?.Dispose();
-                _undoToastSub?.Dispose();
 
                 _welcomeSub = vm.PlayWelcomeCommand.Subscribe(_ => WelcomeOverlay.Play());
 
                 // Transient feedback toasts (download started / added to library / errors).
-                // Both subjects already emit on the UI thread (posted via Dispatcher).
-                _toastSub = vm.ToastRequest.Subscribe(t => Toast.Show(t.Title, t.Body));
-
-                // Episode-advance undo toast.
-                _undoToastSub = vm.UndoToastRequest.Subscribe(t => Toast.Show(t.Title, t.Body));
+                _toastSub = vm.ToastRequest.Subscribe(Toast.Show);
+                vm.LeavingSecretMode -= CloseWhatIsPrivate;
+                vm.LeavingSecretMode += CloseWhatIsPrivate;
             }
         };
+    }
+
+    private void CloseWhatIsPrivate()
+    {
+        Dialogs.CloseAll();
+        Toast.Children.Clear();
     }
 
     protected override async void OnOpened(EventArgs e)
@@ -166,8 +174,7 @@ public partial class MainWindow : Window
 
         LogoText.Text = isSecret ? "Sentrykun" : "Sentrychan";
         TopLogoText.Text = LogoText.Text;
-        // The "Preview" badge sits beside the logo text; the title bar and taskbar need the words.
-        Title = BuildInfo.IsPreview ? LogoText.Text + " Preview" : LogoText.Text;
+        Title = LogoText.Text;
 
         // Taskbar icon follows the mode
         try

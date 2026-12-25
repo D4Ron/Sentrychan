@@ -20,7 +20,10 @@ public sealed class KeychainVault : IMasterKeyVault
 
     private KeychainVault(string service) => _service = Encoding.UTF8.GetBytes(service);
 
-    public static IMasterKeyVault Create() => new KeychainVault(SecretStores.ServiceName);
+    public static IMasterKeyVault Create() => For(SecretStores.ServiceName);
+
+    /// <summary>The key kept under an app name.</summary>
+    public static IMasterKeyVault For(string service) => new KeychainVault(service);
 
     public string Name => "macOS Keychain";
 

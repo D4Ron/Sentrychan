@@ -83,6 +83,20 @@ public class UnmatchedFileRowVm : ViewModelBase
         set => this.RaiseAndSetIfChanged(ref _selectedSeriesId, value);
     }
 
+    private Series? _selectedSeries;
+    /// <summary>What the picker shows. It wasn't bound to anything before, so only the suggestion could ever be filed.</summary>
+    public Series? SelectedSeries
+    {
+        get => _selectedSeries;
+        set
+        {
+            if (value == null) return; // the list being refilled clears the box, not the choice
+            this.RaiseAndSetIfChanged(ref _selectedSeries, value);
+            SelectedSeriesId = value.Id;
+            SelectedSeriesTitle = value.Title;
+        }
+    }
+
     private string _selectedSeriesTitle = string.Empty;
     public string SelectedSeriesTitle
     {
@@ -152,21 +166,6 @@ public class UnmatchedResolverViewModel : ViewModelBase
     public ReactiveCommand<UnmatchedFileRowVm, Unit> AddAsSeriesCommand { get; }
     public ReactiveCommand<UnmatchedFileRowVm, Unit> OpenFileCommand { get; }
     public ReactiveCommand<UnmatchedFileRowVm, Unit> RevealCommand { get; }
-
-    // Design-time
-    public UnmatchedResolverViewModel()
-    {
-        _dbFactory = null!; _normalizer = null!; _pipeline = null!;
-        LoadCommand = ReactiveCommand.Create(() => { });
-        AssignCommand = ReactiveCommand.Create<UnmatchedFileRowVm>(_ => { });
-        AssignAllHighConfidenceCommand = ReactiveCommand.Create(() => { });
-        DeleteFileCommand = ReactiveCommand.Create<UnmatchedFileRowVm>(_ => { });
-        SkipCommand = ReactiveCommand.Create<UnmatchedFileRowVm>(_ => { });
-        RescanFolderCommand = ReactiveCommand.Create(() => { });
-        AddAsSeriesCommand = ReactiveCommand.Create<UnmatchedFileRowVm>(_ => { });
-        OpenFileCommand = ReactiveCommand.Create<UnmatchedFileRowVm>(_ => { });
-        RevealCommand = ReactiveCommand.Create<UnmatchedFileRowVm>(_ => { });
-    }
 
     public UnmatchedResolverViewModel(
         IDbContextFactory<AppDbContext> dbFactory,
@@ -275,8 +274,8 @@ public class UnmatchedResolverViewModel : ViewModelBase
                 Files.Clear();
                 foreach (var r in rows) Files.Add(r);
                 StatusMessage = Files.Count == 0
-                    ? "No unmatched files — you're all caught up!"
-                    : $"{Files.Count} file(s) need attention";
+                    ? "Nothing to sort"
+                    : $"{Files.Count} file{(Files.Count == 1 ? "" : "s")} I couldn't place";
             });
 
             // Auto-assign resolver-confirmed matches (0.95 = exact MAL-id hit
@@ -322,8 +321,7 @@ public class UnmatchedResolverViewModel : ViewModelBase
                     row.SuggestedEpisode     = episodeNum;
                     row.Confidence           = 0.95;
 
-                    row.SelectedSeriesId    = idMatch.Id;
-                    row.SelectedSeriesTitle = idMatch.Title;
+                    row.SelectedSeries      = idMatch;
                     row.SelectedEpisode     = episodeNum;
                     return;
                 }
@@ -370,8 +368,7 @@ public class UnmatchedResolverViewModel : ViewModelBase
             row.Confidence           = bestScore;
 
             // Pre-populate selection with the suggestion
-            row.SelectedSeriesId    = bestMatch.Id;
-            row.SelectedSeriesTitle = bestMatch.Title;
+            row.SelectedSeries      = bestMatch;
             row.SelectedEpisode     = episodeNum;
         }
     }

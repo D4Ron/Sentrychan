@@ -1,3 +1,4 @@
+using Sentrychan.UI.Controls;
 using System;
 using Avalonia.Controls;
 using Avalonia.Threading;
@@ -6,7 +7,7 @@ using Sentrychan.UI.ViewModels;
 
 namespace Sentrychan.UI.Views.Dialogs;
 
-public partial class MangaPreviewDialog : Window
+public partial class MangaPreviewDialog : AppDialog
 {
     public MangaPreviewDialog()
     {

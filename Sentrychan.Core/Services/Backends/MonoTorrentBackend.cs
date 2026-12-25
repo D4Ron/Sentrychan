@@ -77,8 +77,13 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
     private int _restartsWithoutProgress;
     /// <summary>Handles whose torrent was already restarted on its own during the current stall.</summary>
     private readonly ConcurrentDictionary<string, byte> _kicked = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Handles the user paused: a rebuilt engine must not start them again.</summary>
-    private readonly ConcurrentDictionary<string, byte> _paused = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// Torrents stopped to wait (their slot went to another, or the user paused them). Nothing in
+    /// here may be started by anything but <see cref="ReviveAsync"/>.
+    /// </summary>
+    private readonly ConcurrentDictionary<string, byte> _held = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>When a torrent that isn't getting anywhere last did.</summary>
+    private readonly ConcurrentDictionary<string, DateTime> _stalledSince = new(StringComparer.OrdinalIgnoreCase);
 
     public string Name => "MonoTorrent (Built-in)";
     public string BackendType => "MonoTorrent";
@@ -91,6 +96,12 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
     /// surface it rather than leaving the user guessing.
     /// </summary>
     public event Action<BackendStallEvent>? DownloadStalled;
+
+    /// <summary>
+    /// Raised with the handle and the reason when the engine gives a torrent up (a full or missing
+    /// disk, mostly). The job used to stay "Downloading" for good, with nothing behind it.
+    /// </summary>
+    public event Action<string, string>? DownloadFailed;
 
     public MonoTorrentBackend(
         ILogger<MonoTorrentBackend> logger,
@@ -194,6 +205,11 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
 
                 manager = await _engine!.AddAsync(torrent, savePath);
             }
+            else if (File.Exists(magnetOrUrl))
+            {
+                // A .torrent file the user picked (kept in the app's own folder).
+                return await AddTorrentFileAsync(magnetOrUrl, savePath, expectedFileName, forceRecheck: false, ct);
+            }
             else
             {
                 _logger.LogWarning("[MonoTorrent] Cannot parse as magnet or URL: {Input}",
@@ -251,23 +267,28 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
     /// </summary>
     public async Task<int> RestoreAsync(CancellationToken ct = default)
     {
-        List<DownloadJob> jobs;
+        List<DownloadJob> jobs, waiting;
         string savePath;
         await using (var db = await _dbFactory.CreateDbContextAsync(ct))
         {
-            jobs = await db.DownloadJobs
-                .Where(j => j.Backend == DownloadBackend.MonoTorrent
-                         && j.Status == JobStatus.Downloading
-                         && j.TorrentHash != null)
+            var open = await db.DownloadJobs
+                .Where(j => j.Backend == DownloadBackend.MonoTorrent && j.TorrentHash != null
+                         && (j.Status == JobStatus.Downloading || j.Status == JobStatus.Pending))
                 .ToListAsync(ct);
-            savePath = (await db.AppConfigs.FirstOrDefaultAsync(c => c.Key == "DownloadPath", ct))?.Value
-                       ?? string.Empty;
+            jobs = open.Where(j => j.Status == JobStatus.Downloading).ToList();
+            waiting = open.Except(jobs).ToList();
+            savePath = await DownloadPathAsync(db, ct);
         }
+
+        // Held and paused downloads aren't in the engine, but their half-written files are still
+        // theirs: the folder watcher must leave them alone.
+        foreach (var job in waiting)
+            if (await CachedTorrentAsync(savePath, job.TorrentHash!) is { } torrent)
+                foreach (var root in Roots(torrent, savePath)) _activeFiles.Register(root);
+
         if (jobs.Count == 0) return 0;
-        if (string.IsNullOrWhiteSpace(savePath)) savePath = Path.Combine(Path.GetTempPath(), "Sentrychan");
 
         await EnsureEngineAsync(savePath, ct);
-        var metadataDir = Path.Combine(_engine!.Settings.CacheDirectory, "metadata");
 
         var restored = 0;
         var lost = new List<int>();
@@ -276,10 +297,7 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
             if (ct.IsCancellationRequested) break;
             if (_managers.ContainsKey(job.TorrentHash!)) { restored++; continue; }
 
-            var cached = Path.Combine(metadataDir, job.TorrentHash!.ToUpperInvariant() + ".torrent");
-            var handle = File.Exists(cached)
-                ? await AddTorrentFileAsync(cached, savePath, job.ExpectedFileName, forceRecheck: false, ct)
-                : await AddAsync(job.DownloadLink, savePath, job.ExpectedFileName, ct);
+            var handle = await AddFromJobAsync(job, savePath, ct);
 
             if (handle != null) restored++;
             else lost.Add(job.Id);
@@ -289,12 +307,47 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
         {
             await using var db = await _dbFactory.CreateDbContextAsync(ct);
             await db.DownloadJobs.Where(j => lost.Contains(j.Id))
-                .ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, JobStatus.Failed), ct);
+                .ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, JobStatus.Failed)
+                                          .SetProperty(j => j.FailureReason, "It couldn't be picked up again after a restart."), ct);
         }
 
         _logger.LogInformation("[MonoTorrent] Resumed {Restored} unfinished download(s){Lost}",
             restored, lost.Count > 0 ? $", {lost.Count} could not be restored" : "");
         return restored;
+    }
+
+    /// <summary>From the engine's saved copy of the torrent when there is one, else from the link again.</summary>
+    private async Task<string?> AddFromJobAsync(DownloadJob job, string savePath, CancellationToken ct)
+    {
+        var cached = job.TorrentHash is { Length: > 0 } hash ? CachedTorrentPath(savePath, hash) : null;
+        return cached != null && File.Exists(cached)
+            ? await AddTorrentFileAsync(cached, savePath, job.ExpectedFileName, forceRecheck: false, ct)
+            : await AddAsync(job.DownloadLink, savePath, job.ExpectedFileName, ct);
+    }
+
+    private static async Task<string> DownloadPathAsync(AppDbContext db, CancellationToken ct)
+    {
+        var path = (await db.AppConfigs.FirstOrDefaultAsync(c => c.Key == "DownloadPath", ct))?.Value;
+        return string.IsNullOrWhiteSpace(path) ? Path.Combine(Path.GetTempPath(), "Sentrychan") : path;
+    }
+
+    private static string CachedTorrentPath(string savePath, string hash) =>
+        Path.Combine(savePath, ".mt_cache", "metadata", hash.ToUpperInvariant() + ".torrent");
+
+    private static async Task<Torrent?> CachedTorrentAsync(string savePath, string hash)
+    {
+        var path = CachedTorrentPath(savePath, hash);
+        if (!File.Exists(path)) return null;
+        try { return await Torrent.LoadAsync(path); }
+        catch { return null; }
+    }
+
+    /// <summary>What the torrent puts in the download folder: its one file, or its folder. Never anything outside it.</summary>
+    internal static IEnumerable<string> Roots(Torrent torrent, string savePath)
+    {
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(savePath));
+        var path = Path.GetFullPath(Path.Combine(root, torrent.Files.Count == 1 ? torrent.Files[0].Path.ToString() : torrent.Name));
+        if (path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal)) yield return path;
     }
 
     private async Task<string> StartManagerAsync(TorrentManager manager, string displayName, bool forceRecheck)
@@ -311,6 +364,8 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
                   ?? Guid.NewGuid().ToString("N");
 
         _managers[handle] = manager;
+        _held.TryRemove(handle, out _);
+        _progressWatermark.TryRemove(handle, out _);
 
         // Claim the output path(s) so the download-folder watcher leaves them
         // alone until we raise a completion event — otherwise it fights us for
@@ -340,30 +395,87 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
         return Task.FromResult(result);
     }
 
-    public async Task PauseAsync(string handle, CancellationToken ct = default)
+    public Task PauseAsync(string handle, CancellationToken ct = default) => HoldAsync(handle, ct);
+
+    /// <summary>
+    /// Stopped rather than paused: a paused torrent keeps its connections, and those are what the
+    /// downloads whose turn it is are short of. Stopping saves its fast-resume data.
+    /// </summary>
+    public async Task HoldAsync(string handle, CancellationToken ct = default)
     {
-        if (_managers.TryGetValue(handle, out var manager))
-        {
-            _paused[handle] = 0;
-            await manager.PauseAsync();
-        }
+        if (!_managers.TryGetValue(handle, out var manager)) return;
+        _held[handle] = 0;
+        _progressWatermark.TryRemove(handle, out _);
+        try { await manager.StopAsync().WaitAsync(TimeSpan.FromSeconds(20), ct); }
+        catch (TimeoutException) { /* it is stopping; a tracker is slow to say goodbye */ }
     }
 
     public async Task ResumeAsync(string handle, CancellationToken ct = default)
     {
-        _paused.TryRemove(handle, out _);
-        if (_managers.TryGetValue(handle, out var manager))
+        _held.TryRemove(handle, out _);
+        _progressWatermark.TryRemove(handle, out _);
+        if (!_managers.TryGetValue(handle, out var manager)) return;
+        for (var i = 0; i < 40 && manager.State == TorrentState.Stopping; i++) await Task.Delay(500, ct);
+        if (manager.State is TorrentState.Stopped or TorrentState.Paused or TorrentState.HashingPaused)
             await manager.StartAsync();
+        EnsurePollingStarted();
+    }
+
+    public async Task<string?> ReviveAsync(DownloadJob job, string savePath, CancellationToken ct = default)
+    {
+        if (job.TorrentHash is not { Length: > 0 } handle || !_managers.ContainsKey(handle))
+            return await AddFromJobAsync(job, savePath, ct);
+        await ResumeAsync(handle, ct);
+        return handle;
     }
 
     public async Task RemoveAsync(string handle, bool deleteData, CancellationToken ct = default)
     {
-        _paused.TryRemove(handle, out _);
-        if (!_managers.TryRemove(handle, out var manager)) return;
+        _held.TryRemove(handle, out _);
+        _stalledSince.TryRemove(handle, out _);
+        _progressWatermark.TryRemove(handle, out _);
+        _kicked.TryRemove(handle, out _);
 
-        await manager.StopAsync();
-        await _engine!.RemoveAsync(manager,
-            deleteData ? RemoveMode.CacheDataAndDownloadedData : RemoveMode.CacheDataOnly);
+        string savePath;
+        await using (var db = await _dbFactory.CreateDbContextAsync(ct)) savePath = await DownloadPathAsync(db, ct);
+        // Read first: removing the torrent removes this copy too.
+        var torrent = deleteData ? await CachedTorrentAsync(savePath, handle) : null;
+
+        if (_managers.TryRemove(handle, out var manager))
+        {
+            try { await manager.StopAsync().WaitAsync(TimeSpan.FromSeconds(20), ct); } catch (TimeoutException) { }
+            if (_engine != null)
+                await _engine.RemoveAsync(manager,
+                    deleteData ? RemoveMode.CacheDataAndDownloadedData : RemoveMode.CacheDataOnly);
+            ReleaseActivePaths(manager);
+            torrent ??= manager.Torrent as Torrent;
+        }
+        if (torrent == null) return;
+
+        // One held since before a restart isn't in the engine at all, and the engine leaves empty
+        // folders behind: what's left of the unfinished download goes here.
+        foreach (var root in Roots(torrent, savePath))
+        {
+            _activeFiles.Unregister(root);
+            if (!deleteData) continue;
+            try
+            {
+                if (File.Exists(root)) File.Delete(root);
+                else if (Directory.Exists(root))
+                {
+                    foreach (var file in torrent.Files)
+                    {
+                        var path = Path.GetFullPath(Path.Combine(root, file.Path.ToString()));
+                        if (path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) && File.Exists(path)) File.Delete(path);
+                    }
+                    // Only folders this left empty; anything the user put there stays.
+                    foreach (var dir in Directory.GetDirectories(root, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length).Append(root))
+                        if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
+                }
+            }
+            catch (Exception ex) { _logger.LogWarning("[MonoTorrent] Couldn't delete an unfinished download: {Message}", ex.Message); }
+        }
+        if (deleteData) try { File.Delete(CachedTorrentPath(savePath, handle)); } catch { /* the engine's own copy; harmless */ }
     }
 
     // ── Speed limits ───────────────────────────────────────────────
@@ -565,6 +677,7 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
                             _managers.TryRemove(handle, out _);
                             ReleaseActivePaths(manager);
                             _completedManagers.Add(manager);
+                            DownloadFailed?.Invoke(handle, Describe(manager.Error));
                             break;
 
                         case TorrentState.Downloading or TorrentState.Metadata:
@@ -580,8 +693,9 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
                 // connections). Stalled again with nothing else moving either: the engine itself.
                 foreach (var (handle, manager) in stalled)
                 {
-                    if (_kicked.TryAdd(handle, 0)) await RestartTorrentAsync(handle, manager);
-                    else if (DateTime.UtcNow - _lastProgressAnywhere >= StallTimeout &&
+                    var still = DateTime.UtcNow - _lastProgressAnywhere;
+                    if (_kicked.TryAdd(handle, 0) && still < 2 * StallTimeout) await RestartTorrentAsync(handle, manager);
+                    else if (still >= StallTimeout &&
                              await RestartEngineAsync($"no download has moved for {(DateTime.UtcNow - _lastProgressAnywhere).TotalMinutes:F0} min"))
                         break;
                 }
@@ -661,6 +775,7 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
             _lastProgressAnywhere = now;
             _restartsWithoutProgress = 0;
             _kicked.TryRemove(handle, out _);
+            _stalledSince.TryRemove(handle, out _);
             return false;
         }
 
@@ -689,13 +804,14 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
             _engineStartedAt is { } started ? $"{(now - started).TotalHours:F1} h" : "?",
             Vault.Privacy.Name(manager.Torrent?.Name, handle));
 
+        var since = _stalledSince.GetOrAdd(handle, mark.At);
         DownloadStalled?.Invoke(new BackendStallEvent
         {
             Handle          = handle,
             OriginalTitle   = manager.Torrent?.Name ?? handle,
             ProgressPercent = progress,
             PeersAvailable  = peers,
-            StalledFor      = now - mark.At,
+            StalledFor      = now - since,
             Backend         = BackendType,
         });
 
@@ -712,7 +828,8 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
         try
         {
             await manager.StopAsync().WaitAsync(TimeSpan.FromSeconds(20));
-            await manager.StartAsync();
+            // Its slot may have gone to another download while it was stopping.
+            if (!_held.ContainsKey(handle)) await manager.StartAsync();
         }
         catch (Exception ex)
         {
@@ -734,7 +851,6 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
         _lastEngineRestart = now;
         _restartsWithoutProgress++;
 
-        var paused = _paused.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
         _logger.LogWarning("[MonoTorrent] Restarting the engine: {Why}. {Count} download(s) will resume where they were",
             why, _managers.Count);
 
@@ -764,9 +880,8 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
 
         try
         {
+            // Only the ones whose turn it is; held and paused ones come back when they're revived.
             await RestoreAsync(CancellationToken.None);
-            foreach (var handle in paused)
-                if (_managers.TryGetValue(handle, out var manager)) await manager.PauseAsync();
             return true;
         }
         catch (Exception ex)
@@ -780,10 +895,13 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
     {
         // "Seeding" means the engine BELIEVES every piece is on disk. With stale resume data
         // it can be wrong, so look before announcing: unwritten regions mean re-hash what is
-        // really there and keep downloading. Once per torrent, so a bad release can't loop.
-        if (manager.Files.Count == 1 && _rechecked.TryAdd(handle, 0) &&
-            await Task.Run(() => VideoIntegrity.LooksIncomplete(manager.Files[0].FullPath)))
+        // really there and keep downloading. Once per torrent, so a bad release can't loop — and a
+        // file that still looks that way after a full check is simply made like that. Batches used to
+        // skip this, so their holes were found while filing, with nobody left to fill them.
+        if (!_rechecked.ContainsKey(handle) &&
+            await Task.Run(() => manager.Files.Any(f => IsVideo(f.FullPath) && VideoIntegrity.LooksIncomplete(f.FullPath))))
         {
+            _rechecked[handle] = 0;
             _logger.LogWarning(
                 "[MonoTorrent] {Handle} claims complete but the file has unwritten regions — re-checking",
                 handle[..Math.Min(12, handle.Length)]);
@@ -802,8 +920,9 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
 
         // Remove from active tracking first to prevent duplicate events
         if (!_managers.TryRemove(handle, out _)) return;
-        _rechecked.TryRemove(handle, out _);
-        _paused.TryRemove(handle, out _);
+        var verified = _rechecked.TryRemove(handle, out _);
+        _held.TryRemove(handle, out _);
+        _stalledSince.TryRemove(handle, out _);
 
         string? filePath = manager.Files.Count == 1
             ? manager.Files[0].FullPath
@@ -836,11 +955,22 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
             Handle        = handle,
             FilePath      = filePath ?? string.Empty,
             OriginalTitle = manager.Torrent?.Name ?? handle,
-            Backend       = BackendType
+            Backend       = BackendType,
+            Verified      = verified,
         });
     }
 
-    private static BackendStatus MapToBackendStatus(string handle, TorrentManager manager)
+    private static bool IsVideo(string path) =>
+        Path.GetExtension(path).ToLowerInvariant() is ".mkv" or ".mp4" or ".avi" or ".webm" or ".m4v" or ".mov" or ".wmv";
+
+    private static string Describe(MonoTorrent.Client.Error? error) => error?.Reason switch
+    {
+        Reason.WriteFailure => "The download folder couldn't be written to. Is the disk full or disconnected?",
+        Reason.ReadFailure  => "The download folder couldn't be read. Is the drive still connected?",
+        _ => "The torrent engine gave up on it.",
+    };
+
+    private BackendStatus MapToBackendStatus(string handle, TorrentManager manager)
     {
         var state = manager.State switch
         {
@@ -870,8 +1000,18 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
             etaSeconds    = Math.Clamp(etaRaw, 0, int.MaxValue);
         }
 
+        int? seeds = null, peers = null;
+        if (manager.State is TorrentState.Downloading or TorrentState.Metadata)
+        {
+            try { seeds = manager.Peers.Seeds; peers = manager.OpenConnections; }
+            catch { /* best effort */ }
+        }
+
         return new BackendStatus
         {
+            Seeds           = seeds,
+            Peers           = peers,
+            StalledSince    = _stalledSince.TryGetValue(handle, out var stalledSince) ? stalledSince : null,
             Handle          = handle,
             Name            = manager.Torrent?.Name ?? handle,
             ProgressPercent = manager.Progress,

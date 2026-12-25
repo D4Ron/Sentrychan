@@ -70,6 +70,58 @@ public sealed class WatchedSeasonTests : IDisposable
 
     private string InShow(params string[] parts) => Path.Combine([Library, Show, .. parts]);
 
+    // ── A finished torrent whose files aren't all ready the moment it ends ──
+
+    private async Task<string> BatchAsync(Factory factory, int episodes, params int[] unfinished)
+    {
+        var folder = Path.Combine(Downloads, "[Grp] ReZero (01-12)");
+        Directory.CreateDirectory(folder);
+        for (var ep = 1; ep <= episodes; ep++)
+        {
+            var bytes = Enumerable.Repeat((byte)7, 3 * 1024 * 1024).ToArray();
+            if (unfinished.Contains(ep)) Array.Clear(bytes, 1024 * 1024, 1024 * 1024);
+            await File.WriteAllBytesAsync(Path.Combine(folder, $"[Grp] ReZero kara Hajimeru Isekai Seikatsu - {ep:00}.mkv"), bytes);
+        }
+        await using var db = factory.CreateDbContext();
+        var series = db.Series.Single();
+        series.LastEpisodeNumber = 0;
+        db.DownloadJobs.Add(new DownloadJob { SeriesId = series.Id, TorrentHash = "abc", Status = JobStatus.Downloading, Backend = DownloadBackend.MonoTorrent, RssTitle = "batch" });
+        await db.SaveChangesAsync();
+        return folder;
+    }
+
+    [Fact]
+    public async Task Files_of_a_batch_that_were_not_ready_are_filed_when_they_are()
+    {
+        var (pipeline, factory) = await SetUpAsync();
+        pipeline.LookAgainAfter = [TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(400)];
+        var folder = await BatchAsync(factory, 4, unfinished: [3, 4]);
+
+        await pipeline.OnBackendCompletedAsync("abc", folder, "batch");
+        Assert.Equal(2, Directory.GetFiles(InShow("Season 01")).Length);
+
+        foreach (var left in Directory.GetFiles(folder)) File.WriteAllBytes(left, Enumerable.Repeat((byte)7, 3 * 1024 * 1024).ToArray());
+        for (var i = 0; i < 60 && Directory.GetFiles(InShow("Season 01")).Length < 4; i++) await Task.Delay(100);
+
+        Assert.Equal(4, Directory.GetFiles(InShow("Season 01")).Length);
+        for (var i = 0; i < 30; i++)
+        {
+            await using var db = factory.CreateDbContext();
+            if (db.Series.Single().LastEpisodeNumber == 4) return;
+            await Task.Delay(100);
+        }
+        Assert.Fail("the late episodes weren't counted");
+    }
+
+    [Fact]
+    public async Task Files_the_engine_has_just_checked_are_filed_whatever_they_look_like()
+    {
+        var (pipeline, factory) = await SetUpAsync();
+        var folder = await BatchAsync(factory, 3, unfinished: [2]);
+        await pipeline.OnBackendCompletedAsync("abc", folder, "batch", verified: true);
+        Assert.Equal(3, Directory.GetFiles(InShow("Season 01")).Length);
+    }
+
     [Fact]
     public async Task A_later_season_goes_to_its_own_folder_and_leaves_the_tracked_season_alone()
     {

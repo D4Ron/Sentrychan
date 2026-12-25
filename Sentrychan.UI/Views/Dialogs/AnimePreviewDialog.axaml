@@ -1,22 +1,20 @@
-<Window xmlns="https://github.com/avaloniaui"
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Sentrychan.UI.ViewModels"
         xmlns:controls="using:Sentrychan.UI.Controls"
         x:Class="Sentrychan.UI.Views.Dialogs.AnimePreviewDialog"
         x:DataType="vm:AnimePreviewViewModel"
         Title="Anime"
-        Width="540" SizeToContent="Height" MaxHeight="560"
-        WindowStartupLocation="CenterOwner" CanResize="False"
-        Background="{DynamicResource AppBackgroundBrush}">
+        Width="540">
 
     <Grid RowDefinitions="Auto,Auto" Margin="22">
         <Grid Grid.Row="0" ColumnDefinitions="Auto,*" ColumnSpacing="18">
-            <Border Grid.Column="0" Width="140" Height="196" CornerRadius="8" ClipToBounds="True"
+            <Border Grid.Column="0" Width="140" Height="196" CornerRadius="4" ClipToBounds="True"
                     VerticalAlignment="Top" Background="{DynamicResource SurfaceBackgroundBrush}">
                 <controls:AsyncImage Url="{Binding PosterUrl}" Stretch="UniformToFill"/>
             </Border>
             <StackPanel Grid.Column="1" Spacing="8">
-                <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="Bold" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Title}" Classes="h2" FontSize="18" TextWrapping="Wrap"/>
                 <TextBlock Text="{Binding MetaLine}" FontSize="12"
                            Foreground="{DynamicResource AccentLightBrush}"/>
                 <ScrollViewer MaxHeight="180">
@@ -33,10 +31,10 @@
                     Command="{Binding CloseCommand}"/>
             <Button Grid.Column="3" Content="Add to Library" Classes="accent"
                     Command="{Binding AddCommand}" IsVisible="{Binding !InLibrary}"/>
-            <Border Grid.Column="3" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="6"
+            <Border Grid.Column="3" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="4"
                     Padding="12,7" IsVisible="{Binding InLibrary}">
                 <TextBlock Text="In library" Foreground="{DynamicResource AccentLightBrush}" FontSize="12" FontWeight="SemiBold"/>
             </Border>
         </Grid>
     </Grid>
-</Window>
+</controls:AppDialog>

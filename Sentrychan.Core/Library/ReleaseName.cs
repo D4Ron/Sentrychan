@@ -22,6 +22,9 @@ public sealed record ReleaseName(
          t.Equals("OAV", StringComparison.OrdinalIgnoreCase) || t.Equals("SP", StringComparison.OrdinalIgnoreCase) ||
          t.StartsWith("Special", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>"Part 2", "Cour 2": which part of its season it says it is.</summary>
+    public int? Part { get; init; }
+
     public bool IsMovie => AnimeType is { } t && t.Equals("Movie", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
@@ -47,12 +50,17 @@ public static class ReleaseNameParser
     private static readonly Regex SeasonEpisode = new(@"(?<![A-Za-z0-9])S(\d{1,2})E(\d{1,4})(?:v(\d))?(?![0-9])",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
     // Anitomy leaves the type in the title for "Show - OVA": "Show - OVA" → "Show".
-    private static readonly Regex TrailingType = new(@"\s*[-–]\s*(OVA|OAD|OAV|SP|Specials?|Movie)\s*$",
+    private static readonly Regex TrailingType = new(@"\s*[-–]\s*(OVA|OAD|OAV|SP|Specials?|Movie)\s*$|\s+(OVA|OAD|OAV)\s*$",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    // "05 - The Long Watch": a file in its show's folder, named for its episode and that episode's title.
+    private static readonly Regex NumberFirst = new(@"^\s*(\d{1,3})(?:v(\d))?\s*[-–.]\s*(?=[^\W\d])", RegexOptions.Compiled);
 
     /// <param name="name">A file name, with or without its extension.</param>
     public static ReleaseName Parse(string name)
     {
+        var shaped = ReleaseNameShapes.Prepare(name);
+        name = shaped.Name;
         var bare = Path.GetFileNameWithoutExtension(name);
         var numeric = BareNumber.Match(bare);
         if (numeric.Success)
@@ -116,13 +124,27 @@ public static class ReleaseNameParser
         title = TrailingType.Replace(title, string.Empty).Trim();
         if (episodeUnparseable) episode = null;
 
+        if (episode is { } e && !sxe.Success && ReleaseNameShapes.IsYear(bare, e))
+        {
+            year ??= e;
+            episode = null;
+        }
+        if (episode == null && !episodeUnparseable && NumberFirst.Match(bare) is { Success: true } first)
+        {
+            episode = int.Parse(first.Groups[1].Value);
+            title = string.Empty;
+        }
+
         return new ReleaseName(
             title, episode, season,
             group.Length > 0 ? group : null,
             resolution.Length > 0 ? resolution : null,
             version, year,
             type.Length > 0 ? type : null,
-            IsEpisodeRange: episodeValues > 1,
-            HasExplicitSeasonEpisode: sxe.Success);
+            IsEpisodeRange: episodeValues > 1 || shaped.Range != null,
+            HasExplicitSeasonEpisode: sxe.Success)
+        {
+            Part = shaped.Part,
+        };
     }
 }

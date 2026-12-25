@@ -1,19 +1,14 @@
-<Window xmlns="https://github.com/avaloniaui"
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Sentrychan.UI.Controls"
         x:Class="Sentrychan.UI.Views.Dialogs.FirstRunDialog"
         Title="Welcome to Sentrychan"
-        Width="520" SizeToContent="Height"
-        WindowStartupLocation="CenterOwner"
-        CanResize="False"
-        Background="{DynamicResource AppBackgroundBrush}">
+        Width="520">
 
     <StackPanel Margin="28" Spacing="18">
         <StackPanel Orientation="Horizontal" Spacing="14">
-            <Border Width="52" Height="52" CornerRadius="26" ClipToBounds="True" Background="#0B0D14">
-                <Image Source="avares://Sentrychan.UI/Assets/logo.png" Stretch="UniformToFill"/>
-            </Border>
+            <controls:PixelSprite Pose="Cheer" Scale="2" VerticalAlignment="Center"/>
             <StackPanel VerticalAlignment="Center" Spacing="2">
-                <TextBlock Text="Welcome to Sentrychan" FontSize="19" FontWeight="Bold"/>
                 <TextBlock Text="Two folders and you're set — the usual places are filled in." FontSize="12.5"
                            Foreground="{DynamicResource TextSecondaryBrush}"/>
             </StackPanel>
@@ -49,4 +44,4 @@
             <Button Content="Get started" Classes="accent" Click="OnConfirm"/>
         </StackPanel>
     </StackPanel>
-</Window>
+</controls:AppDialog>

@@ -1,0 +1,257 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Sentrychan.UI.ViewModels"
+             xmlns:models="using:Sentrychan.Core.Models"
+             xmlns:party="using:Sentrychan.Core.Party"
+             xmlns:controls="using:Sentrychan.UI.Controls"
+             xmlns:vlc="clr-namespace:LibVLCSharp.Avalonia;assembly=LibVLCSharp.Avalonia"
+             x:Class="Sentrychan.UI.Views.PartyView" x:DataType="vm:PartyViewModel"
+             x:Name="Root" Focusable="True">
+    <UserControl.Styles>
+        <Style Selector="Button.sfx">
+            <Setter Property="FontFamily" Value="{StaticResource DisplayFont}"/><Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="10,5"/><Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+        </Style>
+        <Style Selector="Button.icon"><Setter Property="Padding" Value="9,7"/></Style>
+    </UserControl.Styles>
+
+    <Panel>
+        <!-- ══ At the door ══ -->
+        <Grid IsVisible="{Binding AtDoor}" ColumnDefinitions="*,330" ColumnSpacing="22" Margin="24,6,24,16">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="16" Margin="0,0,8,8">
+                    <Border Classes="bubble" Padding="16,11" IsVisible="{Binding Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <TextBlock Classes="body" Text="{Binding Notice}" TextWrapping="Wrap"/>
+                    </Border>
+
+                    <!-- Start one -->
+                    <Border Classes="panel" Padding="20,18">
+                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                            <StackPanel Spacing="14">
+                                <TextBlock Classes="h2" Text="Start a party"/>
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding HasShows}">
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Classes="label" Text="Show"/>
+                                        <ComboBox ItemsSource="{Binding Shows}" SelectedItem="{Binding SelectedShow}" HorizontalAlignment="Stretch" MaxDropDownHeight="360">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="models:Series"><TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/></DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="5">
+                                        <TextBlock Classes="label" Text="Episode"/>
+                                        <NumericUpDown Value="{Binding Episode}" Minimum="1" Maximum="3000" Increment="1" FormatString="0" Width="124"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Classes="hint" Text="Your library is empty. Add a show first, then watch it here together." IsVisible="{Binding !HasShows}" TextWrapping="Wrap"/>
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding HasShows}">
+                                    <TextBlock Classes="hint" Text="{Binding FileLine}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                    <Button Grid.Column="1" Classes="ghost small" Content="Pick a file" Command="{Binding PickFileCommand}"/>
+                                </Grid>
+
+                                <StackPanel Spacing="6">
+                                    <TextBlock Classes="label" Text="Who can come"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="18">
+                                        <RadioButton Content="Friends anywhere" IsChecked="{Binding IsOnline}" IsEnabled="{Binding CanGoOnline}"/>
+                                        <RadioButton Content="This network" IsChecked="{Binding IsLocal}"/>
+                                    </StackPanel>
+                                    <TextBlock Classes="hint" Text="{Binding ReachHint}" TextWrapping="Wrap"/>
+                                    <CheckBox Content="Guests may watch my file" IsChecked="{Binding ShareFile}" IsVisible="{Binding IsLocal}"/>
+                                </StackPanel>
+
+                                <Grid ColumnDefinitions="220,Auto" ColumnSpacing="10">
+                                    <TextBox Text="{Binding MyName}" Watermark="Your name" MaxLength="24"/>
+                                    <Button Grid.Column="1" Classes="accent" Content="Open the room" Command="{Binding StartPartyCommand}"/>
+                                </Grid>
+                            </StackPanel>
+                            <controls:PixelSprite Grid.Column="1" Pose="Watch" Scale="3" VerticalAlignment="Bottom" Margin="12,0,0,-6"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- Join one -->
+                    <Border Classes="panel" Padding="20,18">
+                        <StackPanel Spacing="12">
+                            <TextBlock Classes="h2" Text="Join one"/>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <TextBox Text="{Binding JoinText}" Watermark="Paste the code: SENTRY-…">
+                                    <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding JoinCommand}"/></TextBox.KeyBindings>
+                                </TextBox>
+                                <Button Grid.Column="1" Classes="accent" Content="Join" Command="{Binding JoinCommand}"/>
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding FriendParties}" IsVisible="{Binding HasFriendParties}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:WatchRoomEntry">
+                                        <Grid ColumnDefinitions="*,Auto" Margin="0,3">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding HostName}" FontWeight="ExtraBold"/>
+                                                <TextBlock Classes="hint" Text="{Binding SeriesTitle}" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Classes="ghost small" Content="Join"
+                                                    Command="{Binding #Root.((vm:PartyViewModel)DataContext).JoinFriendCommand}" CommandParameter="{Binding}"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <StackPanel Spacing="4" IsVisible="{Binding HasNearby}">
+                                <TextBlock Classes="label" Text="On this network"/>
+                                <ItemsControl ItemsSource="{Binding Nearby}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="party:NearbyParty">
+                                            <Grid ColumnDefinitions="*,Auto" Margin="0,3">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Host}" FontWeight="ExtraBold"/>
+                                                    <TextBlock Classes="hint" Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Classes="ghost small" Content="Join"
+                                                        Command="{Binding #Root.((vm:PartyViewModel)DataContext).JoinNearbyCommand}" CommandParameter="{Binding}"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Friends -->
+            <controls:FriendsPanel Grid.Column="1" DataContext="{Binding Account}"/>
+        </Grid>
+
+        <!-- ══ In the room ══ -->
+        <Grid IsVisible="{Binding InRoom}" ColumnDefinitions="*,Auto">
+            <Grid RowDefinitions="Auto,*,Auto,Auto">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="24,4,18,10" IsVisible="{Binding IsNotCinema}">
+                    <TextBlock Classes="h2" Text="{Binding RoomTitle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    <CheckBox Grid.Column="1" Content="Anyone may pause and skip" IsChecked="{Binding AnyoneControls}" IsVisible="{Binding IsHost}"/>
+                    <Button Grid.Column="2" Classes="ghost danger" Content="Leave" Command="{Binding LeaveCommand}"/>
+                </Grid>
+
+                <!-- The screen -->
+                <Border Grid.Row="1" Background="Black" ClipToBounds="True">
+                    <Panel>
+                        <!-- Not inside a control of its own: this way its native window exists as soon as the page
+                             does, shown or not, and VLC never has to open one itself. -->
+                        <vlc:VideoView x:Name="Screen" IsVisible="{Binding ShowVideo}"/>
+                        <controls:SentryState Pose="Watch" Title="{Binding LobbyTitle}" Text="{Binding LobbyText}" IsVisible="{Binding ShowLobby}"/>
+                        <StackPanel IsVisible="{Binding NeedsVideo}" VerticalAlignment="Center" Spacing="12">
+                            <controls:SentryState Pose="Search" Title="Nothing to play yet." Text="{Binding NeedsVideoText}" Margin="0"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                                <Button Classes="accent" Content="Look for it" Command="{Binding LookForItCommand}"/>
+                                <Button Classes="ghost" Content="Pick a file" Command="{Binding PickFileCommand}"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <StackPanel IsVisible="{Binding IsCountdown}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding CountdownText}" FontFamily="{StaticResource DisplayFont}" FontSize="150" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center"/>
+                            <controls:PixelSprite Pose="Cheer" Scale="3" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                    </Panel>
+                </Border>
+
+                <!-- Before it starts, and the remote once it has -->
+                <Border Grid.Row="2" Background="{DynamicResource SurfaceBackgroundBrush}" BorderBrush="{DynamicResource InkBrush}" BorderThickness="0,2,0,0" Padding="18,9">
+                    <Panel>
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsVisible="{Binding IsLobby}">
+                            <TextBlock Classes="hint" VerticalAlignment="Center" TextWrapping="Wrap" Text="Not started yet. The host counts everyone down."/>
+                            <Button Grid.Column="1" Classes="ghost" Content="{Binding ReadyText}" Command="{Binding ReadyCommand}" IsVisible="{Binding !IsHost}"/>
+                            <Button Grid.Column="2" Classes="accent" Content="{Binding BeginText}" Command="{Binding BeginCommand}" IsVisible="{Binding IsHost}"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="6" IsVisible="{Binding IsWatching}">
+                            <Button Classes="ghost icon" Content="−10 s" Command="{Binding BackCommand}" IsVisible="{Binding CanControl}"/>
+                            <Button Grid.Column="1" Classes="accent" Content="{Binding PlayIcon}" MinWidth="82" HorizontalContentAlignment="Center" Command="{Binding PlayPauseCommand}" IsVisible="{Binding CanControl}"/>
+                            <Button Grid.Column="2" Classes="ghost icon" Content="+10 s" Command="{Binding ForwardCommand}" IsVisible="{Binding CanControl}"/>
+                            <Slider x:Name="SeekBar" Grid.Column="3" Minimum="0" Maximum="1000" IsEnabled="{Binding CanControl}" Margin="8,0" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="4" Text="{Binding TimeText}" Classes="pixel" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="5" Classes="hint" Text="Volume" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                            <Slider Grid.Column="6" Minimum="0" Maximum="100" Value="{Binding Volume}" Width="84" VerticalAlignment="Center"/>
+                            <Button Grid.Column="7" Classes="ghost" Content="Next episode" Command="{Binding NextEpisodeCommand}" IsVisible="{Binding IsHost}"/>
+                            <Button Grid.Column="8" Classes="ghost" Content="{Binding CinemaText}" Command="{Binding CinemaCommand}" ToolTip.Tip="F, or Esc to come back"/>
+                        </Grid>
+                        <TextBlock Classes="hint" Text="Here we go!" IsVisible="{Binding IsCountdown}" VerticalAlignment="Center"/>
+                    </Panel>
+                </Border>
+
+                <!-- The seats: everyone in the room, under the screen -->
+                <Border Grid.Row="3" Background="{DynamicResource BarBrush}" IsVisible="{Binding IsNotCinema}">
+                    <Grid RowDefinitions="Auto,Auto">
+                        <TextBlock Text="{Binding HoldText}" Foreground="{DynamicResource AccentBrush}" FontWeight="ExtraBold" HorizontalAlignment="Center" Margin="0,8,0,0"
+                                   IsVisible="{Binding HoldText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding Seats}" HorizontalAlignment="Center" Margin="12,4,12,8">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:PartySeatVm">
+                                        <Grid RowDefinitions="34,Auto,Auto,Auto" Width="134" Background="Transparent">
+                                            <Grid.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Ask them to leave" IsEnabled="{Binding CanKick}"
+                                                              Command="{Binding #Root.((vm:PartyViewModel)DataContext).KickCommand}" CommandParameter="{Binding}"/>
+                                                </ContextMenu>
+                                            </Grid.ContextMenu>
+                                            <Border Classes="bubble" Classes.shout="{Binding IsExcited}" Padding="8,2" HorizontalAlignment="Center" VerticalAlignment="Bottom" IsVisible="{Binding IsExcited}">
+                                                <TextBlock Text="{Binding Bubble}" FontFamily="{StaticResource DisplayFont}" FontSize="14" Foreground="{DynamicResource BubbleTextBrush}"/>
+                                            </Border>
+                                            <controls:PixelSprite Grid.Row="1" Pose="{Binding Pose}" Variant="{Binding Variant}" Scale="2" HorizontalAlignment="Center"/>
+                                            <TextBlock Grid.Row="2" Text="{Binding Name}" FontWeight="ExtraBold" FontSize="12.5" Foreground="{DynamicResource BarTextBrush}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                            <Panel Grid.Row="3" Height="17">
+                                                <TextBlock Text="{Binding Note}" FontSize="11.5" Foreground="{DynamicResource BarTextBrush}" Opacity="0.7" HorizontalAlignment="Center"/>
+                                            </Panel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- Invite, chat, shouting -->
+            <Border Grid.Column="1" Width="296" Background="{DynamicResource SurfaceBackgroundBrush}" BorderBrush="{DynamicResource InkBrush}" BorderThickness="2,0,0,0"
+                    IsVisible="{Binding IsNotCinema}">
+                <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="14,8,14,14" RowSpacing="10">
+                    <StackPanel Spacing="6">
+                        <TextBlock Classes="label" Text="Invite with this code"/>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <SelectableTextBlock Text="{Binding InviteText}" FontWeight="ExtraBold" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Classes="ghost small" Content="Copy" Command="{Binding CopyCodeCommand}" VerticalAlignment="Top"/>
+                        </Grid>
+                        <StackPanel IsVisible="{Binding OtherCode, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <TextBlock Classes="hint" Text="Over your VPN or second network:"/>
+                            <SelectableTextBlock Text="{Binding OtherCode}" FontWeight="Bold" FontSize="12.5" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <ScrollViewer x:Name="ChatScroll" Grid.Row="1">
+                        <ItemsControl ItemsSource="{Binding Lines}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PartyLineVm">
+                                    <Panel Margin="0,0,6,7">
+                                        <StackPanel IsVisible="{Binding IsChat}">
+                                            <TextBlock Text="{Binding Who}" FontWeight="ExtraBold" FontSize="12" Classes.mine="{Binding IsMine}"/>
+                                            <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <TextBlock Classes="hint" Text="{Binding Text}" IsVisible="{Binding IsNote}" HorizontalAlignment="Center" TextWrapping="Wrap"/>
+                                    </Panel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <ItemsControl Grid.Row="2" ItemsSource="{Binding Reactions}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PartyReaction">
+                                <Button Classes="sfx" Margin="2" Content="{Binding Text}" ToolTip.Tip="{Binding Meaning}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                        Command="{Binding #Root.((vm:PartyViewModel)DataContext).ReactCommand}" CommandParameter="{Binding Text}"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBox x:Name="SayBox" Text="{Binding SayText}" Watermark="Say something" MaxLength="400">
+                            <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SendCommand}"/></TextBox.KeyBindings>
+                        </TextBox>
+                        <Button Grid.Column="1" Classes="accent" Content="Send" Command="{Binding SendCommand}"/>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+    </Panel>
+</UserControl>

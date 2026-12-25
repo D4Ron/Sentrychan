@@ -18,7 +18,7 @@
                                HorizontalAlignment="Right" VerticalAlignment="Center"
                                Text="{Binding Feeds.Count, StringFormat='{}{0} feeds configured'}"/>
                 </Grid>
-                <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="6" Padding="10,7">
+                <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="4" Padding="10,7">
                     <TextBlock FontSize="11" TextWrapping="Wrap"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Text="The episode monitor only checks ENABLED feeds below. Turning a source off means new episodes released only on that source will NOT be detected — you may miss downloads."/>
@@ -46,7 +46,7 @@
                     <DataTemplate>
                         <Border Background="{DynamicResource CardBackgroundBrush}"
                                 BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                BorderThickness="1" CornerRadius="6"
+                                BorderThickness="1" CornerRadius="4"
                                 Padding="12,10" Margin="0,0,0,6">
                             <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto">
 
@@ -63,7 +63,7 @@
                                         Background="{DynamicResource AccentSubtleBrush}"
                                         VerticalAlignment="Center">
                                     <TextBlock Text="{Binding FeedTypeLabel}"
-                                               FontSize="9" FontWeight="Bold"
+                                               FontSize="11" FontWeight="Bold"
                                                Foreground="{DynamicResource AccentLightBrush}"/>
                                 </Border>
 
@@ -74,7 +74,7 @@
                                                Foreground="{DynamicResource TextPrimaryBrush}"
                                                TextTrimming="CharacterEllipsis"/>
                                     <TextBlock Text="{Binding LastCheckedText}"
-                                               FontSize="9.5"
+                                               FontSize="11"
                                                Foreground="{DynamicResource TextTertiaryBrush}"/>
                                 </StackPanel>
 
@@ -82,7 +82,7 @@
                                 <Border Grid.Column="3" CornerRadius="3" Padding="6,3"
                                         VerticalAlignment="Center" Margin="0,0,8,0">
                                     <TextBlock Text="{Binding HealthStatus}"
-                                               FontSize="9" FontWeight="Bold"
+                                               FontSize="11" FontWeight="Bold"
                                                Foreground="{Binding HealthColor}"/>
                                 </Border>
 
@@ -122,7 +122,7 @@
                                         Background="{DynamicResource AccentSubtleBrush}"
                                         IsVisible="{Binding Feed.PreferredQuality, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                                     <TextBlock Text="{Binding QualityLabel}"
-                                               FontSize="9" FontWeight="Bold"
+                                               FontSize="11" FontWeight="Bold"
                                                Foreground="{DynamicResource AccentLightBrush}"/>
                                 </Border>
                             </Grid>
@@ -154,7 +154,7 @@
                     </ComboBox>
                     <Button Grid.Column="3" Content="Add Feed"
                             Command="{Binding AddFeedCommand}"
-                            Background="{DynamicResource AccentBrush}" Foreground="White"
+                            Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnAccentBrush}"
                             Height="32" Padding="14,0" Margin="8,0,0,0"/>
                 </Grid>
                 <TextBlock Text="{Binding AddFeedError}"

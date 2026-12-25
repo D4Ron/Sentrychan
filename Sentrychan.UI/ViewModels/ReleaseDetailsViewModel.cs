@@ -28,7 +28,7 @@ public class ReleaseDetailsViewModel : ViewModelBase
     public string InfoHash { get; }
     public string PublishedDisplay { get; }
     public bool Trusted { get; }
-    public string TrustedDisplay => Trusted ? "Trusted ✓" : "Untrusted";
+    public string TrustedDisplay => Trusted ? "Trusted" : "Untrusted";
     public string ViewUrl { get; }
     public bool HasViewUrl => !string.IsNullOrEmpty(ViewUrl);
     public bool HasPoster => !string.IsNullOrEmpty(PosterUrl);

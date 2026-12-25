@@ -63,11 +63,12 @@ public partial class App : Application
     {
         // The player explains what's missing (system libvlc on Linux) instead of failing later.
         Sentrychan.UI.Services.VideoSupport.Initialize();
+        // The colours have to be there before the first window; the user's choice follows once the settings are read.
+        Services?.GetService<Sentrychan.UI.Services.IThemeService>()?.ApplyNamedTheme("Yoru");
         MainWindowViewModel? mainVm = null;
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            mainVm = Services?.GetService<MainWindowViewModel>()
-                  ?? new MainWindowViewModel();
+            mainVm = Services.GetRequiredService<MainWindowViewModel>();
 
             desktop.MainWindow = new MainWindow { DataContext = mainVm };
             // Started at sign-in: stay out of the way until the user opens it — in the tray on

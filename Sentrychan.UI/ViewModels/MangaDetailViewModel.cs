@@ -251,7 +251,7 @@ public partial class MangaDetailViewModel : ViewModelBase
             var infos = await _source.GetChaptersAsync(Manga.SourceId, "en");
             if (infos.Count == 0)
             {
-                StatusMessage = "No English chapters found on the source.";
+                StatusMessage = Chapters.Count > 0 ? "The source has nothing newer in English." : "The source has no English chapters.";
                 return;
             }
 

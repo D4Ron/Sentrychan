@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Sentrychan.UI.ViewModels"
         xmlns:api="using:Sentrychan.Core.Models.Api"
@@ -6,26 +6,18 @@
         xmlns:controls="using:Sentrychan.UI.Controls"
         x:Class="Sentrychan.UI.Views.Dialogs.AddSeriesDialog"
         x:DataType="vm:AddSeriesViewModel"
-        Title="Add Series"
-        Width="860" Height="600"
-        CanResize="False"
-        WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource AppBackgroundBrush}"
-        CornerRadius="{DynamicResource DialogCornerRadius}">
+        Title="Add a show"
+        Width="860" Height="642">
 
-    <Window.Resources>
+    <controls:AppDialog.Resources>
         <converters:UrlToImageConverter x:Key="UrlToImage"/>
-    </Window.Resources>
+    </controls:AppDialog.Resources>
 
     <Grid RowDefinitions="Auto,*,Auto" Margin="24">
 
         <!-- ── Header ── -->
         <StackPanel Grid.Row="0" Margin="0,0,0,16">
-            <TextBlock Text="Add Series"
-                       FontSize="22"
-                       FontWeight="Bold"
-                       Margin="0,0,0,4"/>
-            <TextBlock Text="Search MyAnimeList to find and add a series to your library"
+            <TextBlock Text="Look it up by any of its names, then add it to your library."
                        Foreground="{StaticResource TextSecondaryBrush}"
                        FontSize="13"/>
         </StackPanel>
@@ -94,7 +86,7 @@
                                                 <!-- Title -->
                                                 <Border Grid.Row="1" Padding="6,5" Background="{DynamicResource SurfaceBackgroundBrush}">
                                                     <TextBlock Text="{Binding Title}"
-                                                               FontSize="9.5" FontWeight="500"
+                                                               FontSize="11" FontWeight="500"
                                                                Foreground="{DynamicResource TextPrimaryBrush}"
                                                                MaxLines="2" TextTrimming="CharacterEllipsis"/>
                                                 </Border>
@@ -157,7 +149,7 @@
             <!-- Right — Empty selection state -->
             <Border Grid.Column="1"
                     Background="{StaticResource CardBackgroundBrush}"
-                    CornerRadius="8"
+                    CornerRadius="4"
                     IsVisible="{Binding !HasSelection}">
                 <StackPanel VerticalAlignment="Center"
                             HorizontalAlignment="Center">
@@ -190,4 +182,4 @@
                     IsEnabled="{Binding HasSelection}"/>
         </Grid>
     </Grid>
-</Window>
+</controls:AppDialog>

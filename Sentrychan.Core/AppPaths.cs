@@ -14,8 +14,7 @@ public static class AppPaths
     /// </summary>
     public const string DataDirVariable = "SENTRYCHAN_DATA_DIR";
 
-    public const string StableFolderName  = "Sentrychan";
-    public const string PreviewFolderName = "Sentrychan Preview";
+    public const string FolderName = "Sentrychan";
 
     private static string RoamingRoot => PlatformRoot(CurrentOs,
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
@@ -44,16 +43,15 @@ public static class AppPaths
             : Path.Combine(home, ".local", "share"),
     };
 
-    /// <summary>This build's data directory. Not created here — see <see cref="EnsureDataDir"/>.</summary>
-    public static string DataDir =>
-        ResolveDataDir(Environment.GetEnvironmentVariable(DataDirVariable), RoamingRoot, BuildInfo.IsPreview);
+    /// <summary>The app's data directory. Not created here — see <see cref="EnsureDataDir"/>.</summary>
+    public static string DataDir => ResolveDataDir(Environment.GetEnvironmentVariable(DataDirVariable), RoamingRoot);
 
     /// <summary>
-    /// Where the stable app keeps its data, whatever this build is. The preview reads it once,
-    /// on first run, to offer a copy of the library; nothing ever writes to it from here.
-    /// Deliberately ignores <see cref="DataDirVariable"/>, which redirects this build only.
+    /// Where "Sentrychan Preview", once an app of its own, kept its data; only read, to bring a
+    /// library over (see <c>PreviewLibraryImport</c>). It sits beside an overridden data folder too,
+    /// so trying that out never reaches for the real one.
     /// </summary>
-    public static string StableDataDir => Path.Combine(RoamingRoot, StableFolderName);
+    public static string PreviewDataDir => DataDir + " Preview";
 
     public static string Database => Path.Combine(DataDir, "sentrychan.db");
     public static string Logs     => Path.Combine(DataDir, "logs");
@@ -75,13 +73,8 @@ public static class AppPaths
 
     /// <summary>
     /// The rule behind <see cref="DataDir"/>, separated from the environment so it can be tested:
-    /// a non-blank override wins (made absolute); otherwise a per-flavour folder under the
-    /// roaming application-data root.
+    /// a non-blank override wins (made absolute); otherwise a folder under the application-data root.
     /// </summary>
-    public static string ResolveDataDir(string? overrideDir, string roamingRoot, bool isPreview)
-    {
-        if (!string.IsNullOrWhiteSpace(overrideDir))
-            return Path.GetFullPath(overrideDir.Trim());
-        return Path.Combine(roamingRoot, isPreview ? PreviewFolderName : StableFolderName);
-    }
+    public static string ResolveDataDir(string? overrideDir, string roamingRoot) =>
+        string.IsNullOrWhiteSpace(overrideDir) ? Path.Combine(roamingRoot, FolderName) : Path.GetFullPath(overrideDir.Trim());
 }

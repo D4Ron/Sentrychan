@@ -15,7 +15,8 @@ using System.Threading.Tasks;
 namespace Sentrychan.UI.ViewModels;
 
 /// <summary>One thing to play: a file in the library, or an encrypted vault entry.</summary>
-public sealed record PlaybackItem(string Title, string? FilePath = null, string? VaultId = null);
+/// <param name="SeriesId">The library entry it's an episode of, so watching it counts.</param>
+public sealed record PlaybackItem(string Title, string? FilePath = null, string? VaultId = null, int? SeriesId = null, int Episode = 0);
 
 public sealed record TrackOption(int Id, string Name)
 {
@@ -211,6 +212,8 @@ public sealed class VideoPlayerViewModel : ViewModelBase, IDisposable
                 return;
             }
 
+            WatchTracker.Begin(item.SeriesId, item.Episode);
+
             // Resume where it was left, unless that was within the first or last half-minute.
             var resume = ResumePoint(item);
             if (resume > 0) _media.AddOption($":start-time={resume:F0}");
@@ -263,6 +266,7 @@ public sealed class VideoPlayerViewModel : ViewModelBase, IDisposable
         var item = _playlist[_index];
         if (item.VaultId != null) _ = _vault?.SavePositionAsync(item.VaultId, time, length);
         else if (item.FilePath != null) PlaybackPositionStore.Set(item.FilePath, time, length);
+        WatchTracker.Report(item.SeriesId, item.Episode, time, length, finished);
     }
 
     private void LoadTracks()

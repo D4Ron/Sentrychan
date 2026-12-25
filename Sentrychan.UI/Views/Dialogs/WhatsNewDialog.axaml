@@ -1,17 +1,15 @@
-<Window xmlns="https://github.com/avaloniaui"
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Sentrychan.UI.Controls"
         xmlns:upd="using:Sentrychan.Core.Updates"
         xmlns:dlg="using:Sentrychan.UI.Views.Dialogs"
         x:Class="Sentrychan.UI.Views.Dialogs.WhatsNewDialog"
         x:DataType="dlg:WhatsNewDialog"
         Title="What's new"
-        Width="620" Height="600" MinWidth="460" MinHeight="360"
-        WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource AppBackgroundBrush}">
+        Width="620" Height="642" MinWidth="460" MinHeight="402">
 
     <Grid RowDefinitions="Auto,*,Auto" Margin="26,22">
         <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,14">
-            <TextBlock Text="What's new" FontSize="22" FontWeight="Bold"/>
             <TextBlock Text="{Binding Subtitle}" FontSize="12.5" TextWrapping="Wrap"
                        Foreground="{DynamicResource TextSecondaryBrush}"/>
         </StackPanel>
@@ -20,7 +18,7 @@
             <ItemsControl ItemsSource="{Binding Entries}" Margin="0,0,14,0">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="upd:ChangelogEntry">
-                        <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="10" Padding="18,14" Margin="0,0,0,12">
+                        <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="4" Padding="18,14" Margin="0,0,0,12">
                             <StackPanel Spacing="8">
                                 <StackPanel Spacing="2">
                                     <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -47,4 +45,4 @@
         <Button Grid.Row="2" Content="Got it" Classes="accent" HorizontalAlignment="Right" Margin="0,12,0,0"
                 Padding="22,8" Click="OnClose" IsDefault="True"/>
     </Grid>
-</Window>
+</controls:AppDialog>

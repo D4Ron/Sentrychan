@@ -252,7 +252,7 @@ public sealed class GlobalSearchGroupVm : ViewModelBase
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(25));
             var page = await _source.SearchAsync(query, 1, FilterList.Empty, timeout.Token);
-            foreach (var r in page.Items.Take(12))
+            foreach (var r in page.Items.Where(r => !Core.Vault.AiContent.Hides(r.Title)).Take(12))
                 Items.Add(SourceBrowseViewModel.ResultVm(r, _source, _host, _library));
             Status = Items.Count == 0 ? "No results" : string.Empty;
         }
@@ -393,7 +393,7 @@ public sealed class SourceBrowseViewModel : ViewModelBase
             _page = next;
             var seen = Results.Select(r => r.Result.SourceId).ToHashSet();
             foreach (var r in page.Items.Where(r => seen.Add(r.SourceId)))
-                Results.Add(ResultVm(r, _source, _host, _library));
+                if (!Core.Vault.AiContent.Hides(r.Title)) Results.Add(ResultVm(r, _source, _host, _library));
             HasNextPage = page.HasNextPage && page.Items.Count > 0;
             if (Results.Count == 0)
                 Status = _mode == Mode.Search ? "Nothing matches." : "This source has nothing to list here.";

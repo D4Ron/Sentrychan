@@ -22,6 +22,16 @@ public partial class NavItem : UserControl
     public static readonly StyledProperty<ICommand> CommandProperty =
         AvaloniaProperty.Register<NavItem, ICommand>(nameof(Command));
 
+    /// <summary>A small count beside the label (running downloads); null shows nothing.</summary>
+    public static readonly StyledProperty<string?> BadgeProperty =
+        AvaloniaProperty.Register<NavItem, string?>(nameof(Badge));
+
+    public string? Badge
+    {
+        get => GetValue(BadgeProperty);
+        set => SetValue(BadgeProperty, value);
+    }
+
     public string Icon
     {
         get => GetValue(IconProperty);

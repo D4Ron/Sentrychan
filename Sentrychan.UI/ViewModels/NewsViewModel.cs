@@ -31,7 +31,7 @@ public class NewsItemVm : ViewModelBase
 
     // Collapsed cards clamp the blurb; expanded shows everything the feed gave us.
     public int SummaryMaxLines => IsExpanded ? int.MaxValue : 2;
-    public string ExpandHint => IsExpanded ? "▲ collapse" : "▼ expand";
+    public string ExpandHint => IsExpanded ? "Less" : "More";
 
     public ReactiveCommand<Unit, Unit> OpenCommand { get; }
     public ReactiveCommand<Unit, Unit> ToggleExpandCommand { get; }
@@ -133,7 +133,7 @@ public class NewsViewModel : ViewModelBase
 
             if (feed == null || feed.Items.Count == 0)
             {
-                StatusMessage = "Couldn't reach Anime News Network — try again later.";
+                StatusMessage = "The news site isn't answering. Try again in a bit.";
                 return;
             }
 
@@ -157,7 +157,7 @@ public class NewsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            StatusMessage = $"News load failed: {ex.Message}";
+            StatusMessage = $"The news didn't load: {ex.Message}";
         }
         finally
         {

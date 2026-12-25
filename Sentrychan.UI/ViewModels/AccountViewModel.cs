@@ -15,8 +15,6 @@ public class AccountViewModel : ViewModelBase
 {
     private readonly IAccountService?       _account;
     private readonly ISeriesService?        _series;
-    private readonly IMangaService?         _manga;
-    private readonly INotificationService?  _notifications;
 
     // ── Auth state ─────────────────────────────────────────────────
     private bool _isSignedIn;
@@ -135,18 +133,16 @@ public class AccountViewModel : ViewModelBase
     public ReactiveCommand<Unit, Unit> SignOutCommand           { get; }
     public ReactiveCommand<Unit, Unit> SyncToCloudCommand       { get; }
     public ReactiveCommand<Unit, Unit> PullFromCloudCommand     { get; }
-    public ReactiveCommand<Unit, Unit> SyncMangaToCloudCommand  { get; }
-    public ReactiveCommand<Unit, Unit> PullMangaFromCloudCommand{ get; }
     public ReactiveCommand<Unit, Unit> LoadFriendsCommand       { get; }
     public ReactiveCommand<Unit, Unit> SendFriendRequestCommand { get; }
-    public ReactiveCommand<string, Unit> UploadAvatarCommand    { get; }
-    public ReactiveCommand<Unit, Unit> DeleteAccountCommand     { get; }
     public ReactiveCommand<FriendshipEntry, Unit> AcceptFriendCommand  { get; }
     public ReactiveCommand<FriendshipEntry, Unit> DeclineFriendCommand { get; }
+    public ReactiveCommand<FriendshipEntry, Unit> RemoveFriendCommand { get; }
 
-    /// <summary>Set by the account settings pane to prompt file-picker + confirm-delete.</summary>
-    public Func<Task<string?>>?   PickAvatarFile { get; set; }
-    public Func<Task<bool>>?      ConfirmDeleteAccount { get; set; }
+    /// <summary>Set by the window: says something to the user, on whichever screen they are.</summary>
+    public Action<string, string>? Tell { get; set; }
+
+    private const int ActivityShown = 12;
 
     // Design-time
     public AccountViewModel()
@@ -155,33 +151,27 @@ public class AccountViewModel : ViewModelBase
         SignOutCommand            = ReactiveCommand.Create(() => { });
         SyncToCloudCommand        = ReactiveCommand.Create(() => { });
         PullFromCloudCommand      = ReactiveCommand.Create(() => { });
-        SyncMangaToCloudCommand   = ReactiveCommand.Create(() => { });
-        PullMangaFromCloudCommand = ReactiveCommand.Create(() => { });
         LoadFriendsCommand        = ReactiveCommand.Create(() => { });
         SendFriendRequestCommand  = ReactiveCommand.Create(() => { });
-        UploadAvatarCommand       = ReactiveCommand.Create<string>(_ => { });
-        DeleteAccountCommand      = ReactiveCommand.Create(() => { });
         AcceptFriendCommand       = ReactiveCommand.Create<FriendshipEntry>(_ => { });
         DeclineFriendCommand      = ReactiveCommand.Create<FriendshipEntry>(_ => { });
+        RemoveFriendCommand       = ReactiveCommand.Create<FriendshipEntry>(_ => { });
     }
 
     // Runtime
     public AccountViewModel(
         IAccountService account,
-        ISeriesService series,
-        IMangaService? manga = null,
-        INotificationService? notifications = null) : this()
+        ISeriesService series) : this()
     {
         _account       = account;
         _series        = series;
-        _manga         = manga;
-        _notifications = notifications;
 
         User = account.CurrentUser;
 
         account.AuthStateChanged += user =>
         {
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => User = user);
+            // A restored session never loaded the friends; the list stayed empty until "Refresh".
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => { User = user; if (user != null) _ = LoadFriendsAsync(); });
         };
 
         // Realtime push handlers — all touch observable collections, so hop
@@ -189,12 +179,10 @@ public class AccountViewModel : ViewModelBase
         // unreachable etc.).
         account.FriendRequestReceived += entry => OnUi(async () =>
         {
-            PendingRequests.Insert(0, entry);
-            HasPending = true;
-            FriendsStatus = $"New friend request from {entry.FriendDisplayName ?? entry.RequesterId[..8]}";
-            _notifications?.Notify("Sentrychan · new friend request",
-                $"{entry.FriendDisplayName ?? "Someone"} wants to be friends");
-            await Task.CompletedTask;
+            // The pushed row has no name in it; the list does.
+            await LoadFriendsAsync();
+            var name = PendingRequests.FirstOrDefault(p => p.Id == entry.Id)?.FriendDisplayName ?? "Someone";
+            Tell?.Invoke("Friend request", $"{name} wants to be friends. Answer on the watch party page.");
         });
         account.FriendRequestAccepted += _ => OnUi(async () =>
         {
@@ -203,42 +191,22 @@ public class AccountViewModel : ViewModelBase
         });
         account.ActivityReceived += entry => OnUi(async () =>
         {
+            var friend = Friends.FirstOrDefault(f => _account?.CurrentUser is { } me && f.PeerIdFor(me.Id) == entry.UserId);
+            entry.AuthorDisplayName ??= friend?.FriendDisplayName;
             ActivityFeed.Insert(0, entry);
             HasActivity = true;
-            while (ActivityFeed.Count > 50) ActivityFeed.RemoveAt(ActivityFeed.Count - 1);
+            while (ActivityFeed.Count > ActivityShown) ActivityFeed.RemoveAt(ActivityFeed.Count - 1);
             await Task.CompletedTask;
         });
-        account.WatchRoomWentLive += room => OnUi(async () =>
-        {
-            _notifications?.Notify("Sentrychan · friend went live",
-                $"{room.HostName} is watching {room.SeriesTitle}");
-            await Task.CompletedTask;
-        });
-        account.AiringAlertReceived += airing => OnUi(async () =>
-        {
-            // Filter to shows in the local library.
-            if (_series != null)
-            {
-                var mine = await _series.GetAllAsync();
-                if (!mine.Any(s => s.MalId == airing.MalId)) return;
-                var epLabel = airing.Episode.HasValue ? $" ep. {airing.Episode}" : string.Empty;
-                _notifications?.Notify("Sentrychan · new episode",
-                    $"{airing.SeriesTitle}{epLabel} just aired");
-            }
-        });
-
         SignInWithGoogleCommand   = ReactiveCommand.CreateFromTask(SignInWithGoogleAsync);
         SignOutCommand            = ReactiveCommand.CreateFromTask(SignOutAsync);
         SyncToCloudCommand        = ReactiveCommand.CreateFromTask(SyncToCloudAsync);
         PullFromCloudCommand      = ReactiveCommand.CreateFromTask(PullFromCloudAsync);
-        SyncMangaToCloudCommand   = ReactiveCommand.CreateFromTask(SyncMangaToCloudAsync);
-        PullMangaFromCloudCommand = ReactiveCommand.CreateFromTask(PullMangaFromCloudAsync);
         LoadFriendsCommand        = ReactiveCommand.CreateFromTask(LoadFriendsAsync);
         SendFriendRequestCommand  = ReactiveCommand.CreateFromTask(SendFriendRequestAsync);
-        UploadAvatarCommand       = ReactiveCommand.CreateFromTask<string>(UploadAvatarAsync);
-        DeleteAccountCommand      = ReactiveCommand.CreateFromTask(DeleteAccountAsync);
         AcceptFriendCommand       = ReactiveCommand.CreateFromTask<FriendshipEntry>(AcceptAsync);
         DeclineFriendCommand      = ReactiveCommand.CreateFromTask<FriendshipEntry>(DeclineAsync);
+        RemoveFriendCommand       = ReactiveCommand.CreateFromTask<FriendshipEntry>(RemoveAsync);
     }
 
     private static void OnUi(Func<Task> work) =>
@@ -317,13 +285,18 @@ public class AccountViewModel : ViewModelBase
             var activity = await _account.GetActivityFeedAsync(ct);
 
             Friends.Clear();
-            foreach (var f in friends)  Friends.Add(f);
+            foreach (var f in friends.OrderBy(f => f.FriendDisplayName, StringComparer.CurrentCultureIgnoreCase))
+            {
+                var peer = _account.CurrentUser is { } me ? f.PeerIdFor(me.Id) : "";
+                f.LastSeen = activity.FirstOrDefault(a => a.UserId == peer) is { } last ? $"Last {last.Summary}" : null;
+                Friends.Add(f);
+            }
 
             PendingRequests.Clear();
             foreach (var p in pending) PendingRequests.Add(p);
 
             ActivityFeed.Clear();
-            foreach (var a in activity) ActivityFeed.Add(a);
+            foreach (var a in activity.Where(a => a.UserId != _account.CurrentUser?.Id).Take(ActivityShown)) ActivityFeed.Add(a);
 
             HasFriends  = Friends.Count > 0;
             HasPending  = PendingRequests.Count > 0;
@@ -332,7 +305,8 @@ public class AccountViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            FriendsStatus = $"Failed: {ex.Message}";
+            Console.WriteLine($"[Friends] load failed: {ex}");
+            FriendsStatus = "Couldn't load your friends. Check your connection and refresh.";
         }
         finally { IsLoadingFriends = false; }
     }
@@ -343,13 +317,24 @@ public class AccountViewModel : ViewModelBase
         FriendsStatus = "Sending request…";
         try
         {
-            var result = await _account.SendFriendRequestByIdAsync(AddFriendId.Trim(), ct);
-            FriendsStatus = result == "pending"
-                ? $"Friend request sent to {AddFriendId[..Math.Min(8, AddFriendId.Length)]}…"
-                : "Failed to send request — check the User ID";
-            if (result == "pending") AddFriendId = string.Empty;
+            var who = AddFriendId.Trim();
+            var result = who.Contains('@')
+                ? await _account.SendFriendRequestAsync(who, ct)
+                : Guid.TryParse(who, out _) ? await _account.SendFriendRequestByIdAsync(who, ct) : "That's neither an ID nor an email address.";
+            FriendsStatus = result switch
+            {
+                "pending" => "Request sent. They'll show up here once they accept.",
+                "already-sent" => "You've already asked them.",
+                null => "That didn't work. Check the ID, or ask them to send you theirs.",
+                _ => result,
+            };
+            if (result is "pending" or "already-sent") AddFriendId = string.Empty;
         }
-        catch (Exception ex) { FriendsStatus = $"Error: {ex.Message}"; }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Friends] request failed: {ex}");
+            FriendsStatus = "That didn't work. Check your connection.";
+        }
     }
 
     private async Task AcceptAsync(FriendshipEntry entry, CancellationToken ct)
@@ -359,88 +344,19 @@ public class AccountViewModel : ViewModelBase
         await LoadFriendsAsync(ct);
     }
 
+    private async Task RemoveAsync(FriendshipEntry entry, CancellationToken ct)
+    {
+        if (_account == null || entry.Id == null) return;
+        await _account.DeclineFriendRequestAsync(entry.Id, ct);
+        Friends.Remove(entry);
+        HasFriends = Friends.Count > 0;
+    }
+
     private async Task DeclineAsync(FriendshipEntry entry, CancellationToken ct)
     {
         if (_account == null || entry.Id == null) return;
         await _account.DeclineFriendRequestAsync(entry.Id, ct);
         PendingRequests.Remove(entry);
         HasPending = PendingRequests.Count > 0;
-    }
-
-    // ── Manga library sync ────────────────────────────────────────
-
-    private async Task SyncMangaToCloudAsync(CancellationToken ct)
-    {
-        if (_account == null || _manga == null) return;
-        IsSyncing  = true;
-        SyncStatus = "Syncing manga library to cloud…";
-        try
-        {
-            var all = await _manga.GetAllAsync(ct);
-            await _account.SyncMangaLibraryToCloudAsync(all, ct);
-            SyncStatus = $"Synced {all.Count} manga  ·  {DateTime.Now:HH:mm}";
-        }
-        catch (Exception ex) { SyncStatus = $"Manga sync failed: {ex.Message}"; }
-        finally { IsSyncing = false; }
-    }
-
-    private async Task PullMangaFromCloudAsync(CancellationToken ct)
-    {
-        if (_account == null) return;
-        IsSyncing  = true;
-        SyncStatus = "Pulling manga library from cloud…";
-        try
-        {
-            var entries = await _account.PullMangaLibraryFromCloudAsync(ct);
-            SyncStatus = entries.Count > 0
-                ? $"Pulled {entries.Count} manga from cloud"
-                : "No cloud manga library found";
-        }
-        catch (Exception ex) { SyncStatus = $"Pull failed: {ex.Message}"; }
-        finally { IsSyncing = false; }
-    }
-
-    // ── Avatar ────────────────────────────────────────────────────
-
-    private async Task UploadAvatarAsync(string? filePath, CancellationToken ct)
-    {
-        if (_account == null) return;
-        // Path can come from the command param OR from the pluggable file picker.
-        var path = filePath;
-        if (string.IsNullOrWhiteSpace(path) && PickAvatarFile != null)
-            path = await PickAvatarFile();
-        if (string.IsNullOrWhiteSpace(path)) return;
-
-        SyncStatus = "Uploading avatar…";
-        var url = await _account.UploadAvatarAsync(path, ct);
-        SyncStatus = url != null ? "Avatar updated" : "Avatar upload failed";
-        if (url != null)
-        {
-            // Force AvatarInitials + DisplayName re-notify by re-assigning User.
-            this.RaisePropertyChanged(nameof(User));
-            this.RaisePropertyChanged(nameof(AvatarInitials));
-        }
-    }
-
-    // ── Account deletion ──────────────────────────────────────────
-
-    private async Task DeleteAccountAsync(CancellationToken ct)
-    {
-        if (_account == null || !IsSignedIn) return;
-        if (ConfirmDeleteAccount != null && !await ConfirmDeleteAccount()) return;
-
-        SyncStatus = "Deleting account…";
-        var ok = await _account.DeleteAccountAsync(ct);
-        SyncStatus = ok
-            ? "Account deleted. Goodbye."
-            : "Deletion failed — is the delete-account Edge Function deployed?";
-        if (ok)
-        {
-            CloudLibrary.Clear();
-            Friends.Clear();
-            PendingRequests.Clear();
-            ActivityFeed.Clear();
-            HasCloudLibrary = HasFriends = HasPending = HasActivity = false;
-        }
     }
 }

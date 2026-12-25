@@ -1,3 +1,4 @@
+using Sentrychan.UI.Controls;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Sentrychan.Core;
@@ -15,7 +16,7 @@ public sealed record InstallChoices(bool StartAtLogin, bool KeepOpen);
 /// found an installer that silently started the app alarming. People who updated see only the
 /// start-at-sign-in question, once.
 /// </summary>
-public partial class InstallFinishedDialog : Window
+public partial class InstallFinishedDialog : AppDialog
 {
     public InstallFinishedDialog() : this(justInstalled: false) { }
 

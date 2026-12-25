@@ -34,9 +34,8 @@ public class NewEpisodeHandler : INotificationHandler<NewEpisodeFoundEvent>
             "Enqueuing new episode: {Title} Ep {Ep}",
             notification.SeriesTitle, notification.EpisodeNumber);
 
-        // Resolve the series first so we can attach the SeriesId to the job and
-        // eagerly advance LastEpisodeNumber (guards against the RSS monitor
-        // re-finding and re-downloading the same episode on the next tick).
+        // Its progress isn't touched here: that says what's in the library, and this isn't yet. The
+        // monitor knows from the download itself not to offer it again (EpisodeLedger).
         int seriesId = 0;
         try
         {
@@ -47,8 +46,6 @@ public class NewEpisodeHandler : INotificationHandler<NewEpisodeFoundEvent>
             if (series != null)
             {
                 seriesId = series.Id;
-                if (notification.EpisodeNumber > series.LastEpisodeNumber)
-                    series.LastEpisodeNumber = notification.EpisodeNumber;
                 series.LastCheckedAt = DateTime.UtcNow;
                 await db.SaveChangesAsync(ct);
             }

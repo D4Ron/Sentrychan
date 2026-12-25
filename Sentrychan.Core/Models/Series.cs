@@ -90,7 +90,19 @@ public class Series
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public bool OpensOnSeason { get; set; }
 
+    /// <summary>How many episodes of it have been watched. Set when the library is loaded. Not persisted.</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public int SeenCount { get; set; }
+
+    /// <summary>"Next: episode 8", "All watched" on its card. Not persisted.</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public string? PlaceText { get; set; }
+
     public string CardTitle => string.IsNullOrEmpty(ShowName) ? Title : ShowName;
+
+    /// <summary>What a card without a poster shows.</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public string Initial => CardTitle.Length == 0 ? "?" : CardTitle[..1].ToUpperInvariant();
 
     // Navigation
     public List<DownloadJob> DownloadJobs { get; set; } = [];

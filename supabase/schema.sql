@@ -185,7 +185,7 @@ create policy "users insert own activity"
     with check (auth.uid() = user_id);
 
 -- ---------------------------------------------------------------------------
--- 5. watch_rooms  (Hyperbeam co-watch sessions)
+-- 5. watch_rooms  (open watch parties friends can join; the hb_ and embed_ names are from an older design)
 -- ---------------------------------------------------------------------------
 
 create table if not exists public.watch_rooms (

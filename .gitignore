@@ -15,8 +15,6 @@ obj/
 # Logs and local noise
 *.log
 
-# Bundled binary that is not ours to redistribute
-Sentrychan.App/Assets/frpc.exe
 # Internal working notes: monetization strategy, security posture, unfinished work.
 # Deliberately not published - see the note in the first commit's review.
 /CLAUDE.md
@@ -35,6 +33,7 @@ Sentrychan.App/Assets/frpc.exe
 # Local-only material that must never be published (e.g. the source pack, kept
 # at _local\source-pack with its own history). Never remove this rule.
 /_local/
+__pycache__/
 
 # Your own sources file (feeds, groups, source pack) and how to import it. Holds site
 # addresses and a source pack, so it must never be published. Never remove this rule.

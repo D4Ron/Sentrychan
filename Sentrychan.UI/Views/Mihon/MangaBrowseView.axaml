@@ -9,12 +9,12 @@
     <UserControl.Resources>
         <!-- A result card, shared by a source page and global search. -->
         <DataTemplate x:Key="ResultCard" x:DataType="vm:MangaResultVm">
-            <Border Width="140" Margin="6" CornerRadius="6" Background="{DynamicResource CardBackgroundBrush}">
+            <Border Width="140" Margin="6" CornerRadius="4" Background="{DynamicResource CardBackgroundBrush}">
                 <StackPanel>
                     <Button Padding="0" Background="Transparent" BorderThickness="0" Cursor="Hand"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                             Command="{Binding OpenCommand}" ToolTip.Tip="Details">
-                        <Border Height="198" CornerRadius="6,6,0,0" ClipToBounds="True"
+                        <Border Height="198" CornerRadius="4,4,0,0" ClipToBounds="True"
                                 Background="{DynamicResource SurfaceBackgroundBrush}">
                             <Panel>
                                 <controls:AsyncImage Url="{Binding CoverUrl}" SourceName="{Binding SourceName}" Stretch="UniformToFill"/>
@@ -100,13 +100,13 @@
     <DockPanel Margin="0,12,0,0">
         <!-- Global search: always there, across every source -->
         <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,0,0,10">
-            <Button Classes="ghost" Content="‹ Sources" Command="{Binding BackCommand}" IsVisible="{Binding !ShowList}"/>
+            <Button Classes="ghost" Content="All sources" Command="{Binding BackCommand}" IsVisible="{Binding !ShowList}"/>
             <TextBox Grid.Column="1" Text="{Binding GlobalQuery}" Watermark="Search every source" MaxWidth="480" HorizontalAlignment="Left" MinWidth="300">
                 <TextBox.KeyBindings>
                     <KeyBinding Gesture="Enter" Command="{Binding GlobalSearchCommand}"/>
                 </TextBox.KeyBindings>
             </TextBox>
-            <Button Grid.Column="2" Classes="accent" Content="Global search" Command="{Binding GlobalSearchCommand}"/>
+            <Button Grid.Column="2" Classes="accent" Content="Search everywhere" Command="{Binding GlobalSearchCommand}"/>
         </Grid>
 
         <Panel>
@@ -116,7 +116,7 @@
                     <ItemsControl ItemsSource="{Binding Sources}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="mihon:SourceRowVm">
-                                <Border Padding="12,8" CornerRadius="6" Margin="0,0,0,2" Background="{DynamicResource CardBackgroundBrush}">
+                                <Border Padding="12,8" CornerRadius="4" Margin="0,0,0,2" Background="{DynamicResource CardBackgroundBrush}">
                                     <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                                         <Border Classes="chip" MinWidth="34" Margin="0,0,12,0">
                                             <TextBlock Text="{Binding Language}" HorizontalAlignment="Center"/>
@@ -142,9 +142,7 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </ScrollViewer>
-                <TextBlock IsVisible="{Binding HasNoSources}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                           TextWrapping="Wrap" MaxWidth="460" TextAlignment="Center" Foreground="{DynamicResource TextTertiaryBrush}"
-                           Text="No sources yet. Sentrychan ships with none — add a source pack in Settings → Library, or set a Local manga folder."/>
+                <controls:SentryState IsVisible="{Binding HasNoSources}" Pose="Search" Title="No sources yet." Text="I come with none. Add a source pack in Settings → Sources, or give me a folder of your own manga."/>
             </Panel>
 
             <!-- Global search results: one row per source -->
@@ -158,7 +156,7 @@
                                     <Border Grid.Column="1" Classes="chip" Margin="8,0,0,0"><TextBlock Text="{Binding Language}"/></Border>
                                     <TextBlock Grid.Column="2" Text="{Binding Status}" Margin="12,0,0,0" FontSize="12" VerticalAlignment="Center"
                                                Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                    <Button Grid.Column="3" Classes="ghost" Content="More ›" Command="{Binding OpenSourceCommand}"/>
+                                    <Button Grid.Column="3" Classes="ghost" Content="More" Command="{Binding OpenSourceCommand}"/>
                                 </Grid>
                                 <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                                     <ItemsControl ItemsSource="{Binding Items}" ItemTemplate="{StaticResource ResultCard}">
@@ -197,7 +195,7 @@
 
                             <!-- Filter sheet -->
                             <Border DockPanel.Dock="Right" Width="280" Margin="12,0,0,0" IsVisible="{Binding ShowFilters}"
-                                    Background="{DynamicResource CardBackgroundBrush}" CornerRadius="8" Padding="12">
+                                    Background="{DynamicResource CardBackgroundBrush}" CornerRadius="4" Padding="12">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="6" Margin="0,10,0,0" HorizontalAlignment="Right">
                                         <Button Classes="ghost" Content="Reset" Command="{Binding FilterSheet.ResetCommand}"/>
@@ -221,10 +219,8 @@
                                                 Command="{Binding LoadMoreCommand}" IsVisible="{Binding HasNextPage}"/>
                                     </StackPanel>
                                 </ScrollViewer>
-                                <TextBlock Text="{Binding Status}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                           Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" VerticalAlignment="Top"
-                                             Foreground="{DynamicResource AccentBrush}"/>
+                                <controls:SentryState Pose="Search" Title="{Binding Status}"
+                                                      IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                             </Panel>
                         </DockPanel>
                     </DataTemplate>

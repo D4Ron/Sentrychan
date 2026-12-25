@@ -104,14 +104,23 @@ public class SeasonalViewModel : ViewModelBase
             }
             ApplyDayFilter();
         }
+        catch (Exception ex)
+        {
+            StatusMessage = $"The season list didn't load: {ex.Message}";
+        }
         finally
         {
             IsLoading = false;
         }
     }
 
+    private string _statusMessage = string.Empty;
+    /// <summary>Why the page is empty.</summary>
+    public string StatusMessage { get => _statusMessage; private set => this.RaiseAndSetIfChanged(ref _statusMessage, value); }
+
     private void ApplyDayFilter()
     {
+        StatusMessage = _allAnime.Count == 0 ? "The season list came back empty." : "Nothing airs that day. Try another one.";
         AnimeList.Clear();
         System.Collections.Generic.IEnumerable<SeasonalAnimeVm> src = _allAnime;
 

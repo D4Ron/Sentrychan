@@ -4,19 +4,17 @@ namespace Sentrychan.Tests;
 
 public class ChangelogTests
 {
-    private static readonly IReadOnlyList<ChangelogEntry> Notes = Changelog.ForBuild(
+    private static readonly IReadOnlyList<ChangelogEntry> Notes = Changelog.Parse(System.Text.Json.JsonSerializer.Serialize<ChangelogEntry[]>(
     [
         new("2026-10-06", "Older", ["a"]),
         new("2026-10-11", "Newest", ["b"]),
         new("2026-10-07", "Middle", ["c"]),
-        new("2026-10-09", "Preview only", ["d"], PreviewOnly: true),
-    ], isPreview: false);
+    ]));
 
     [Fact]
-    public void A_build_gets_its_notes_newest_first()
+    public void Notes_come_newest_first()
     {
         Assert.Equal(["2026-10-11", "2026-10-07", "2026-10-06"], Notes.Select(n => n.Id));
-        Assert.Equal(4, Changelog.ForBuild(Notes.Append(new("2026-10-09", "P", ["d"], true)), isPreview: true).Count);
         Assert.Equal("11 October 2026", Notes[0].DateText);
     }
 

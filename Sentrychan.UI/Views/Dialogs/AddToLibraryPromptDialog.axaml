@@ -1,11 +1,9 @@
-<Window xmlns="https://github.com/avaloniaui"
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Sentrychan.UI.Controls"
         x:Class="Sentrychan.UI.Views.Dialogs.AddToLibraryPromptDialog"
         Title="Not in your library"
-        Width="440" SizeToContent="Height"
-        WindowStartupLocation="CenterOwner"
-        CanResize="False"
-        Background="{DynamicResource AppBackgroundBrush}">
+        Width="440">
 
     <StackPanel Margin="24" Spacing="14">
         <TextBlock x:Name="SeriesTitleText"
@@ -25,4 +23,4 @@
             <Button Content="Add &amp; Download" Classes="accent" Click="OnAddAndDownload"/>
         </StackPanel>
     </StackPanel>
-</Window>
+</controls:AppDialog>

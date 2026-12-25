@@ -1,3 +1,4 @@
+using Sentrychan.UI.Controls;
 using System;
 using System.Collections.Generic;
 using Avalonia.Controls;
@@ -9,7 +10,7 @@ using Sentrychan.Core.Updates;
 namespace Sentrychan.UI.Views.Dialogs;
 
 /// <summary>The update notes: once after an update with what's new, or all of them from Settings → About.</summary>
-public partial class WhatsNewDialog : Window
+public partial class WhatsNewDialog : AppDialog
 {
     public IReadOnlyList<ChangelogEntry> Entries { get; }
     public string Subtitle { get; }
@@ -31,7 +32,7 @@ public partial class WhatsNewDialog : Window
         {
             using var stream = AssetLoader.Open(new Uri("avares://Sentrychan.UI/Assets/changelog.json"));
             using var reader = new System.IO.StreamReader(stream);
-            return Changelog.ForBuild(Changelog.Parse(reader.ReadToEnd()), BuildInfo.IsPreview);
+            return Changelog.Parse(reader.ReadToEnd());
         }
         catch (Exception ex)
         {

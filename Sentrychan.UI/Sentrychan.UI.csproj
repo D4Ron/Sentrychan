@@ -29,7 +29,6 @@
 		<PackageReference Include="LibVLCSharp.Avalonia" Version="3.9.0" />
 		<!-- Animated-GIF frame decoding for the reader (matches Avalonia's own Skia). -->
 		<PackageReference Include="SkiaSharp" Version="2.88.9" />
-		<PackageReference Include="QRCoder" Version="1.6.0" />
 		<!-- The VLC library each system's build carries. Linux uses the system's libvlc instead
 		     (see Services/VideoSupport). A build with no runtime identifier stays as it was:
 		     the Windows one. -->

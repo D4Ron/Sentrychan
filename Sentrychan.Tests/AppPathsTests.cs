@@ -9,27 +9,17 @@ public class AppPathsTests
     private static readonly string Roaming = Path.Combine(Path.GetTempPath(), "roaming");
 
     [Fact]
-    public void Stable_uses_the_Sentrychan_folder()
+    public void The_data_lives_in_a_Sentrychan_folder()
     {
         Assert.Equal(Path.Combine(Roaming, "Sentrychan"),
-            AppPaths.ResolveDataDir(null, Roaming, isPreview: false));
+            AppPaths.ResolveDataDir(null, Roaming));
     }
 
     [Fact]
-    public void Preview_gets_its_own_folder_so_it_never_shares_stable_data()
-    {
-        var preview = AppPaths.ResolveDataDir(null, Roaming, isPreview: true);
-        Assert.Equal(Path.Combine(Roaming, "Sentrychan Preview"), preview);
-        Assert.NotEqual(AppPaths.ResolveDataDir(null, Roaming, isPreview: false), preview);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Override_wins_for_either_flavour(bool isPreview)
+    public void Override_wins()
     {
         var custom = Path.Combine(Path.GetTempPath(), "sentrychan-custom");
-        Assert.Equal(custom, AppPaths.ResolveDataDir(custom, Roaming, isPreview));
+        Assert.Equal(custom, AppPaths.ResolveDataDir(custom, Roaming));
     }
 
     [Theory]
@@ -38,13 +28,13 @@ public class AppPathsTests
     public void Blank_override_is_ignored(string blank)
     {
         Assert.Equal(Path.Combine(Roaming, "Sentrychan"),
-            AppPaths.ResolveDataDir(blank, Roaming, isPreview: false));
+            AppPaths.ResolveDataDir(blank, Roaming));
     }
 
     [Fact]
     public void Relative_override_is_made_absolute()
     {
-        var resolved = AppPaths.ResolveDataDir("some-data", Roaming, isPreview: false);
+        var resolved = AppPaths.ResolveDataDir("some-data", Roaming);
         Assert.True(Path.IsPathFullyQualified(resolved));
         Assert.Equal(Path.GetFullPath("some-data"), resolved);
     }
@@ -64,8 +54,8 @@ public class AppPathsTests
             Assert.Equal(Path.Combine(dir, "vault.key"), AppPaths.VaultKey);
             Assert.Equal(Path.Combine(dir, "cache", "images"), AppPaths.Combine("cache", "images"));
 
-            // The stable folder is where a preview copies from; redirecting this build must not move it.
-            Assert.False(AppPaths.StableDataDir.StartsWith(dir, StringComparison.Ordinal));
+            // A redirected app must not find, and offer to bring over, the real preview's library.
+            Assert.Equal(dir + " Preview", AppPaths.PreviewDataDir);
 
             Assert.False(Directory.Exists(dir));
             AppPaths.EnsureDataDir();
@@ -107,12 +97,5 @@ public class AppPathsPerOsTests
         Assert.Equal(expected.Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar),
             AppPaths.PlatformRoot(AppPaths.Os.Linux, "/home/someone/.config", Home, xdg)
                 .Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar));
-    }
-
-    [Fact]
-    public void Each_flavour_gets_its_folder_under_the_platform_root()
-    {
-        var root = AppPaths.PlatformRoot(AppPaths.Os.Linux, "", Home, null);
-        Assert.EndsWith(Path.Combine(".local", "share", "Sentrychan Preview"), AppPaths.ResolveDataDir(null, root, isPreview: true));
     }
 }

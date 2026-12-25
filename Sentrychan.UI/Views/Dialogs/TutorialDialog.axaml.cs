@@ -1,3 +1,4 @@
+using Sentrychan.UI.Controls;
 using System;
 using Avalonia;
 using Avalonia.Controls;
@@ -7,7 +8,7 @@ using Avalonia.Media;
 
 namespace Sentrychan.UI.Views.Dialogs;
 
-public partial class TutorialDialog : Window
+public partial class TutorialDialog : AppDialog
 {
     private record Step(string IconKey, string Title, string Body);
 

@@ -1,10 +1,9 @@
-<Window xmlns="https://github.com/avaloniaui"
+<controls:AppDialog xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Sentrychan.UI.Controls"
         x:Class="Sentrychan.UI.Views.Dialogs.InstallFinishedDialog"
         Title="Welcome"
-        Width="500" SizeToContent="Height" CanResize="False"
-        WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource AppBackgroundBrush}">
+        Width="500">
     <StackPanel Margin="26,22" Spacing="14">
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
             <Border Width="48" Height="48" CornerRadius="24" ClipToBounds="True" Background="#0B0D14">
@@ -27,4 +26,4 @@
         </CheckBox>
         <Button x:Name="FinishButton" Content="Continue" Classes="accent" HorizontalAlignment="Right" Click="OnContinue"/>
     </StackPanel>
-</Window>
+</controls:AppDialog>

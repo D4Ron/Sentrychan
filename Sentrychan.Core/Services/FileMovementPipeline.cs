@@ -55,7 +55,8 @@ public class FileMovementPipeline : IFileMovementPipeline
         string torrentHash,
         string filePath,
         string originalTitle,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool verified = false)
     {
         // Private (Sentrykun) downloads never reach the library: encrypted into the vault,
         // plaintext removed, and nothing naming them written to the log or the database.
@@ -101,7 +102,8 @@ public class FileMovementPipeline : IFileMovementPipeline
         // The engine only reports what it believes. Stale resume data for a file that had
         // been moved away once let a torrent "complete" with a quarter of it never written
         // (Mushoku Tensei S3 13, Sep 2026) — so check before filing, even here.
-        var damaged = videoFiles.Where(f => VideoIntegrity.LooksIncomplete(f, ct)).ToList();
+        var damaged = verified ? [] : videoFiles.Where(f => VideoIntegrity.LooksIncomplete(f, ct)).ToList();
+        var batchFolder = Directory.Exists(reportedPath) ? reportedPath : null;
         if (damaged.Count > 0)
         {
             _logger.LogError(
@@ -109,6 +111,7 @@ public class FileMovementPipeline : IFileMovementPipeline
                 "left in the download folder: {Files}",
                 torrentHash, damaged.Count, string.Join(", ", damaged.Select(Path.GetFileName)));
             videoFiles = videoFiles.Except(damaged).ToList();
+            LookAgain(torrentHash, damaged, batchFolder);
             if (videoFiles.Count == 0) return;
             filePath = videoFiles[0];
         }
@@ -162,7 +165,60 @@ public class FileMovementPipeline : IFileMovementPipeline
         else
         {
             // Batch torrent: organize every episode inside it.
-            await FinalizeBatchAsync(job, series, videoFiles, Directory.Exists(reportedPath) ? reportedPath : null, db, ct);
+            await FinalizeBatchAsync(job, series, videoFiles, batchFolder, db, ct);
+        }
+    }
+
+    // ── Files that couldn't be filed the first time ───────────────
+
+    /// <summary>When a file left behind is looked at again. A virus scanner or a sleeping drive is done by then.</summary>
+    internal TimeSpan[] LookAgainAfter { get; set; } =
+        [TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(15), TimeSpan.FromHours(1)];
+
+    /// <summary>
+    /// Files of a finished download that stayed behind get more chances. There used to be one: whatever
+    /// was busy for that second was left in the download folder for good, with the download marked done —
+    /// episodes 9 to 11 of a twelve-episode batch, in one report.
+    /// </summary>
+    private void LookAgain(string? torrentHash, IReadOnlyList<string> files, string? batchFolder, int attempt = 0)
+    {
+        if (files.Count == 0 || string.IsNullOrEmpty(torrentHash) || attempt >= LookAgainAfter.Length) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(LookAgainAfter[attempt]);
+                var there = files.Where(File.Exists).ToList();
+                if (there.Count == 0) return;
+                var ready = there.Where(f => IsFileComplete(f) && !VideoIntegrity.LooksIncomplete(f)).ToList();
+                if (ready.Count > 0)
+                {
+                    await using var db = await _dbFactory.CreateDbContextAsync();
+                    var job = await db.DownloadJobs.Include(j => j.Series)
+                        .Where(j => j.TorrentHash == torrentHash).OrderByDescending(j => j.Id).FirstOrDefaultAsync();
+                    if (job?.Series == null) return;   // removed from the list meanwhile, or not a library show
+                    _logger.LogInformation("[Pipeline] Filing {Count} file(s) that stayed behind the first time", ready.Count);
+                    await FinalizeBatchAsync(job, job.Series, ready, batchFolder, db, CancellationToken.None, attempt + 1);
+                }
+                LookAgain(torrentHash, there.Except(ready).ToList(), batchFolder, attempt + 1);
+            }
+            catch (Exception ex) { _logger.LogWarning(ex, "[Pipeline] Looking again at files left behind failed"); }
+        });
+    }
+
+    /// <summary>
+    /// Moves a file, waiting a moment for whoever has it open: right after a download that's usually
+    /// the virus scanner or a thumbnailer, and it lets go within seconds.
+    /// </summary>
+    private static async Task MoveAsync(string from, string to, CancellationToken ct)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try { File.Move(from, to); return; }
+            catch (IOException) when (attempt < 4 && File.Exists(from) && !File.Exists(to))
+            {
+                await Task.Delay(500 << attempt, ct);
+            }
         }
     }
 
@@ -283,7 +339,7 @@ public class FileMovementPipeline : IFileMovementPipeline
                 if (File.Exists(destPath) && destPath != file) continue;
                 try
                 {
-                    if (file != destPath) File.Move(file, destPath);
+                    if (file != destPath) await MoveAsync(file, destPath, ct);
                     finalPath = destPath;
                 }
                 catch (Exception ex)
@@ -342,7 +398,8 @@ public class FileMovementPipeline : IFileMovementPipeline
         List<string> videoFiles,
         string? batchRoot,
         AppDbContext db,
-        CancellationToken ct)
+        CancellationToken ct,
+        int attempt = 0)
     {
         var libraryPath = await LibraryPathAsync(db, ct);
         if (libraryPath == null)
@@ -372,6 +429,8 @@ public class FileMovementPipeline : IFileMovementPipeline
         int maxEpisode      = series.LastEpisodeNumber;
         int movedCount      = 0, leftCount = 0;
         string lastDest     = videoFiles[0];
+        var busy            = new List<string>();
+        string? leftWhy     = null;
 
         foreach (var item in plan)
         {
@@ -381,6 +440,7 @@ public class FileMovementPipeline : IFileMovementPipeline
             if (item.Relative == null)
             {
                 leftCount++;
+                leftWhy = item.Note;
                 _logger.LogWarning("[Pipeline] Batch: '{File}' left in the download folder — {Why}", Path.GetFileName(file), item.Note);
                 continue;
             }
@@ -401,6 +461,7 @@ public class FileMovementPipeline : IFileMovementPipeline
                     if (!renamed || File.Exists(asReleased))
                     {
                         leftCount++;
+                        leftWhy = $"the library already has a different \"{Path.GetFileName(destPath)}\"";
                         _logger.LogWarning(
                             "[Pipeline] Batch: '{File}' left in the download folder — the library already has a different '{Existing}'",
                             Path.GetFileName(file), Path.GetFileName(destPath));
@@ -414,7 +475,7 @@ public class FileMovementPipeline : IFileMovementPipeline
 
             try
             {
-                if (file != destPath) File.Move(file, destPath);
+                if (file != destPath) await MoveAsync(file, destPath, ct);
                 movedCount++;
                 lastDest = destPath;
                 if (renamed) await Library.TidyRecords.MoveOriginAsync(db, file, destPath, ct);
@@ -424,6 +485,8 @@ public class FileMovementPipeline : IFileMovementPipeline
             catch (Exception ex)
             {
                 leftCount++;
+                leftWhy = "it was in use, or the anime folder couldn't be written to";
+                busy.Add(file);
                 _logger.LogWarning(ex, "[Pipeline] Batch: move failed for '{File}'", file);
                 continue;
             }
@@ -455,6 +518,10 @@ public class FileMovementPipeline : IFileMovementPipeline
         job.Status        = JobStatus.Completed;
         job.CompletedAt   = DateTime.UtcNow;
         job.FinalFilePath = showFolder;
+        // Shown on the download's row: a file that stays behind shouldn't have to be noticed by chance.
+        job.FailureReason = leftCount == 0 ? null
+            : $"{leftCount} file{(leftCount == 1 ? "" : "s")} stayed in the download folder: {leftWhy}.";
+        LookAgain(job.TorrentHash, busy, batchRoot, attempt);
 
         bool episodeUpdated = maxEpisode > previousEpisode;
         if (episodeUpdated) series.LastEpisodeNumber = maxEpisode;
@@ -892,7 +959,7 @@ public class FileMovementPipeline : IFileMovementPipeline
             if (alreadyFiled) { /* nothing to move — the library copy stands */ }
             else if (sourcePath != destPath)
             {
-                File.Move(sourcePath, destPath);
+                await MoveAsync(sourcePath, destPath, ct);
                 _logger.LogInformation(
                     "[Pipeline] Moved '{File}' → '{Dest}'",
                     Path.GetFileName(sourcePath), destPath);
@@ -905,6 +972,7 @@ public class FileMovementPipeline : IFileMovementPipeline
             _logger.LogError(ex, "[Pipeline] Move failed for '{Source}'", sourcePath);
             // Mark complete at the source location rather than failing entirely
             destPath = sourcePath;
+            LookAgain(job.TorrentHash, [sourcePath], null);
         }
 
         await CompleteJobAsync(job, series, destPath, db, ct);

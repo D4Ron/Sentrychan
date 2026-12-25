@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Reactive;
@@ -37,6 +37,9 @@ public class MangaLibraryViewModel : ViewModelBase
     public ObservableCollection<MangaResultVm> SearchResults { get; } = [];
 
     // ── Library filter + category chips (mirrors the anime library) ──
+    public string SearchHint => _novelMode ? "Search for a novel" : "Search for a manga";
+    public string EmptyTitle => _novelMode ? "No novels yet." : "No manga yet.";
+
     public string[] LibraryCategories { get; } = ["All", "Recently Added", "Reading", "Completed", "Plan to Read"];
 
     private string _libraryCategory = "All";
@@ -57,7 +60,9 @@ public class MangaLibraryViewModel : ViewModelBase
     // Continue Reading only shows on the "All" view, like a home shelf.
     public bool ShowContinue  => ContinueList.Count > 0  && LibraryCategory == "All";
     public bool ShowRecent    => RecentList.Count > 0    && CatShows("Recently Added");
-    public bool ShowReading   => ReadingList.Count > 0   && CatShows("Reading");
+    public bool ShowReading   => ReadingList.Count > 0 && (LibraryCategory == "Reading"
+        // On "All" only when it has more to show than the shelf above it already does.
+        || LibraryCategory == "All" && ReadingList.Count > ContinueList.Count);
     public bool ShowCompleted => CompletedList.Count > 0 && CatShows("Completed");
     public bool ShowPlan      => PlanList.Count > 0       && CatShows("Plan to Read");
 
@@ -242,7 +247,7 @@ public class MangaLibraryViewModel : ViewModelBase
         {
             _all.Clear();
             // This section shows only its own kind (comics vs novels); adult titles need secret mode.
-            _all.AddRange(all.Where(m => m.IsNovel == _novelMode && (secret || !m.IsCensored)));
+            _all.AddRange(all.Where(m => m.IsNovel == _novelMode && (secret || !m.IsCensored) && !Core.Vault.AiContent.Hides(m.Title)));
             RebuildSections();
         });
     }
@@ -344,6 +349,7 @@ public class MangaLibraryViewModel : ViewModelBase
         foreach (var r in results)
         {
             if (append && !existing.Add(r.SourceId)) continue;
+            if (Core.Vault.AiContent.Hides(r.Title)) continue;
             SearchResults.Add(new MangaResultVm(r, srcName, AddAsync, OpenPreview, libIds.Contains(r.SourceId)));
         }
 
@@ -370,7 +376,7 @@ public class MangaLibraryViewModel : ViewModelBase
                 Status                = r.Status,
                 Year                  = r.Year,
                 TotalChapters         = r.LastChapter,
-                IsCensored            = r.IsAdult,
+                IsCensored            = r.IsAdult || CurrentSource.IsAdultSource,
                 IsNovel               = CurrentSource.IsNovel
             };
             await _mangaService.AddAsync(manga);

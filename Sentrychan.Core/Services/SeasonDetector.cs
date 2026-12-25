@@ -128,9 +128,4 @@ public static class SeasonDetector
             || Regex.IsMatch(title, @"\bCour\s+1\b", RegexOptions.IgnoreCase);
     }
 
-    /// <summary>
-    /// Returns a display-ready season label, e.g. "Season 2" or "Season 1" if undetected.
-    /// </summary>
-    public static string GetSeasonLabel(string title) =>
-        $"Season {DetectSeason(title)}";
 }

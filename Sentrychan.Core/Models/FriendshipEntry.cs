@@ -43,9 +43,13 @@ public class FriendshipEntry : BaseModel
 
     // ── Helpers (not persisted) ────────────────────────────────────
 
-    /// <summary>Display name resolved at runtime from user_profiles or truncated ID.</summary>
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    /// <summary>Display name resolved at runtime from user_profiles.</summary>
+    [Newtonsoft.Json.JsonIgnore]
     public string? FriendDisplayName { get; set; }
+
+    /// <summary>What they watched last, for the friends list.</summary>
+    [Newtonsoft.Json.JsonIgnore]
+    public string? LastSeen { get; set; }
 
     /// <summary>Resolves the peer's user ID relative to the current user.</summary>
     public string PeerIdFor(string currentUserId) =>

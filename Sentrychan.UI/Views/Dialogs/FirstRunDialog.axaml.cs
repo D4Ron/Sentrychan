@@ -1,3 +1,4 @@
+using Sentrychan.UI.Controls;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -10,7 +11,7 @@ namespace Sentrychan.UI.Views.Dialogs;
 /// Shown on first launch (or whenever the two core folders are unconfigured).
 /// Returns a (DownloadPath, LibraryPath) tuple, or null if skipped.
 /// </summary>
-public partial class FirstRunDialog : Window
+public partial class FirstRunDialog : AppDialog
 {
     public FirstRunDialog()
     {

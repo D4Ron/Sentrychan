@@ -1,3 +1,4 @@
+using Sentrychan.UI.Controls;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Microsoft.EntityFrameworkCore;
@@ -30,7 +31,7 @@ public class BackendOptionVm : ReactiveObject
     }
 }
 
-public partial class DownloadPickerDialog : Window
+public partial class DownloadPickerDialog : AppDialog
 {
     private readonly IDownloadBackendRouter _router;
     private readonly DownloadContext _context;
@@ -86,7 +87,7 @@ public partial class DownloadPickerDialog : Window
                 DisplayName       = name,
                 StatusText        = status,
                 IsAvailable       = available,
-                AvailabilityBadge = available ? "✓ Ready" : "✗ Unavailable",
+                AvailabilityBadge = available ? "Ready" : "Not available",
                 AvailabilityColor = available ? "#10B981" : "#9CA3AF"
             });
         }

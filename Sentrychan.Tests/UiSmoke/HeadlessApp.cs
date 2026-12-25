@@ -22,6 +22,7 @@ public sealed class HeadlessApp : Application
     public override void Initialize()
     {
         RequestedThemeVariant = ThemeVariant.Dark;
+        Resources.MergedDictionaries.Add(Sentrychan.UI.Services.Palette.Build("Yoru", secret: false));
         Styles.Add(new FluentTheme());
         Styles.Add(new StyleInclude(new Uri("avares://Sentrychan.Tests"))
         {

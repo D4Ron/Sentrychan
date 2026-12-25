@@ -22,43 +22,36 @@ public class VelopackUpdateService : IUpdateService
 {
     private const string RepoUrl = "https://github.com/D4Ron/Sentrychan";
 
+    private const string PreviewAppId = "SentrychanPreview";
+
     private readonly ILogger<VelopackUpdateService> _logger;
-    private readonly UpdateManager _manager;
+    private UpdateManager _manager;
     private UpdateInfo? _pending;
 
     public VelopackUpdateService(ILogger<VelopackUpdateService> logger)
     {
         _logger = logger;
-        _manager = CreateManager(BuildInfo.IsPreview);
+        _manager = CreateManager(early: false);
+        // Installed as Sentrychan Preview, back when that was an app of its own. Its updates are only
+        // ever published as pre-releases, on the channel it was installed from.
+        if (_manager.IsInstalled && _manager.AppId == PreviewAppId) EarlyVersions = true;
     }
 
-    /// <summary>
-    /// Stable reads only full releases on the default channel — unchanged from before the
-    /// preview existed. The preview reads prereleases too, pinned to the "preview" channel so it
-    /// only ever installs preview packages (which carry their own app id and data folder), never
-    /// a stable package that would replace it.
-    /// </summary>
-    private static UpdateManager CreateManager(bool isPreview) => isPreview
-        ? new UpdateManager(new GithubSource(RepoUrl, null, prerelease: true),
-                            new UpdateOptions { ExplicitChannel = PreviewChannelFor(AppPaths.CurrentOs) })
-        : new UpdateManager(new GithubSource(RepoUrl, null, prerelease: false));
-
-    /// <summary>The Velopack channel Windows preview packages are built with (<c>vpk pack --channel preview</c>).</summary>
-    public const string PreviewChannel = "preview";
-
-    /// <summary>
-    /// A channel is one release feed, so each build needs its own: Velopack's default channels
-    /// are already per system (win, osx, linux), and an explicit one isn't. Windows keeps
-    /// "preview", as documented for its packaging; Linux (x64 only) uses preview-linux; macOS
-    /// has an Apple Silicon and an Intel build, so one channel each.
-    /// </summary>
-    public static string PreviewChannelFor(AppPaths.Os os) => os switch
+    private bool _early;
+    public bool EarlyVersions
     {
-        AppPaths.Os.MacOS => PreviewChannel + "-osx-" +
-            (System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "arm64" : "x64"),
-        AppPaths.Os.Linux => PreviewChannel + "-linux",
-        _ => PreviewChannel,
-    };
+        get => _early;
+        set
+        {
+            if (_early == value || !value && _manager.AppId == PreviewAppId) return;
+            _early = value;
+            _pending = null;
+            _manager = CreateManager(value);
+        }
+    }
+
+    // The channel is left to Velopack: it's the one the installed package was built for.
+    private static UpdateManager CreateManager(bool early) => new(new GithubSource(RepoUrl, null, prerelease: early));
 
     public bool IsSupported => _manager.IsInstalled;
 

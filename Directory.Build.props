@@ -1,18 +1,9 @@
 <Project>
 
-  <!-- Build flavour. Stable is what ships on main; Preview is a separate app (own data folder,
-       own update channel) that installs beside it. Pick one with `-p:Flavor=Preview`.
-       Sentrychan.Core turns this into BuildInfo so every project reads the same answer. -->
   <PropertyGroup>
-    <Flavor Condition="'$(Flavor)' == ''">Stable</Flavor>
     <!-- A build handed to testers (`-p:TestBuild=true`): detailed logs, screenshots of each window,
          a diagnosis on its first start and a "Send a problem report" button. BuildInfo.IsTestBuild. -->
     <TestBuild Condition="'$(TestBuild)' != 'true'">false</TestBuild>
   </PropertyGroup>
-
-  <Target Name="ValidateFlavor" BeforeTargets="BeforeBuild"
-          Condition="'$(Flavor)' != 'Stable' and '$(Flavor)' != 'Preview'">
-    <Error Text="Flavor must be Stable or Preview, not '$(Flavor)'." />
-  </Target>
 
 </Project>

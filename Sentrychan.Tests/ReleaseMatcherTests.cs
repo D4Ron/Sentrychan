@@ -1,3 +1,6 @@
+using Sentrychan.Core.Library;
+using Sentrychan.Core.Data;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Sentrychan.Core.Interfaces;
 using Sentrychan.Core.Models;
@@ -131,6 +134,28 @@ public class ReleaseMatcherTests
     }
 
     [Fact]
+    public void A_named_part_is_that_part_and_not_the_next_season()
+    {
+        var s1 = A(1, "Night Patrol", 12);
+        var s1p2 = A(2, "Night Patrol Part 2", 12);
+        var s2 = A(3, "Night Patrol 2nd Season", 13);
+        var s2p2 = A(4, "Night Patrol 2nd Season Part 2", 11);
+        var r = new FakeResolver([s1, s1p2, s2, s2p2]).Name("Night Patrol", s1).Name("Night Patrol 2nd Season", s2);
+        var all = new[] { s1, s1p2, s2, s2p2 };
+        string[] On(string release) => all.Select(a => Verdict(r, release, a)).ToArray();
+
+        Assert.Equal(["No", "ep5", "No", "No"], On("[Grp] Night Patrol Part 2 - 05 (1080p).mkv"));
+        Assert.Equal(["No", "No", "No", "ep5"], On("[Grp] Night Patrol S2 Part 2 - 05 (1080p).mkv"));
+        Assert.Equal(["No", "No", "No", "ep5"], On("[Grp] Night Patrol 2nd Season Part 2 - 05 (1080p).mkv"));
+        Assert.Equal(["No", "No", "No", "ep5"], On("[Grp] Night Patrol S2 Part 2 - 18 (1080p).mkv")); // counted through the season
+        Assert.Equal(["No", "No", "ep5", "No"], On("[Grp] Night Patrol S2 - 05 (1080p).mkv"));
+
+        // A show whose groups call its second season "Part 2".
+        var plain = new FakeResolver([s1, s2]).Name("Night Patrol", s1).Name("Night Patrol 2nd Season", s2);
+        Assert.Equal("ep5", Verdict(plain, "[Grp] Night Patrol Part 2 - 05 (1080p).mkv", s2));
+    }
+
+    [Fact]
     public void A_show_MAL_doesnt_split_matches_as_before()
     {
         var show = A(21, "One Piece", 1000); // the database's count runs behind a long show
@@ -251,5 +276,74 @@ public class ReleaseMatcherTests
     public void Chain_keys_drop_the_season_part_and_cour(string title, string key)
     {
         Assert.Equal(key, TitleResolverService.ChainKey(title));
+    }
+
+    [Theory]
+    [InlineData("[Grp] Clover Season 2 - 179 [1080P].mp4", 9)]    // names the season, counts the show
+    [InlineData("[Grp] Clover S2 - 09 (1080p).mkv", 9)]
+    [InlineData("[Grp] Clover - 181 (1080p).mkv", 11)]
+    public void A_named_season_can_still_count_straight_through(string release, int episode)
+    {
+        ResolvedAnime one = new(1, "Clover", 170, null, null, 2017, "FALL", "FINISHED", "TV");
+        ResolvedAnime two = new(2, "Clover 2nd Season", 13, null, null, 2026, "FALL", "ONGOING", "TV");
+        var r = new FakeResolver([one, two]).Name("Clover", one).Name("Clover 2nd Season", two);
+
+        Assert.Equal((ReleaseVerdict.Yes, episode), ReleaseMatcher.Match(r, release, S(two)));
+        Assert.Equal(ReleaseVerdict.No, ReleaseMatcher.Match(r, release, S(one)).Verdict);
+    }
+
+    [Fact]
+    public void A_season_with_a_placeholder_length_keeps_its_own_numbers()
+    {
+        ResolvedAnime one = new(1, "Clover", 12, null, null, 2017, "FALL", "FINISHED", "TV");
+        ResolvedAnime two = new(2, "Clover 2nd Season", 1, null, null, 2026, "FALL", "ONGOING", "TV");
+        var r = new FakeResolver([one, two]).Name("Clover", one).Name("Clover 2nd Season", two);
+        Assert.Equal((ReleaseVerdict.Yes, 13), ReleaseMatcher.Match(r, "[Grp] Clover S2 - 13 (1080p).mkv", S(two)));
+    }
+
+    [Theory]
+    [InlineData("[Grp] Show (01-24) [Batch]", 12, true)]
+    [InlineData("[Grp] Show (01-24)", 25, false)]
+    [InlineData("[Grp] Show - 12 (1080p)", 12, false)]
+    public void Source_packs_can_still_ask_whether_a_batch_has_an_episode(string release, int episode, bool has) =>
+        Assert.Equal(has, TitleResolverService.BatchContainsEpisode(release, episode));
+
+    [Theory]
+    [InlineData("黒い葉 Season 2", "")]          // the name is gone; "season 2" would be anyone's
+    [InlineData("黒い葉 2nd Season Part 2", "")]
+    [InlineData("黒い葉 Clover Season 2", "clover season 2")]
+    [InlineData("Season 2", "season 2")]
+    [InlineData("Pokémon 2", "pokemon 2")]
+    public void A_name_lost_with_its_script_leaves_no_key(string title, string key) =>
+        Assert.Equal(key, TitleResolverService.Normalize(title));
+
+    [Fact]
+    public async Task Numbers_recorded_past_a_seasons_end_are_put_right()
+    {
+        ResolvedAnime one = new(1, "Clover", 170, null, null, 2017, "FALL", "FINISHED", "TV");
+        ResolvedAnime two = new(2, "Clover 2nd Season", 13, null, null, 2026, "FALL", "ONGOING", "TV");
+        var r = new FakeResolver([one, two]).Name("Clover", one).Name("Clover 2nd Season", two);
+        var root = Directory.CreateTempSubdirectory("sentrychan-repair-").FullName;
+        try
+        {
+            await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+                .UseSqlite($"Data Source={Path.Combine(root, "t.db")};Pooling=False").Options);
+            db.Database.Migrate();
+            Series Row(int mal, string title, int? total, int last) => new() { MalId = mal, Title = title, TotalEpisodes = total, LastEpisodeNumber = last };
+            var wrong = Row(2, "Clover 2nd Season", 13, 181);
+            var longer = Row(1, "Clover", 170, 171);         // a first season ran past the database's count
+            var placeholder = Row(3, "Other", 1, 5);
+            db.Series.AddRange(wrong, longer, placeholder);
+            await db.SaveChangesAsync();
+            db.DownloadJobs.Add(new DownloadJob { SeriesId = wrong.Id, EpisodeNumber = 181, RssTitle = "[Grp] Clover Season 2 - 181 [1080P]", Status = JobStatus.Completed });
+            db.DownloadJobs.Add(new DownloadJob { SeriesId = longer.Id, EpisodeNumber = 171, RssTitle = "[Grp] Something - 171", Status = JobStatus.Completed });
+            await db.SaveChangesAsync();
+
+            Assert.Equal([("Clover 2nd Season", 181, 11)], await EpisodeNumberRepair.RunAsync(db, r, [wrong, longer, placeholder]));
+            await db.SaveChangesAsync();
+            Assert.Equal((11, 171, 5), (wrong.LastEpisodeNumber, longer.LastEpisodeNumber, placeholder.LastEpisodeNumber));
+            Assert.Equal([11, 171], await db.DownloadJobs.OrderBy(j => j.Id).Select(j => j.EpisodeNumber).ToListAsync());
+        }
+        finally { try { Directory.Delete(root, true); } catch { } }
     }
 }

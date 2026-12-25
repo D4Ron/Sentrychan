@@ -60,7 +60,6 @@ public class AnimeQuizViewModel : ViewModelBase
     private CancellationTokenSource? _loadCts;   // cancels an in-flight round load on quit/advance
 
     public int[] RoundOptions { get; } = [5, 10, 15, 20];
-    public int[] TimeOptions { get; } = [5, 10, 15, 30];
 
     // ── Setup options ───────────────────────────────────────────────
     private QuizDifficulty _difficulty = QuizDifficulty.Normal;
@@ -171,7 +170,7 @@ public class AnimeQuizViewModel : ViewModelBase
     }
     public string ProgressLine => $"Question {QuestionNumber} / {TotalQuestions}";
     public bool IsLastQuestion => QuestionNumber >= TotalQuestions;
-    public string NextLabel => IsLastQuestion ? "See results  ▶" : "Next  ▶";
+    public string NextLabel => IsLastQuestion ? "See how you did" : "Next";
 
     private int _score;
     public int Score { get => _score; private set { this.RaiseAndSetIfChanged(ref _score, value); this.RaisePropertyChanged(nameof(ScoreLine)); this.RaisePropertyChanged(nameof(SummaryLine)); } }
@@ -420,8 +419,8 @@ public class AnimeQuizViewModel : ViewModelBase
         WasCorrect = _selected != null && _selected.Name == correct;
         var meta = string.IsNullOrEmpty(_current.ThemeLabel)
             ? "" : $" ({_current.ThemeLabel}{(_current.Year is { } yr ? $", {yr}" : "")})";
-        if (WasCorrect) { Score++; Streak++; if (Streak > Best) Best = Streak; ResultText = $"✓ Correct — {correct}{meta}"; }
-        else { Streak = 0; ResultText = _selected == null ? $"⏱ Time! It was {correct}{meta}" : $"✗ It was {correct}{meta}"; }
+        if (WasCorrect) { Score++; Streak++; if (Streak > Best) Best = Streak; ResultText = $"Right! {correct}{meta}"; }
+        else { Streak = 0; ResultText = _selected == null ? $"Time's up. It was {correct}{meta}" : $"No, it was {correct}{meta}"; }
 
         // Replay the same clip as VIDEO to help remember it.
         CurrentMediaUrl = _current.LocalVideoPath ?? _current.VideoUrl;

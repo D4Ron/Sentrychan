@@ -1,23 +1,29 @@
-# Sentrychan — Preview work plan
+# Sentrychan — work plan
 
-You are working on the **preview** line of Sentrychan: a .NET 9 + Avalonia 11 (ReactiveUI, EF Core
-SQLite) desktop app that tracks anime, manga and novels, downloads new episodes/chapters and files them
-into a library. This file is the brief. Read all of it before changing anything, and keep the
-**Progress log** at the bottom current — a later session (or a human) continues from it.
+Sentrychan is a .NET 9 + Avalonia 11 (ReactiveUI, EF Core SQLite) desktop app that tracks anime, manga
+and novels, downloads new episodes/chapters and files them into a library. This file is the brief. Read
+all of it before changing anything, and keep the **Progress log** at the bottom current — a later
+session (or a human) continues from it.
+
+**There is one app.** Phase 0 below made a separate "Preview"; since 2026-12-24 it's merged back (see the
+log). Where the phases or older log entries say *preview*, *stable* or `Flavor`, read them as history.
+
+**Picking up where the last session stopped?** `HANDOFF.md` in the root says what was just done, why, and what to do
+next, in order.
 
 ## Ground rules
 
-- **Branch:** work on `preview` (create it from `main` if it doesn't exist). **Never push to `main`.**
-  Stable fixes land on `main` separately; merge `main` into `preview` when asked, not on your own.
+- **Branch:** work on a branch of its own (`claude/…`). **Never push to `main`**; the developer merges.
 - **Build stays green:** `dotnet build Sentrychan.sln` — all projects target `net9.0` and build on
   Linux. Windows-only APIs (DPAPI, user32) compile with CA1416 warnings; that's expected. Don't
   disable features to silence warnings.
-- **Tests:** there is no test project yet — Phase 0 adds `Sentrychan.Tests` (xUnit). Everything
-  that can be tested headlessly must be: parsers, planners, renamers, API clients (against recorded
-  responses), migrations. The UI can't be run here; say in the log what needs a visual check on Windows.
+- **Tests:** `Sentrychan.Tests` (xUnit). Everything that can be tested headlessly must be: parsers, planners,
+  renamers, API clients (against recorded responses), migrations, and every screen loading
+  (`UiSmoke`; `SENTRYCHAN_SCREENSHOTS=<folder>` saves pictures). The app itself runs on Linux under Xvfb with
+  `SENTRYCHAN_DATA_DIR`; say in the log what needs a check on Windows or a Mac.
 - **Small, reviewable commits**, each building. Message style: a plain summary line, then *why*.
 - **Every user-visible change gets a line in `Sentrychan.UI/Assets/changelog.json`** (newest entry on top; id =
-  the date, `2026-10-11b` for a second one that day; `"preview": true` for preview-only features). The app shows
+  the date, `2026-10-11b` for a second one that day). The app shows
   the new notes once, on the first start after an update (`Core/Updates/Changelog`, AppConfig `ChangelogSeen`), and
   all of them from Settings → About → What's new. Plain language for users, no site names. A test checks the file
   parses and stays in order.
@@ -54,6 +60,13 @@ Things that will bite you:
 - Shared styles: pill tabs `TabControl.pills`, status chips `Border.chip` (`.good`/`.bad`), buttons `.accent`/`.ghost`.
 - The library files downloads as `Library/<Title>/Season N/<file>` (`FileMovementPipeline`, `VideoFileLocator`).
 - `MangaDownloadService` owns the manga download queue (2 slots) and raises `StatusChanged`; UI rows only mirror it.
+- Downloads go through one gate (`DownloadQueueManager`): it alone starts, holds and orders them. Don't start a torrent past it.
+- Downloaded and watched are separate: `EpisodeLedger` says what's here, coming or declined; `WatchProgress` what's been seen.
+- A dialog is an `AppDialog` drawn inside the window by `DialogHost`, not a `Window`. Short messages go through `ShowToast`.
+- The look: flat fills, 2px ink outlines, hard shadows (`Border.panel`, `.bubble`, `.bar`), `TextBlock.h1/h2/label/hint`,
+  `controls:SentryState` for loading, empty and error states, `controls:PixelSprite` for the character
+  (`tools/sprites` draws the sheets). No emoji or arrow glyphs in buttons: `PathIcon` or words.
+- `MainWindowViewModel` is split by subject: `.Startup`, `.Library`, `.Pages`, `.Notices`.
 - `MangaService.SyncChaptersAsync` updates chapter rows **in place** keyed on `SourceId` — chapter ids must stay stable.
 
 ---
@@ -213,6 +226,46 @@ checks on Windows, filter support inside the external source pack, and a visual 
 ## Progress log
 
 _Newest first. Date, phase, what's done, what's next, and anything that needs checking on Windows._
+
+- 2026-12-25 — **The one-app work, checked on Windows with a copy of a real library.** 477 tests pass on Windows.
+  - **Which library:** with a Preview library and one of its own, the app worked on its own (possibly months old) while the
+    question was still open. `InstanceGuard.Paused` now also covers that (`LibraryChoice`); `--bring-preview-library` answers it at startup.
+  - **Straight-through numbers under a named season** ("Show Season 2 - 179" = episode 9 after 170):
+    `ReleaseMatcher.CountsFromTheStart`. `EpisodeNumberRepair` (in the airing-status refresh, before auto-removal)
+    corrects progress and jobs recorded wrongly before; `TrackWatching` no longer ticks episodes past a season's end.
+  - `TitleResolverService.Normalize`: a title in another script left only "season 2", which matched an unrelated show. Now no key.
+  - Source packs: `BatchContainsEpisode` and `System.Text.Json` 10 are back, because packs built earlier use them.
+    **Before removing something public from Core as unused, or a package, think of the packs.**
+  - Downloads handed to another program that never arrived fail after 30 days (`OtherProgramWait`).
+  - `pack.ps1` packs one app; a version with a dash is an early one. The website speaks of early versions.
+
+- 2026-12-24 — **One app, a look of its own, and the reports from Discord.**
+  - **One app:** `Flavor`/`BuildInfo.IsPreview` are gone. `PreviewLibraryImport` offers once to bring a Preview's library,
+    settings and vault over (what it replaces goes to `before-preview-import-*`). `InstanceGuard` still pauses beside an old
+    Preview that's running. Early versions are a setting (`EarlyVersionsKey`), and an install packed as
+    `SentrychanPreview` stays on its own update channel.
+  - **Downloads:** `DownloadQueueManager` is the one gate (default 3 at once; a stalled one steps aside; the reason is kept).
+    The limit "didn't work" for two reasons: five ways past it, and Settings starting from `SystemDefault`, so
+    saving anything handed downloads to another program. Delete all, own torrents/magnets (`OwnTorrents`,
+    `AddTorrentsDialog`), entries of the user's own.
+  - **Episodes:** `ReleaseNameShapes` settles the odd name shapes before any of the three parsers; `EpisodeLedger` and
+    `WatchProgress` replace the one number that meant both downloaded and watched. Old ticks can't be told apart,
+    so they start empty ("Watched up to here" sets them).
+  - **Watch party** (`Core/Party`): one code per room. Online rooms use the account service's realtime server as a relay
+    that reads nothing; direct rooms run on the host's computer and can play the host's file. The voice, tunnel and
+    cloud-browser code went with the old page; `frpc.exe` is no longer used.
+  - **Look:** see "Things that will bite you". Themes redrawn, pop-ups inside the window, the pixel character everywhere.
+  - **Secret mode:** switching reloads every page both ways at once; Settings hides everything tagged `[AI]`. It's left out of the
+    release notes on purpose, like the mode itself.
+  - **Discord:** `tools/discord/feedback.py` (see its README) brings new posts into `Feedback and logs/discord/`. Not into issues:
+    the repository is public and posts carry people's names.
+  - **CI:** `.github/workflows/desktop-builds.yml` (main and `claude/**`). It had failed since November because the vault
+    tests needed a keyring; tests now use a key held in memory.
+  - **Needs checking on Windows:** the player's drawn controls and party video (VLC inside the window), bringing over a real
+    Preview library, sign-in start replacing the Preview's, toasts, a big library in all four themes.
+  - **Needs checking between two computers:** a direct party with the host's file, and an online room (the account
+    project must allow public realtime channels), friends' requests and "join".
+  - **Needs checking on a Mac:** the Keychain part of bringing a Preview over, Mihon's download bubble.
 
 - 2026-11-05 — **Shows with seasons inside them.**
   - A show is the rows sharing `LibraryShows.ShowKey`, the key that names its folder, so a card and a folder can't

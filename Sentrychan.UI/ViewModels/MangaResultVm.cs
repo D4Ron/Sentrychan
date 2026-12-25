@@ -49,7 +49,7 @@ public class MangaResultVm : ViewModelBase
         Status                = Result.Status,
         Year                  = Result.Year,
         TotalChapters         = Result.LastChapter,
-        IsCensored            = Result.IsAdult,
+        IsCensored            = Result.IsAdult || source.IsAdultSource,
         IsNovel               = source.IsNovel,
     };
 

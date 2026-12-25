@@ -54,7 +54,11 @@ public class DownloadFolderWatcher : BackgroundService, IDownloadFolderWatcher
 
         try
         {
-            await Task.Delay(Timeout.Infinite, ct);
+            // The system's notifications go missing — on network drives, in a flood of changes, for a
+            // folder that was renamed into place. A look round now and then finds what they missed.
+            using var timer = new PeriodicTimer(TimeSpan.FromMinutes(10));
+            while (await timer.WaitForNextTickAsync(ct))
+                await ScanExistingFilesAsync(ct, onlyNew: true);
         }
         catch (OperationCanceledException) { }
         finally
@@ -66,7 +70,7 @@ public class DownloadFolderWatcher : BackgroundService, IDownloadFolderWatcher
     public new async Task StartAsync(CancellationToken ct = default)
     {
         // The other flavour watches the same folder; two apps filing one file race each other.
-        if (InstanceGuard.PausedForOtherInstance)
+        if (InstanceGuard.Paused)
         {
             _logger.LogInformation("[DownloadWatcher] Not watching — {Reason}", InstanceGuard.PausedMessage);
             return;
@@ -154,7 +158,24 @@ public class DownloadFolderWatcher : BackgroundService, IDownloadFolderWatcher
         }
     }
 
-    private async Task ScanExistingFilesAsync(CancellationToken ct)
+    // What the last look round saw. Checking whether a file is all there reads a part of it, so files
+    // that have been looked at and haven't changed since are left in peace.
+    private readonly Dictionary<string, (long Size, DateTime Written)> _seen = new(StringComparer.OrdinalIgnoreCase);
+
+    private bool IsNew(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            var now = (info.Length, info.LastWriteTimeUtc);
+            if (_seen.TryGetValue(path, out var before) && before == now) return false;
+            _seen[path] = now;
+            return true;
+        }
+        catch (IOException) { return false; }
+    }
+
+    private async Task ScanExistingFilesAsync(CancellationToken ct, bool onlyNew = false)
     {
         if (string.IsNullOrEmpty(_downloadPath) || !Directory.Exists(_downloadPath)) return;
 
@@ -165,6 +186,8 @@ public class DownloadFolderWatcher : BackgroundService, IDownloadFolderWatcher
                 .Where(f => VideoExtensions.Contains(Path.GetExtension(f)))
                 .Where(f => !IsInternalPath(f))
                 .Where(f => !_activeFiles.IsActive(f))
+                .ToList()
+                .Where(f => IsNew(f) || !onlyNew)
                 .ToList();
 
             if (videoFiles.Count == 0) return;

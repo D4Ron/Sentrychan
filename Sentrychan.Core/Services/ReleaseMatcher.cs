@@ -47,14 +47,21 @@ public static partial class ReleaseMatcher
             // have used the season to pick a later entry ("TYBW S04E08" → the fourth cour).
             var seasonBase = resolver.ResolveTitle(parsed.Title) is { MalId: > 0 } titleOnly && IndexOf(chain, titleOnly.MalId) is >= 0 and var b
                 ? b : named;
-            if (SeasonEntry(chain, seasonBase, parsed.Season) is not { } seasonStart) return (ReleaseVerdict.No, null);
-            from = seasonStart;
+            if (parsed.SeasonIsPart && PartEntry(chain, seasonBase, parsed.Part!.Value, parsed.Episode) is { } itsPart) from = itsPart;
+            else
+            {
+                if (SeasonEntry(chain, seasonBase, parsed.Season) is not { } seasonStart) return (ReleaseVerdict.No, null);
+                from = parsed.SeasonIsPart ? seasonStart : PartEntry(chain, seasonStart, parsed.Part ?? 1, parsed.Episode) ?? seasonStart;
+            }
         }
 
         if (parsed.Episode is not { } number)
             return from == mine ? (ReleaseVerdict.Yes, null) : (ReleaseVerdict.No, null);
 
         if (from <= mine && ByUserOffset(series, number, sameEntry: from == mine) is { } byUser) return byUser;
+
+        // "Show Season 2 - 179": names its season and still counts straight through the show.
+        if (parsed.Season > 1 && CountsFromTheStart(chain, from, number)) from = 0;
 
         // Counted on from the start, the number lands in one entry; that's whose episode it is.
         if (CourOf(chain, number, from) is { } owner)
@@ -66,6 +73,21 @@ public static partial class ReleaseMatcher
         // only taken at face value by the entry it starts from — a long show whose count has run
         // past the database's ("One Piece - 1150").
         return from == mine ? (ReleaseVerdict.Yes, number) : (ReleaseVerdict.No, null);
+    }
+
+    /// <summary>
+    /// Whether a number under a named season can only be the whole show's count: more than that season
+    /// (its parts together) has, and past everything before it. A season of unknown length only counts
+    /// as too short after a long run-up; its own episode 13 after a 12-episode season stays its own.
+    /// </summary>
+    private static bool CountsFromTheStart(IReadOnlyList<ResolvedAnime> chain, int from, int number)
+    {
+        if (from == 0 || Offset(chain, from) is not { } before || number <= before) return false;
+        var seasons = SeasonsOf(chain);
+        int? held = 0;
+        for (var i = from; i < chain.Count && seasons[i] == seasons[from]; i++)
+            held = chain[i].Episodes is > 1 and var n ? held + n : null;   // 1 is a placeholder
+        return held is { } length ? number > length && number - before <= length : before >= 50;
     }
 
     /// <summary>
@@ -101,6 +123,21 @@ public static partial class ReleaseMatcher
             if (OwnSeason(chain[i].CanonicalTitle) == target) return i;
         var j = Array.IndexOf(seasons, target);
         return j >= 0 ? j : null;
+    }
+
+    /// <summary>
+    /// The entry a named part ("S3 Part 2", "Part 2") is: that many entries on from its season's first,
+    /// while they're still the same season. Null when the season has no such part, or when the number is
+    /// past the part's length — then it counts through the season ("S3 Part 2 - 14").
+    /// </summary>
+    internal static int? PartEntry(IReadOnlyList<ResolvedAnime> chain, int seasonStart, int part, int? episode)
+    {
+        if (part < 2) return null;
+        var seasons = SeasonsOf(chain);
+        var first = Array.IndexOf(seasons, seasons[seasonStart]);
+        var at = first + part - 1;
+        if (at >= chain.Count || seasons[at] != seasons[first]) return null;
+        return episode is { } n && Length(chain[at]) is { } length && n > length ? null : at;
     }
 
     /// <summary>Each entry's season number: its own when its title says, else the one before it — plus one, unless it's a later part.</summary>

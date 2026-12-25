@@ -110,15 +110,15 @@ public class MangaChapterVm : ViewModelBase
         this.RaisePropertyChanged(nameof(DownloadTip));
     }
 
-    public string DownloadLabel => _pagesSaved <= 0 ? "↓ Download"
-        : _pagesExpected > 0 ? $"↓ Resume · {_pagesSaved}/{_pagesExpected}" : $"↓ Resume · {_pagesSaved} saved";
+    public string DownloadLabel => _pagesSaved <= 0 ? "Download"
+        : _pagesExpected > 0 ? $"Resume · {_pagesSaved}/{_pagesExpected}" : $"Resume · {_pagesSaved} saved";
 
     public string DownloadTip => _pagesSaved <= 0
         ? "Save this chapter so it reads offline"
         : "An earlier download stopped part-way. Resuming fetches only the missing pages.";
 
     public bool IsInVault => Chapter.DownloadedPath?.StartsWith(Core.Services.MangaDownloadService.VaultPathPrefix) == true;
-    public string DoneLabel => IsInVault ? "✓ In vault" : "✓ Downloaded";
+    public string DoneLabel => IsInVault ? "In vault" : "Downloaded";
 
     private bool _confirmingRemove;
     public bool ConfirmingRemove { get => _confirmingRemove; set => this.RaiseAndSetIfChanged(ref _confirmingRemove, value); }

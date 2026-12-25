@@ -16,6 +16,13 @@ public class BackendStatus
     public BackendState State { get; set; }
     public string? FilePath { get; set; }          // populated on completion
     public long? TotalSizeBytes { get; set; }
+
+    /// <summary>Connected peers that have the whole thing. Null when the backend can't say.</summary>
+    public int? Seeds { get; set; }
+    /// <summary>Everyone connected, seeds included.</summary>
+    public int? Peers { get; set; }
+    /// <summary>When it last got anywhere, for a download that has sat still for a while.</summary>
+    public DateTime? StalledSince { get; set; }
 }
 
 public enum BackendState
@@ -38,6 +45,9 @@ public class BackendCompletionEvent
     public string FilePath { get; set; } = string.Empty;
     public string OriginalTitle { get; set; } = string.Empty;
     public string Backend { get; set; } = string.Empty;
+
+    /// <summary>Every piece was hashed again just before this, so a file that looks half-written isn't.</summary>
+    public bool Verified { get; set; }
 }
 
 /// <summary>
@@ -102,6 +112,32 @@ public interface IDownloadBackend
     Task PauseAsync(string handle, CancellationToken ct = default);
     Task ResumeAsync(string handle, CancellationToken ct = default);
     Task RemoveAsync(string handle, bool deleteData, CancellationToken ct = default);
+
+    /// <summary>
+    /// Takes a running download out of its slot to let another go first. Unlike a pause this isn't the
+    /// user's doing, so a backend that can should let go of its connections too.
+    /// </summary>
+    Task HoldAsync(string handle, CancellationToken ct = default) => PauseAsync(handle, ct);
+
+    /// <summary>
+    /// Starts a held or paused download again, from what it already has. The backend may have
+    /// forgotten the handle (a restart); then it's added afresh from the job. Null when it can't be.
+    /// </summary>
+    async Task<string?> ReviveAsync(DownloadJob job, string savePath, CancellationToken ct = default)
+    {
+        if (job.TorrentHash is { Length: > 0 } handle && await GetStatusAsync(handle, ct) != null)
+        {
+            await ResumeAsync(handle, ct);
+            return handle;
+        }
+        return await AddAsync(job.DownloadLink, savePath, job.ExpectedFileName, ct);
+    }
+
+    /// <summary>
+    /// Picks up the downloads marked as running when the app last closed. Backends that run in a
+    /// program of their own have nothing to do.
+    /// </summary>
+    Task<int> RestoreAsync(CancellationToken ct = default) => Task.FromResult(0);
 
     /// <summary>
     /// Fired when a download transitions to Seeding or Completed state.
