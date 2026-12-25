@@ -111,6 +111,7 @@ public partial class VideoPlayerWindow : Window
             case Key.M:     vm.IsMuted = !vm.IsMuted; break;
             case Key.S:     vm.CycleSubtitles(); break;
             case Key.A:     vm.CycleAudio(); break;
+            case Key.R:     vm.ToggleLoop(); break;
             case Key.N:     vm.NextCommand.Execute().Subscribe(); break;
             case Key.P:     vm.PreviousCommand.Execute().Subscribe(); break;
             case Key.F: case Key.Enter: ToggleFullscreen(); break;

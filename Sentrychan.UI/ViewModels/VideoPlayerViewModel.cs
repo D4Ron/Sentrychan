@@ -52,6 +52,7 @@ public sealed class VideoPlayerViewModel : ViewModelBase, IDisposable
         NextCommand      = ReactiveCommand.Create(() => Go(_index + 1));
         PreviousCommand  = ReactiveCommand.Create(() => Go(_index - 1));
         ToggleMuteCommand = ReactiveCommand.Create(() => { IsMuted = !IsMuted; });
+        ToggleLoopCommand = ReactiveCommand.Create(ToggleLoop);
         BackCommand      = ReactiveCommand.Create(() => SeekBy(-10));
         ForwardCommand   = ReactiveCommand.Create(() => SeekBy(10));
     }
@@ -102,6 +103,40 @@ public sealed class VideoPlayerViewModel : ViewModelBase, IDisposable
         }
     }
 
+    // ── Looping ───────────────────────────────────────────────────────
+
+    /// <summary>Up to here a video is a clip or an opening rather than something to sit through.</summary>
+    public static readonly TimeSpan ShortVideo = TimeSpan.FromMinutes(3);
+
+    private bool _loopChosen; // by the user: it then holds for whatever plays next in this window
+    private bool _playedThrough;
+
+    private bool _loop;
+    public bool Loop { get => _loop; private set => this.RaiseAndSetIfChanged(ref _loop, value); }
+
+    /// <summary>Short videos start over, except an episode with another after it: a series of shorts plays on.</summary>
+    public static bool LoopsByDefault(long lengthMs, bool isEpisode, bool hasNext) =>
+        lengthMs > 0 && lengthMs <= ShortVideo.TotalMilliseconds && !(isEpisode && hasNext);
+
+    public void ToggleLoop()
+    {
+        _loopChosen = true;
+        Loop = !Loop;
+    }
+
+    private void OnLength(long ms)
+    {
+        LengthText = Format(ms);
+        if (!_loopChosen && _playlist.Count > 0) Loop = LoopsByDefault(ms, _playlist[_index].SeriesId != null, HasNext);
+    }
+
+    private void OnEnd()
+    {
+        SaveProgress(force: true, finished: true);
+        if (Loop) Go(_index, again: true);
+        else if (HasNext) Go(_index + 1);
+    }
+
     public bool HasNext => _index < _playlist.Count - 1;
     public bool HasPrevious => _index > 0;
     public bool HasPlaylist => _playlist.Count > 1;
@@ -135,6 +170,7 @@ public sealed class VideoPlayerViewModel : ViewModelBase, IDisposable
     public ReactiveCommand<Unit, Unit> NextCommand { get; }
     public ReactiveCommand<Unit, Unit> PreviousCommand { get; }
     public ReactiveCommand<Unit, Unit> ToggleMuteCommand { get; }
+    public ReactiveCommand<Unit, Unit> ToggleLoopCommand { get; }
     public ReactiveCommand<Unit, Unit> BackCommand { get; }
     public ReactiveCommand<Unit, Unit> ForwardCommand { get; }
 
@@ -163,15 +199,15 @@ public sealed class VideoPlayerViewModel : ViewModelBase, IDisposable
         if (_disposed) { player.Dispose(); libVlc.Dispose(); return; }
 
         _libVlc = libVlc;
-        player.Playing          += (_, _) => Ui(() => { IsPlaying = true; LoadTracks(); });
+        player.Playing          += (_, _) => Ui(() => { IsPlaying = true; LoadTracks(); if (Player is { Length: > 0 } p) OnLength(p.Length); });
         player.Paused           += (_, _) => Ui(() => IsPlaying = false);
         player.Stopped          += (_, _) => Ui(() => IsPlaying = false);
-        player.LengthChanged    += (_, e) => Ui(() => LengthText = Format(e.Length));
+        player.LengthChanged    += (_, e) => Ui(() => OnLength(e.Length));
         player.TimeChanged      += (_, e) => Ui(() => OnTime(e.Time));
         player.ESAdded          += (_, _) => Ui(LoadTracks);
         // VLC events arrive on VLC's own thread, and calling back into VLC from there
         // deadlocks — so moving on to the next episode is posted to the UI thread.
-        player.EndReached       += (_, _) => Ui(() => { SaveProgress(force: true, finished: true); if (HasNext) Go(_index + 1); });
+        player.EndReached       += (_, _) => Ui(OnEnd);
         player.EncounteredError += (_, _) => Ui(() => Status = "This file couldn't be played.");
         Player = player;
         Player.Volume = Volume;
@@ -181,10 +217,13 @@ public sealed class VideoPlayerViewModel : ViewModelBase, IDisposable
 
     private static void Ui(Action a) => Dispatcher.UIThread.Post(a);
 
-    private void Go(int index)
+    /// <param name="again">The same video from the start, looping: it's been watched, and that stays so.</param>
+    private void Go(int index, bool again = false)
     {
         if (Player == null || _libVlc == null || index < 0 || index >= _playlist.Count) return;
-        SaveProgress(force: true);
+        if (!again) SaveProgress(force: true); // noted as finished already
+        _playedThrough = again;
+        if (!again && !_loopChosen) Loop = false; // until this one's length is known
 
         _index = index;
         var item = _playlist[index];
@@ -212,10 +251,10 @@ public sealed class VideoPlayerViewModel : ViewModelBase, IDisposable
                 return;
             }
 
-            WatchTracker.Begin(item.SeriesId, item.Episode);
+            if (!again) WatchTracker.Begin(item.SeriesId, item.Episode);
 
             // Resume where it was left, unless that was within the first or last half-minute.
-            var resume = ResumePoint(item);
+            var resume = again ? 0 : ResumePoint(item);
             if (resume > 0) _media.AddOption($":start-time={resume:F0}");
 
             Player.Play(_media);
@@ -255,7 +294,8 @@ public sealed class VideoPlayerViewModel : ViewModelBase, IDisposable
 
     private void SaveProgress(bool force, bool finished = false)
     {
-        if (Player == null || _playlist.Count == 0) return;
+        // On its second round it's finished; a place in the middle would make it unfinished again.
+        if (Player == null || _playlist.Count == 0 || _playedThrough) return;
         if (!force && DateTime.UtcNow - _lastSave < TimeSpan.FromSeconds(10)) return;
         _lastSave = DateTime.UtcNow;
 

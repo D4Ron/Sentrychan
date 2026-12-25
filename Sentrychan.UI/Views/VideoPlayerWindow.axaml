@@ -74,6 +74,16 @@
                         <Button Grid.Column="4" Classes="pl" Command="{Binding NextCommand}"
                                 IsEnabled="{Binding HasNext}" IsVisible="{Binding HasPlaylist}" ToolTip.Tip="Next episode (N)"><Path Classes="ico" Data="M2,2 L11.5,8.5 L2,15 Z M12.5,2 H15 V15 H12.5 Z"/></Button>
 
+                        <Button Grid.Column="5" Classes="pl" HorizontalAlignment="Left" Command="{Binding ToggleLoopCommand}"
+                                ToolTip.Tip="Loop (R). Short videos loop by themselves." AutomationProperties.Name="Loop">
+                            <Panel>
+                                <Path Classes="ico" Opacity="0.4" IsVisible="{Binding !Loop}"
+                                      Data="M2,8 V4 H11 V1.5 L15.5,5 L11,8.5 V6 H4 V8 Z M15,9 V13 H6 V15.5 L1.5,12 L6,8.5 V11 H13 V9 Z"/>
+                                <Path Classes="ico" Fill="{DynamicResource AccentBrush}" IsVisible="{Binding Loop}"
+                                      Data="M2,8 V4 H11 V1.5 L15.5,5 L11,8.5 V6 H4 V8 Z M15,9 V13 H6 V15.5 L1.5,12 L6,8.5 V11 H13 V9 Z"/>
+                            </Panel>
+                        </Button>
+
                         <ComboBox Grid.Column="6" Classes="pl" Margin="0,0,6,0" PlaceholderText="Audio"
                                   ItemsSource="{Binding AudioTracks}" SelectedItem="{Binding AudioTrack}" ToolTip.Tip="Audio track (A)"/>
                         <ComboBox Grid.Column="7" Classes="pl" Margin="0,0,6,0" PlaceholderText="Subtitles"

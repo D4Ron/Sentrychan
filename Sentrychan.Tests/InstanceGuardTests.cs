@@ -66,7 +66,8 @@ public class InstanceGuardTests
         owner.Start();
         owner.Join();
 
-        Assert.False(InstanceGuard.IsHeldElsewhere(name));
+        // Join returns a moment before the system ends the thread and lets go of what it held.
+        Assert.True(SpinWait.SpinUntil(() => !InstanceGuard.IsHeldElsewhere(name), TimeSpan.FromSeconds(5)));
     }
 
     [Fact]
