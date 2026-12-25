@@ -82,7 +82,7 @@
     "changes": [
       "Watching and having are two things now. Play an episode here and it's ticked when you finish it; downloading one no longer ticks it.",
       "The library opens with Keep watching, and a show's Play button takes you to the episode you're at, into the next season too. When that episode isn't here yet, the button looks for it.",
-      "Because old ticks meant \"downloaded\", yours start fresh. Right-click the last episode you've seen and choose Watched up to here.",
+      "Old ticks often only meant \"downloaded\", so episodes Sentrychan downloaded for you start as unwatched. Right-click the last episode you've seen and choose Watched up to here.",
       "Season and episode are read correctly from many more ways of naming a release, including Japanese ones, several episodes in one file and shows split in parts."
     ]
   },
