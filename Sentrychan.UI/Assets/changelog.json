@@ -1,5 +1,12 @@
 [
   {
+    "id": "2026-12-25e",
+    "title": "Video on newer Macs",
+    "changes": [
+      "Videos play inside the app on Macs with Apple Silicon (M1 and later). Until now only Intel Macs could."
+    ]
+  },
+  {
     "id": "2026-12-25d",
     "title": "Watch parties for a whole evening",
     "changes": [

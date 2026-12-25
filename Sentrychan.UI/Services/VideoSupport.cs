@@ -28,7 +28,7 @@ public static class VideoSupport
         try
         {
             if (AppPaths.CurrentOs == AppPaths.Os.Linux) UseSystemLibVlc();
-            LibVLCSharp.Shared.Core.Initialize();
+            LibVLCSharp.Shared.Core.Initialize(AppPaths.CurrentOs == AppPaths.Os.MacOS ? UseBundledMacLibVlc() : null);
             IsAvailable = true;
         }
         catch (Exception ex)
@@ -43,6 +43,18 @@ public static class VideoSupport
     private static void UseSystemLibVlc() =>
         NativeLibrary.SetDllImportResolver(typeof(LibVLCSharp.Shared.LibVLC).Assembly, (name, _, _) =>
             name == "libvlc" && NativeLibrary.TryLoad("libvlc.so.5", out var handle) ? handle : IntPtr.Zero);
+
+    // The package has a folder per processor, and the binding only knows the Intel one. Its own calls
+    // ("libvlc") wouldn't find either: the library isn't beside the app, and it needs its core loaded first.
+    private static string UseBundledMacLibVlc()
+    {
+        var arm = RuntimeInformation.ProcessArchitecture == Architecture.Arm64;
+        var folder = System.IO.Path.Combine(AppContext.BaseDirectory, "libvlc", arm ? "osx-arm64" : "osx-x64", "lib");
+        NativeLibrary.SetDllImportResolver(typeof(LibVLCSharp.Shared.LibVLC).Assembly, (name, _, _) =>
+            name == "libvlc" && NativeLibrary.TryLoad(System.IO.Path.Combine(folder, "libvlccore.dylib"), out _)
+                             && NativeLibrary.TryLoad(System.IO.Path.Combine(folder, "libvlc.dylib"), out var handle) ? handle : IntPtr.Zero);
+        return folder;
+    }
 
     // LibVLCSharp only finds out at the first player on Linux; ask up front so the player can say why.
     private static bool SystemLibVlcPresent() =>
