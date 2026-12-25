@@ -188,6 +188,8 @@ public class DownloadHubViewModel : ViewModelBase
             StatusMessage = NoProviderMessage;
             return;
         }
+        // Said before the source packs were loaded; the results below would contradict it.
+        if (StatusMessage == NoProviderMessage) StatusMessage = string.Empty;
 
         var turn = ++_trendingTurn;
         IsLoadingTrending = true;

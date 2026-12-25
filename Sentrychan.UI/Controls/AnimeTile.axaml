@@ -24,7 +24,7 @@
                                IsVisible="{Binding Anime.Broadcast.Formatted, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}"/>
                 </StackPanel>
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                    <Button Classes="ghost small" Content="Add to library" Command="{Binding AddToLibraryCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    <Button Classes="ghost small" Padding="4,6" Content="Add to library" Command="{Binding AddToLibraryCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                             IsVisible="{Binding !IsInLibrary}" IsEnabled="{Binding !IsAdding}"/>
                     <Button Classes="ghost small" Content="Details" Command="{Binding OpenDetailsCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                             IsVisible="{Binding IsInLibrary}"/>

@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-25",
+    "title": "Seasons counted from the very first episode",
+    "changes": [
+      "A release that names its season but counts through the whole show (\"Season 2 - 179\") is now filed as the right episode of that season. Shows where this had already gone wrong are put right by themselves, and the episodes they skipped are fetched again.",
+      "A file whose name is only in Japanese or Chinese is no longer taken for an unrelated show.",
+      "Downloads handed to another program that never arrived stop showing as downloading after a month.",
+      "If you used Sentrychan Preview, nothing is downloaded or moved until you've chosen which library to keep.",
+      "Fixed: Search said it had nowhere to look while showing results, and the Add to library button was cut off in Latest."
+    ]
+  },
+  {
     "id": "2026-12-24e",
     "title": "A look of its own",
     "changes": [
