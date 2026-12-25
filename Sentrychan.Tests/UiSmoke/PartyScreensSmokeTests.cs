@@ -41,7 +41,31 @@ public sealed class PartyScreensSmokeTests : IDisposable
         try { Directory.Delete(_root, recursive: true); } catch { }
     }
 
-    private async Task<PartyViewModel> Person(string name, bool isPrivate = false)
+    /// <summary>Episodes 3 and 4 are here: a few seconds of silence each.</summary>
+    private sealed class TwoEpisodes(string root) : IVideoFileLocator
+    {
+        public const int Seconds = 12;
+
+        public Task<string?> FindVideoFileAsync(string seriesTitle, int episodeNumber, CancellationToken ct = default)
+        {
+            if (episodeNumber is not (3 or 4)) return Task.FromResult<string?>(null);
+            var path = Path.Combine(root, $"Night Patrol {episodeNumber:00}.wav");
+            if (!File.Exists(path))
+            {
+                using var w = new BinaryWriter(File.Create(path));
+                const int rate = 8000, size = rate * 2 * Seconds;
+                w.Write("RIFF"u8); w.Write(36 + size); w.Write("WAVEfmt "u8); w.Write(16);
+                w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16);
+                w.Write("data"u8); w.Write(size); w.Write(new byte[size]);
+            }
+            return Task.FromResult<string?>(path);
+        }
+
+        public Task<Dictionary<int, string>> FindVideoFilesAsync(string seriesTitle, int maxEpisode, CancellationToken ct = default) => Task.FromResult(new Dictionary<int, string>());
+        public Task<List<string>> FindAllVideoFilesAsync(string seriesTitle, CancellationToken ct = default) => Task.FromResult(new List<string>());
+    }
+
+    private async Task<PartyViewModel> Person(string name, bool isPrivate = false, IVideoFileLocator? files = null)
     {
         var factory = new Factory(Path.Combine(_root, name + ".db"));
         await using (var db = factory.CreateDbContext())
@@ -51,15 +75,15 @@ public sealed class PartyScreensSmokeTests : IDisposable
             db.Series.Add(new Series { MalId = 2, Title = "Nobody Must Know", IsCensored = true });
             await db.SaveChangesAsync();
         }
-        return new PartyViewModel(factory, new NoFiles(), new PartyBeacon(NullLogger<PartyBeacon>.Instance), new AccountViewModel(), null, NullLogger<PartyViewModel>.Instance)
+        return new PartyViewModel(factory, files ?? new NoFiles(), new PartyBeacon(NullLogger<PartyBeacon>.Instance), new AccountViewModel(), null, NullLogger<PartyViewModel>.Instance)
         {
             MyName = name, IsPrivateMode = () => isPrivate,
         };
     }
 
-    private static async Task Until(Func<bool> done, string what)
+    private static async Task Until(Func<bool> done, string what, int seconds = 5)
     {
-        for (var i = 0; i < 200 && !done(); i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(25); }
+        for (var i = 0; i < seconds * 40 && !done(); i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(25); }
         Assert.True(done(), what);
     }
 
@@ -124,6 +148,96 @@ public sealed class PartyScreensSmokeTests : IDisposable
         window.Close();
         host.ShutDown();
         guest.ShutDown();
+    }
+
+    /// <summary>What floats over the video, drawn over a stand-in for it.</summary>
+    [AvaloniaFact]
+    public async Task In_full_screen_the_talk_and_the_shouts_are_over_the_picture()
+    {
+        var host = await Person("Aki");
+        await host.VisitAsync();
+        host.MyName = "Aki";
+        host.IsLocal = true;
+        host.StartPartyCommand.Execute().Subscribe();
+        await Until(() => host.InRoom, "the room opens");
+        var guest = await Person("Mio");
+        await guest.JoinAsync(host.InviteText);
+        await Until(() => host.Seats.Count == 2, "both are in");
+        host.BeginCommand.Execute().Subscribe();
+        await Until(() => host.IsWatching && guest.IsWatching, "it starts");
+
+        var overlay = new PartyOverlay { DataContext = host };
+        var window = new Window { Width = 1280, Height = 720, Background = Avalonia.Media.Brushes.DarkSlateBlue, Content = overlay };
+        window.Show();
+        host.IsCinema = true;
+        guest.SayText = "wait, he knew the whole time??";
+        guest.SendCommand.Execute().Subscribe();
+        guest.ReactCommand.Execute("キター!!").Subscribe();
+        await Until(() => host.Floating.Any(l => l.Text.StartsWith("wait")), "the line floats");
+        await Until(() => overlay.FindControl<Canvas>("Shouts")!.Children.Count == 1, "the shout flies");
+        await Task.Delay(500);
+        Capture(window, "party-cinema");
+        window.Close();
+        await host.LeaveAsync();
+        host.ShutDown();
+        guest.ShutDown();
+    }
+
+    /// <summary>With a real player: to the end, a break, the next episode, and back into it after its end.</summary>
+    [AvaloniaFact]
+    public async Task One_episode_leads_to_the_next()
+    {
+        Sentrychan.UI.Services.VideoSupport.Initialize();
+        if (!Sentrychan.UI.Services.VideoSupport.IsAvailable) return; // Linux without VLC
+
+        var host = await Person("Aki", files: new TwoEpisodes(_root));
+        await host.VisitAsync();
+        host.MyName = "Aki";
+        (host.IsLocal, host.ShareFile) = (true, true);
+        await Until(() => host.FileLine?.EndsWith(".wav") == true, "the episode is here");
+        host.StartPartyCommand.Execute().Subscribe();
+        await Until(() => host.InRoom && host.HasVideo, "the room opens with it");
+        var guest = await Person("Mio");
+        await guest.JoinAsync(host.InviteText);
+        await Until(() => guest.HasVideo, "the guest plays the host's copy");
+        Assert.False(guest.CanShift); // it's the same copy
+        host.BeginCommand.Execute().Subscribe();
+        await Until(() => host.Player.Position > 1 && guest.Player.Position > 1, "both play", 15);
+        guest.ReactCommand.Execute("キター!!").Subscribe();
+        host.ReactCommand.Execute("キター!!").Subscribe();
+        await host.SeekToAsync(800);
+
+        await Until(() => host.RoomTitle.EndsWith("episode 4") && guest.HasVideo && host.HasVideo, "the next one is up", 15);
+        Assert.True(host.StartsByItself);
+        Assert.False(guest.StartsByItself); // only the host can stop the clock
+        Assert.StartsWith("Starts by itself in 0:", guest.LobbyHint);
+        Assert.Equal("× 2", Assert.Single(host.Moments).Count);
+        Show(host, "party-next");
+
+        host.BeginCommand.Execute().Subscribe(); // no need to sit out the break
+        await Until(() => host.Player.Position > 1 && guest.Player.Position > 1, "episode 4 plays", 15);
+        Assert.Empty(host.Moments);
+        guest.ReactCommand.Execute("うぅ…").Subscribe();
+        host.ReactCommand.Execute("うぅ…").Subscribe();
+        await host.SeekToAsync(800);
+        await Until(() => host.ShowOver && guest.ShowOver, "it ends, and there is no episode 5", 15);
+        await Task.Delay(500);
+        Assert.True(host.ShowOver);
+        Show(host, "party-over");
+
+        await host.SeekToAsync(300);
+        await Until(() => host.Player is { HasEnded: false, Position: > 4 and < 9 } && guest.Player is { HasEnded: false, Position: > 4 and < 9 }, "that part again, for both", 15);
+        await host.LeaveAsync();
+        host.ShutDown();
+        guest.ShutDown();
+
+        static void Show(PartyViewModel vm, string name)
+        {
+            var window = new Window { Width = 1146, Height = 806, Content = new PartyView { DataContext = vm } };
+            window.Show();
+            Capture(window, name);
+            window.Close();
+        }
     }
 
     [AvaloniaFact]

@@ -18,6 +18,8 @@ public enum PartyMessageType
     React,
     Bye,
     Kick,
+    /// <summary>From the host: someone else is the host from now on.</summary>
+    Crown,
 }
 
 /// <summary>What a room watches. Enough for a guest's app to find its own copy.</summary>
@@ -55,6 +57,12 @@ public sealed record PartyMessage
     public double Position { get; init; }
     /// <summary>Seconds until playback starts, while everyone counts down.</summary>
     public double Countdown { get; init; }
+    /// <summary>The episode is through.</summary>
+    public bool Over { get; init; }
+    /// <summary>Seconds until the room starts by itself. Null when somebody has to start it.</summary>
+    public double? StartsIn { get; init; }
+    /// <summary>How long the sender's copy runs, in seconds. Another release can have a longer opening card.</summary>
+    public double Length { get; init; }
 }
 
 /// <summary>Seals messages with the room's key. A relay, or a stranger who guesses a room's name, gets noise.</summary>

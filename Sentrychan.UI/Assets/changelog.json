@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-12-25d",
+    "title": "Watch parties for a whole evening",
+    "changes": [
+      "A watch party goes on to the next episode by itself: a break of half a minute, then the countdown once everyone has it. The host can start sooner, stop the clock, or turn this off under Room.",
+      "Reactions fly over the picture with the name of whoever sent them. In full screen the chat floats over the video too, and the controls, the reactions and a box to write in appear when you move the mouse. Enter starts writing.",
+      "Everyone picks their own subtitles and language in a party, and the choice stays for the next episode.",
+      "If your copy is a different release that starts earlier or later, you can line it up with the host's. The room tells you when the lengths differ.",
+      "When the host leaves an online party, someone else takes over and it goes on. The host can also hand it over, or end it for everyone.",
+      "After an episode the room shows where everyone got loud. Play watches it once more, and jumping back replays that part.",
+      "When anyone may use the controls, the room says who paused or jumped."
+    ]
+  },
+  {
     "id": "2026-12-25c",
     "title": "News, Seasonal and a quick clean",
     "changes": [

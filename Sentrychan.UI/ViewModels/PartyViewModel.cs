@@ -28,7 +28,7 @@ public sealed class PartySeatVm(string id, int variant) : ViewModelBase
 
     private string _name = "", _note = "";
     private SentryPose _pose;
-    private bool _isHost, _canKick;
+    private bool _isHost, _canKick, _canCrown;
     private string? _bubble;
     private DateTime _bubbleUntil;
 
@@ -37,6 +37,7 @@ public sealed class PartySeatVm(string id, int variant) : ViewModelBase
     public SentryPose Pose { get => _pose; set => this.RaiseAndSetIfChanged(ref _pose, value); }
     public bool IsHost { get => _isHost; set => this.RaiseAndSetIfChanged(ref _isHost, value); }
     public bool CanKick { get => _canKick; set => this.RaiseAndSetIfChanged(ref _canKick, value); }
+    public bool CanCrown { get => _canCrown; set => this.RaiseAndSetIfChanged(ref _canCrown, value); }
     public string? Bubble { get => _bubble; private set => this.RaiseAndSetIfChanged(ref _bubble, value); }
     public bool IsExcited => Bubble != null;
 
@@ -57,6 +58,8 @@ public sealed class PartySeatVm(string id, int variant) : ViewModelBase
 
 public sealed record PartyLineVm(string Who, string Text, bool IsMine, bool IsNote)
 {
+    /// <summary>Until when it hangs over the video in full screen.</summary>
+    public DateTime FloatsUntil { get; } = DateTime.UtcNow.AddSeconds(9);
     public bool IsChat => !IsNote;
 }
 
@@ -67,9 +70,9 @@ public sealed record PartyReaction(string Text, string Meaning);
 /// Watch party and friends on one page: start or join a room, see who's around, and the room itself.
 /// The rules live in <see cref="PartySession"/>; this keeps the player on its clock and shows the rest.
 /// </summary>
-public sealed class PartyViewModel : ViewModelBase
+public sealed partial class PartyViewModel : ViewModelBase
 {
-    private const string NameKey = "PartyName", OnlineKey = "PartyOnline", ShareKey = "PartyShareFile";
+    private const string NameKey = "PartyName", OnlineKey = "PartyOnline", ShareKey = "PartyShareFile", NextKey = "PartyAutoNext";
     private static readonly TimeSpan LookAgainEvery = TimeSpan.FromSeconds(8);
 
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
@@ -106,9 +109,13 @@ public sealed class PartyViewModel : ViewModelBase
         SendCommand = ReactiveCommand.CreateFromTask(SendAsync);
         ReactCommand = ReactiveCommand.CreateFromTask<string>(async r => { if (_room != null) await _room.ReactAsync(r); });
         KickCommand = ReactiveCommand.CreateFromTask<PartySeatVm>(async s => { if (_room != null) await _room.KickAsync(s.Id); });
-        CopyCodeCommand = ReactiveCommand.CreateFromTask(async () => { if (CopyText != null) { await CopyText(InviteText); Notice = "Copied. Send it to whoever should come."; } });
+        CopyCodeCommand = ReactiveCommand.CreateFromTask(async () => { if (CopyText != null) { await CopyText(InviteMessage); Notice = "Copied. Send it to whoever should come."; } });
         LookForItCommand = ReactiveCommand.CreateFromTask(async () => { if (_room?.Media is { } m && LookFor != null) await LookFor(m); });
         CinemaCommand = ReactiveCommand.Create(() => { IsCinema = !IsCinema; });
+        ShiftCommand = ReactiveCommand.Create<string>(by => Shift += double.Parse(by, System.Globalization.CultureInfo.InvariantCulture));
+        MakeHostCommand = ReactiveCommand.CreateFromTask<PartySeatVm>(async s => { if (_room != null) await _room.HandOverAsync(s.Id); });
+        HoldCommand = ReactiveCommand.CreateFromTask(async () => { if (_room != null) await _room.HoldStartAsync(); });
+        EndForAllCommand = ReactiveCommand.CreateFromTask(async () => { if (_room is { } r) r.OutlivesHost = false; await LeaveAsync(); });
 
         _beacon.Changed += () => Ui(ShowNearby);
         if (_account != null) _account.WatchRoomWentLive += room => Ui(() => OnFriendWentLive(room));
@@ -212,6 +219,7 @@ public sealed class PartyViewModel : ViewModelBase
     /// <summary>Called each time the page is opened.</summary>
     public async Task VisitAsync()
     {
+        IsHere = true;
         if (InRoom) return;
         try
         {
@@ -219,10 +227,12 @@ public sealed class PartyViewModel : ViewModelBase
             if (!_loaded)
             {
                 _loaded = true;
-                var saved = await db.AppConfigs.Where(c => c.Key == NameKey || c.Key == OnlineKey || c.Key == ShareKey).ToDictionaryAsync(c => c.Key, c => c.Value);
+                var saved = await db.AppConfigs.Where(c => c.Key == NameKey || c.Key == OnlineKey || c.Key == ShareKey || c.Key == NextKey).ToDictionaryAsync(c => c.Key, c => c.Value);
                 MyName = saved.GetValueOrDefault(NameKey) is { Length: > 0 } n ? n : _account?.CurrentUser?.DisplayName?.Split(' ')[0] ?? "";
                 IsOnline = CanGoOnline && saved.GetValueOrDefault(OnlineKey) != "false";
                 ShareFile = saved.GetValueOrDefault(ShareKey) != "false";
+                _autoNext = saved.GetValueOrDefault(NextKey) != "false";
+                this.RaisePropertyChanged(nameof(AutoNext));
             }
             var isPrivate = IsPrivateMode?.Invoke() == true;
             var shows = await db.Series.AsNoTracking().Where(s => s.IsCensored == isPrivate).ToListAsync();
@@ -240,6 +250,7 @@ public sealed class PartyViewModel : ViewModelBase
     /// <summary>The page was left. A room keeps running; looking around the network doesn't.</summary>
     public void Leave()
     {
+        IsHere = false;
         IsCinema = false;
         _beacon.StopListening();
     }
@@ -305,15 +316,15 @@ public sealed class PartyViewModel : ViewModelBase
 
     // ── Getting in ─────────────────────────────────────────────────
 
-    private PartyMedia MediaFor(Series show, int episode) =>
-        new() { Title = show.Title, MalId = Math.Max(0, show.MalId), // an entry of my own has a number only I know
+    private PartyMedia MediaFor(string title, int malId, int episode) =>
+        new() { Title = title, MalId = Math.Max(0, malId), // an entry of my own has a number only I know
              Episode = episode, FileName = _myFile == null ? null : Path.GetFileName(_myFile), Shared = !IsOnline && ShareFile && _myFile != null };
 
     /// <summary>From an episode's menu: this one, together.</summary>
     public async Task PrepareAsync(Series show, int episode)
     {
         await VisitAsync();
-        if (InRoom) { await ChangeToAsync(show, episode); return; }
+        if (InRoom) { await ChangeToAsync(show.Title, show.MalId, episode); return; }
         SelectedShow = Shows.FirstOrDefault(s => s.Id == show.Id) ?? SelectedShow;
         Episode = episode;
     }
@@ -337,7 +348,7 @@ public sealed class PartyViewModel : ViewModelBase
                 code = _relay.CodeFor(addresses.FirstOrDefault() ?? IPAddress.Loopback);
                 OtherCode = addresses.Count > 1 ? _relay.CodeFor(addresses[^1]).ToString() : null;
             }
-            await EnterAsync(new PartySession(LineTo(_relay?.CodeFor(IPAddress.Loopback) ?? code), code, MyName, true, MediaFor(show, episode)));
+            await EnterAsync(new PartySession(LineTo(_relay?.CodeFor(IPAddress.Loopback) ?? code), code, MyName, true, MediaFor(show.Title, show.MalId, episode)));
             if (_relay != null) _beacon.Announce(code, _room!.Me.Name, show.Title);
             // Friends see a room only when it can be reached from anywhere, and never a private show.
             else if (_account is { IsSignedIn: true } && !show.IsCensored)
@@ -381,7 +392,12 @@ public sealed class PartyViewModel : ViewModelBase
     {
         if (string.IsNullOrWhiteSpace(MyName)) MyName = "Guest";
         await using var db = await _dbFactory.CreateDbContextAsync();
-        foreach (var (key, value) in new[] { (NameKey, MyName.Trim()), (OnlineKey, IsOnline ? "true" : "false"), (ShareKey, ShareFile ? "true" : "false") })
+        await SaveAsync(db, (NameKey, MyName.Trim()), (OnlineKey, IsOnline ? "true" : "false"), (ShareKey, ShareFile ? "true" : "false"));
+    }
+
+    private static async Task SaveAsync(AppDbContext db, params (string Key, string Value)[] settings)
+    {
+        foreach (var (key, value) in settings)
             if (await db.AppConfigs.FirstOrDefaultAsync(c => c.Key == key) is { } row) row.Value = value;
             else db.AppConfigs.Add(new AppConfig { Key = key, Value = value });
         await db.SaveChangesAsync();
@@ -409,7 +425,7 @@ public sealed class PartyViewModel : ViewModelBase
         {
             var guests = _room?.Members.Where(m => !m.IsHost).ToList() ?? [];
             var ready = guests.Count(m => m.IsReady);
-            return guests.Count == 0 ? "Start" : ready == guests.Count ? "Everyone's ready. Start!" : $"Start ({ready} of {guests.Count} ready)";
+            return StartsIn != null ? "Start now" : guests.Count == 0 ? "Start" : ready == guests.Count ? "Everyone's ready. Start!" : $"Start ({ready} of {guests.Count} ready)";
         }
     }
 
@@ -447,12 +463,12 @@ public sealed class PartyViewModel : ViewModelBase
     public string SayText { get => _sayText; set => this.RaiseAndSetIfChanged(ref _sayText, value); }
 
     public bool HasVideo => Player.Source != null && Player.Problem == null;
-    public bool NeedsVideo => InRoom && _room!.Media != null && !HasVideo && !_looking && !IsCountdown;
+    public bool NeedsVideo => InRoom && _room!.Media != null && !HasVideo && !_looking && !IsCountdown && !IsOver;
     public string NeedsVideoText => Player.Problem ?? (_mediaShown is { } m ? $"You don't have {m.Label}. Get it, or pick a file. It starts here by itself once it's downloaded." : "");
-    public bool ShowVideo => HasVideo && IsWatching && !IsCovered;
+    public bool ShowVideo => HasVideo && IsWatching && !IsOver && !IsCovered && IsHere && !IsAway;
     public bool ShowLobby => HasVideo && IsLobby;
-    public string LobbyTitle => Seats.Count > 1 ? "Popcorn ready?" : "The lights are still on.";
-    public string LobbyText => Seats.Count > 1 ? "Everyone who has the episode is in their seat. The host starts it." : "Send the code to your friends. Their seats fill up below.";
+    public string LobbyTitle => StartsIn != null ? $"Up next: episode {_room?.Media?.Episode}" : Seats.Count > 1 ? "Popcorn ready?" : "The lights are still on.";
+    public string LobbyText => StartsIn != null ? "Time for a refill." : Seats.Count > 1 ? "Everyone who has the episode is in their seat. The host starts it." : "Send the code to your friends. Their seats fill up below.";
 
     /// <summary>A dialog is open. The video is a native surface that would sit on top of it.</summary>
     public bool IsCovered { get => _isCovered; set { if (_isCovered == value) return; _isCovered = value; this.RaisePropertyChanged(nameof(ShowVideo)); } }
@@ -468,7 +484,7 @@ public sealed class PartyViewModel : ViewModelBase
 
     private bool _isCinema;
     /// <summary>Only the video, filling the screen.</summary>
-    public bool IsCinema { get => _isCinema; set { if (_isCinema == value) return; this.RaiseAndSetIfChanged(ref _isCinema, value); this.RaisePropertyChanged(nameof(IsNotCinema)); this.RaisePropertyChanged(nameof(CinemaText)); } }
+    public bool IsCinema { get => _isCinema; set { if (_isCinema == value) return; this.RaiseAndSetIfChanged(ref _isCinema, value); this.RaisePropertyChanged(nameof(IsNotCinema)); this.RaisePropertyChanged(nameof(CinemaText)); this.RaisePropertyChanged(nameof(ShowBar)); } }
     public string CinemaText => IsCinema ? "Leave full screen" : "Full screen";
     public bool IsNotCinema => !IsCinema;
 
@@ -477,11 +493,12 @@ public sealed class PartyViewModel : ViewModelBase
         room.Changed += () => Ui(() => { if (_room == room) Refresh(); });
         room.Said += (m, t) => Ui(() => Add(new PartyLineVm(m.Name, t, m.IsMe, false)));
         room.Noted += t => Ui(() => Add(new PartyLineVm("", t, false, true)));
-        room.Reacted += (m, t) => Ui(() => Seats.FirstOrDefault(s => s.Id == m.Id)?.Shout(t));
+        room.Reacted += (m, t) => Ui(() => OnShout(room, m, t));
         room.Ended += why => Ui(() => _ = OnEndedAsync(room, why));
         try { await room.OpenAsync(); }
         catch { await room.DisposeAsync(); throw; }
-        _room = room;
+        (_room, _wasHost, _shift) = (room, room.IsHost, 0);
+        _shouts.Clear();
         _isPrivate = IsPrivateMode?.Invoke() == true;
         _beacon.StopListening();
         Lines.Clear();
@@ -511,6 +528,7 @@ public sealed class PartyViewModel : ViewModelBase
         (_room, _relay, _mediaShown, OtherCode) = (null, null, null, null);
         Player.Close();
         Seats.Clear();
+        Floating.Clear();
         Refresh();
         if (_announced && _account != null) { _announced = false; _ = _account.ClosePartyAsync(); }
         if (room != null) await room.DisposeAsync();
@@ -520,7 +538,9 @@ public sealed class PartyViewModel : ViewModelBase
     /// <summary>Sentrykun mode was left: a room opened in it goes with it.</summary>
     public void LeavePrivateRoom()
     {
-        if (InRoom && _isPrivate) _ = CloseAsync();
+        if (_room is not { } r || !_isPrivate) return;
+        r.OutlivesHost = false;
+        _ = CloseAsync();
     }
 
     /// <summary>The app is closing: the others hear that we left instead of waiting for us.</summary>
@@ -540,6 +560,8 @@ public sealed class PartyViewModel : ViewModelBase
     private void Add(PartyLineVm line)
     {
         Lines.Add(line);
+        Floating.Add(line);
+        if (Floating.Count > 5) Floating.RemoveAt(0);
         if (Lines.Count > 300) Lines.RemoveAt(0);
     }
 
@@ -557,6 +579,7 @@ public sealed class PartyViewModel : ViewModelBase
                 seat.Name = p.IsMe ? $"{p.Name} (you)" : p.Name;
                 seat.IsHost = p.IsHost;
                 seat.CanKick = r.IsHost && !p.IsMe;
+                seat.CanCrown = seat.CanKick && !r.Code.IsDirect;
                 (seat.Pose, seat.Note) = r.Phase switch
                 {
                     _ when p.IsStalled => (SentryPose.Search, "catching up"),
@@ -566,19 +589,27 @@ public sealed class PartyViewModel : ViewModelBase
                     _ => (SentryPose.Idle, p.HasVideo ? "has it" : "no video yet"),
                 };
             }
-            if (r.Media is { } media && media != _mediaShown) { _mediaShown = media; _ = FindVideoAsync(media); }
+            if (r.Media is { } media && media != _mediaShown)
+            {
+                // The next episode of the same release is off by the same amount; another show isn't.
+                if (media.Title != _mediaShown?.Title) _shift = 0;
+                _mediaShown = media;
+                _ = FindVideoAsync(media);
+            }
+            NoticeChanges(r);
         }
         foreach (var name in new[]
                  {
                      nameof(InRoom), nameof(AtDoor), nameof(IsHost), nameof(CanControl), nameof(IsLobby), nameof(IsCountdown), nameof(IsWatching), nameof(RoomTitle),
                      nameof(InviteText), nameof(IsReady), nameof(ReadyText), nameof(PlayIcon), nameof(BeginText), nameof(AnyoneControls), nameof(HoldText),
+                     nameof(IsOver), nameof(CanEndForAll), nameof(ShiftText), nameof(ShiftHint), nameof(CanShift),
                  }) this.RaisePropertyChanged(name);
         RaisePlayer();
     }
 
     private void RaisePlayer()
     {
-        foreach (var name in new[] { nameof(HasVideo), nameof(ShowVideo), nameof(ShowLobby), nameof(LobbyTitle), nameof(LobbyText), nameof(NeedsVideo), nameof(NeedsVideoText) }) this.RaisePropertyChanged(name);
+        foreach (var name in new[] { nameof(HasVideo), nameof(ShowVideo), nameof(ShowLobby), nameof(LobbyTitle), nameof(LobbyText), nameof(LobbyHint), nameof(StartsByItself), nameof(ShowOver), nameof(ShowMoments), nameof(ShowBar), nameof(NeedsVideo), nameof(NeedsVideoText) }) this.RaisePropertyChanged(name);
     }
 
     // ── The video ──────────────────────────────────────────────────
@@ -615,6 +646,8 @@ public sealed class PartyViewModel : ViewModelBase
         }
         await Player.OpenAsync(source);
         Player.Volume = Volume;
+        Player.Mute = IsMuted;
+        _tracksSeen = default;
         if (_room != null) await _room.ReportAsync(hasVideo: HasVideo);
         RaisePlayer();
     }
@@ -623,13 +656,19 @@ public sealed class PartyViewModel : ViewModelBase
     {
         if (_room is not { } r) return;
         foreach (var s in Seats) s.Calm();
+        while (Floating.Count > 0 && Floating[0].FloatsUntil < DateTime.UtcNow) Floating.RemoveAt(0);
         if (IsCountdown) this.RaisePropertyChanged(nameof(CountdownText));
+        if (StartsIn != null) this.RaisePropertyChanged(nameof(LobbyHint));
 
         var wasStalled = r.Me.IsStalled;
-        var stalled = Player.Follow(r.Correct(Player.Position));
+        var stalled = Player.Follow(r.Correct(Player.Position, CanShift ? Shift : 0));
         if (stalled != wasStalled) _ = r.ReportAsync(stalled: stalled);
 
         var (at, length) = (r.Position, Player.Length);
+        if (length > 0 && Math.Abs(length - r.Me.Length) > 0.5) _ = r.ReportAsync(length: length);
+        if (HasVideo) LoadTracks();
+        // By the room's clock: right after a jump back, the player still stands at its end.
+        if (IsHost && HasVideo && IsWatching && !IsOver && length > 0 && at >= length - (Player.HasEnded ? 2 : 0.2)) _ = FinishAsync(r, length);
         TimeText = length > 0 ? $"{Clock(at)} / {Clock(length)}" : Clock(at);
         if (length > 0) Seek = Math.Clamp(at / length * 1000, 0, 1000);
         if (HasVideo && r.IsPlaying) WatchTracker.Report(_myEntry, r.Media?.Episode ?? 0, at, length);
@@ -665,20 +704,17 @@ public sealed class PartyViewModel : ViewModelBase
 
     private async Task NextEpisodeAsync()
     {
-        if (_room is not { IsHost: true, Media: { } media }) return;
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var show = await db.Series.AsNoTracking().FirstOrDefaultAsync(s => media.MalId > 0 ? s.MalId == media.MalId : s.Title == media.Title);
-        if (show != null) await ChangeToAsync(show, media.Episode + 1);
+        if (_room is { IsHost: true, Media: { } media }) await ChangeToAsync(media.Title, media.MalId, media.Episode + 1);
     }
 
-    private async Task ChangeToAsync(Series show, int episode)
+    private async Task ChangeToAsync(string title, int malId, int episode, double? startsIn = null)
     {
         if (_room is not { IsHost: true } r) return;
-        _myFile = await FindAsync(show.MalId, show.Title, episode);
+        _myFile = await FindAsync(malId, title, episode);
         if (_relay != null) _relay.SharedFile = ShareFile ? _myFile : null;
         Player.Close();
-        await r.ReportAsync(hasVideo: false);
-        await r.ChangeMediaAsync(MediaFor(show, episode) with { Shared = _relay is { SharedFile: not null } });
+        await r.ReportAsync(hasVideo: false, length: 0);
+        await r.ChangeMediaAsync(MediaFor(title, malId, episode) with { Shared = _relay is { SharedFile: not null } }, startsIn);
     }
 
     private async Task SendAsync()
