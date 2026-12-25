@@ -86,42 +86,83 @@
                         <controls:SentryState IsVisible="{Binding NoVideos}" Pose="Sleep" Title="No videos yet"
                                               Text="Episodes downloaded in this mode are encrypted and land here by themselves. For videos you already have, add their folder or drop them here."/>
                         <controls:SentryState IsVisible="{Binding NoVideoMatch}" Pose="Search" Scale="2" Title="Nothing matches" Text="Try fewer words, or show finished ones too."/>
-                        <ItemsControl ItemsSource="{Binding Videos}">
+                        <ItemsControl ItemsSource="{Binding VideoGroups}">
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:VaultItemVm">
-                                    <Border Classes="row" Margin="0,0,0,8">
-                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-                                            <Button Classes="poster" Cursor="Hand" ToolTip.Tip="{Binding PlayText}" AutomationProperties.Name="{Binding PlayText}"
-                                                    Command="{Binding Owner.PlayCommand}" CommandParameter="{Binding}">
-                                                <Border Width="160" Height="90" CornerRadius="3" ClipToBounds="True" Background="{DynamicResource SurfaceBackgroundBrush}">
-                                                    <Panel>
-                                                        <PathIcon Data="{DynamicResource PlayRegular}" Width="22" Height="22" Opacity="0.35"
-                                                                  IsVisible="{Binding ThumbUrl, Converter={x:Static ObjectConverters.IsNull}}"/>
-                                                        <controls:AsyncImage DecodeWidth="320" Url="{Binding ThumbUrl}" Stretch="UniformToFill"/>
-                                                    </Panel>
-                                                </Border>
-                                            </Button>
-                                            <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}"/>
+                                <DataTemplate x:DataType="vm:VaultVideoGroupVm">
+                                    <StackPanel Spacing="10" Margin="0,4,0,14">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding HasHeader}">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Text="{Binding Name}" Classes="h2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/>
                                                 <TextBlock Classes="hint" Text="{Binding Details}"/>
-                                                <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" IsVisible="{Binding IsStarted}" Height="5" MinHeight="5" MinWidth="0" MaxWidth="260" HorizontalAlignment="Stretch"/>
                                             </StackPanel>
-                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                <Button Classes="accent small" Content="{Binding PlayText}" Command="{Binding Owner.PlayCommand}" CommandParameter="{Binding}"/>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <Button Classes="accent small" Content="{Binding NextText}" IsVisible="{Binding IsShow}" Command="{Binding Owner.PlayGroupCommand}" CommandParameter="{Binding}"/>
                                                 <Button Classes="ghost small" Content="More">
                                                     <Button.Flyout>
                                                         <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                                            <MenuItem Header="{Binding MarkText}" Command="{Binding Owner.MarkVideoCommand}" CommandParameter="{Binding}"/>
-                                                            <MenuItem Header="Rename" Command="{Binding Owner.RenameVideoCommand}" CommandParameter="{Binding}"/>
-                                                            <MenuItem Header="Save a copy outside the vault" Command="{Binding Owner.ExportVideoCommand}" CommandParameter="{Binding}"/>
+                                                            <MenuItem Header="Mark all as watched" Command="{Binding Owner.MarkVideosCommand}" CommandParameter="{Binding}"/>
+                                                            <MenuItem Header="Save copies outside the vault" Command="{Binding Owner.ExportVideosCommand}" CommandParameter="{Binding}"/>
                                                             <Separator/>
-                                                            <MenuItem Header="Delete" Command="{Binding Owner.DeleteCommand}" CommandParameter="{Binding}"/>
+                                                            <MenuItem Header="Delete what I've finished" IsVisible="{Binding HasFinished}" Command="{Binding Owner.DeleteFinishedVideosCommand}" CommandParameter="{Binding}"/>
+                                                            <MenuItem Header="Delete all of these" Command="{Binding Owner.DeleteVideosCommand}" CommandParameter="{Binding}"/>
                                                         </MenuFlyout>
                                                     </Button.Flyout>
                                                 </Button>
                                             </StackPanel>
                                         </Grid>
-                                    </Border>
+
+                                        <ItemsControl ItemsSource="{Binding Shown}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><WrapPanel ItemSpacing="14" LineSpacing="14"/></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:VaultItemVm">
+                                                    <Border Classes="tile" Width="244" ClipToBounds="False">
+                                                        <StackPanel>
+                                                            <!-- The picture plays it -->
+                                                            <Button Classes="poster" Cursor="Hand" ToolTip.Tip="{Binding Title}" AutomationProperties.Name="{Binding Title}"
+                                                                    Command="{Binding Owner.PlayCommand}" CommandParameter="{Binding}">
+                                                                <Border Height="135" Background="{DynamicResource SurfaceBackgroundBrush}" ClipToBounds="True" CornerRadius="2,2,0,0">
+                                                                    <Panel>
+                                                                        <PathIcon Data="{DynamicResource PlayRegular}" Width="26" Height="26" Opacity="0.35"
+                                                                                  IsVisible="{Binding ThumbUrl, Converter={x:Static ObjectConverters.IsNull}}"/>
+                                                                        <controls:AsyncImage DecodeWidth="480" Url="{Binding ThumbUrl}" Stretch="UniformToFill"/>
+                                                                        <Border Classes="count" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="7" IsVisible="{Binding IsFinished}">
+                                                                            <TextBlock Text="Watched"/>
+                                                                        </Border>
+                                                                        <Border Classes="count" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="7" IsVisible="{Binding HasLength}">
+                                                                            <TextBlock Text="{Binding Length}"/>
+                                                                        </Border>
+                                                                    </Panel>
+                                                                </Border>
+                                                            </Button>
+                                                            <ProgressBar Classes="edge" Minimum="0" Maximum="100" Value="{Binding Percent}" MinWidth="0" IsVisible="{Binding IsStarted}"/>
+                                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="10,8,8,9">
+                                                                <StackPanel Spacing="3" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding ShownTitle}" FontWeight="Bold" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}"/>
+                                                                    <TextBlock Classes="hint" FontSize="11.5" Text="{Binding Details}"/>
+                                                                </StackPanel>
+                                                                <Button Grid.Column="1" Classes="ghost small" Content="More" VerticalAlignment="Bottom">
+                                                                    <Button.Flyout>
+                                                                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                                            <MenuItem Header="{Binding PlayText}" Command="{Binding Owner.PlayCommand}" CommandParameter="{Binding}"/>
+                                                                            <MenuItem Header="{Binding MarkText}" Command="{Binding Owner.MarkVideoCommand}" CommandParameter="{Binding}"/>
+                                                                            <MenuItem Header="Rename" Command="{Binding Owner.RenameVideoCommand}" CommandParameter="{Binding}"/>
+                                                                            <MenuItem Header="Save a copy outside the vault" Command="{Binding Owner.ExportVideoCommand}" CommandParameter="{Binding}"/>
+                                                                            <Separator/>
+                                                                            <MenuItem Header="Delete" Command="{Binding Owner.DeleteCommand}" CommandParameter="{Binding}"/>
+                                                                        </MenuFlyout>
+                                                                    </Button.Flyout>
+                                                                </Button>
+                                                            </Grid>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <Button Classes="ghost small" Content="{Binding MoreText}" IsVisible="{Binding HasMore}" HorizontalAlignment="Left"
+                                                Command="{Binding Owner.ToggleVideosCommand}" CommandParameter="{Binding}"/>
+                                    </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>

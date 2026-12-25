@@ -17,7 +17,7 @@ Delete it, and the pointer to it in `.claude/CLAUDE.md`, once the lists below ar
 
 | | |
 |---|---|
-| Work branch | Merged into `main` (`39c43eb`). `claude/vault-chapters-cleanup` came after it: see the progress log |
+| Work branch | Merged into `main` (`39c43eb`). `claude/vault-chapters-cleanup` came after it and is merged too: see the progress log |
 | `main` | Has the one-app work. The developer's everyday app is built from it |
 | `preview` branch | Not used any more |
 | Last public release | v1.0.6 (2026-10-06). Everything from 2026-10-10 on is unreleased, not only this branch |

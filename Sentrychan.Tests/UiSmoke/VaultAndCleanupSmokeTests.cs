@@ -113,6 +113,69 @@ public sealed class VaultAndCleanupSmokeTests : IDisposable
         Assert.False(vm.NeedsKeyBackup);
     }
 
+    /// <summary>A real picture, so the page is drawn as it will be seen.</summary>
+    private static byte[] Picture(int n)
+    {
+        using var map = new SkiaSharp.SKBitmap(480, 270);
+        using (var canvas = new SkiaSharp.SKCanvas(map))
+        {
+            canvas.Clear(SkiaSharp.SKColor.FromHsv(n * 47 % 360, 55, 75));
+            using var paint = new SkiaSharp.SKPaint { Color = SkiaSharp.SKColor.FromHsv(n * 47 % 360, 60, 45) };
+            canvas.DrawCircle(120 + n * 31 % 240, 190, 110, paint);
+        }
+        return map.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 80).ToArray();
+    }
+
+    [AvaloniaFact]
+    public async Task Videos_are_grouped_by_show_and_unopened_clips_are_never_finished()
+    {
+        var vault = new VaultService(_factory, NullLogger<VaultService>.Instance);
+        var n = 0;
+        async Task<string> Add(string name, double length, double at)
+        {
+            var path = Path.Combine(_root, name + ".mkv");
+            await File.WriteAllBytesAsync(path, new byte[4000 + n]);
+            var id = (await vault.AddFileAsync(path, name, VaultKind.Video)).Id;
+            await vault.SaveThumbnailAsync(id, Picture(n++), length);
+            if (at > 0) await vault.SavePositionAsync(id, at, length);
+            return id;
+        }
+        await Add("[Group] Night Shift - 10 (1080p) [ABCD1234]", 1420, 0);
+        await Add("[Group] Night Shift - 02 (1080p) [ABCD1234]", 1420, 600);
+        await Add("[Group] Night Shift - 01 (1080p) [ABCD1234]", 1420, 1415);
+        await Add("[Group] Lone Episode - 05 (1080p)", 1420, 0);
+        var clip = await Add("Tiny clip", 12, 0); // its length is known from making its still
+        await Add("Seen clip", 12, 11.5);
+        await Add("A holiday film with quite a long name that will not fit on a single line of its card", 5400, 0);
+
+        Sentrychan.UI.Controls.AsyncImage.VaultReader = id => vault.ReadImageAsync(id);
+        var asked = "";
+        var vm = new VaultViewModel((_, _) => { }, vault) { Confirm = (q, t, _) => { asked = q + t; return Task.FromResult(true); } };
+        await vm.LoadAsync();
+        vm.SortBy = VaultViewModel.SortName;
+
+        Assert.Equal(["Night Shift", "Other videos"], vm.VideoGroups.Select(g => g.Name));
+        var show = vm.VideoGroups[0];
+        Assert.Equal(["Episode 1", "Episode 2", "Episode 10"], show.Videos.Select(v => v.ShownTitle));
+        Assert.Equal("Go on with 2", show.NextText);
+        Assert.Equal("Go on with Night Shift, episode 2", vm.ContinueText);
+        Assert.Contains(vm.VideoGroups[1].Videos, v => v.ShownTitle == "Lone Episode, episode 5");
+
+        foreach (var width in new[] { 1200, 760 })
+        {
+            var window = new Window { Width = width, Height = 900, Content = new VaultView { DataContext = vm } };
+            window.Show();
+            for (var i = 0; i < 25; i++) { await Task.Delay(30); Dispatcher.UIThread.RunJobs(); }
+            Capture(window, $"vault-videos-{width}");
+            window.Close();
+        }
+
+        await vm.DeleteFinishedCommand.Execute();
+        Assert.Contains("2 videos", asked); // episode 1 and the clip seen to its end
+        Assert.NotNull(vault.Get(clip));
+        Assert.Equal(5, vm.Videos.Count);
+    }
+
     /// <summary>Ten seconds of raw video: black to begin with, then orange.</summary>
     private static byte[] Clip()
     {

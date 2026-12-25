@@ -83,7 +83,7 @@ public sealed partial class VaultViewModel
         _lastVideo = _allVideos.Where(v => v.IsStarted && v.Entry.OpenedAt != null).MaxBy(v => v.Entry.OpenedAt);
         _lastAlbum = _allGroups.SelectMany(g => g.Albums).Where(a => a.IsStarted && a.OpenedAt != null).MaxBy(a => a.OpenedAt);
         if (_lastVideo?.Entry.OpenedAt >= _lastAlbum?.OpenedAt) _lastAlbum = null; else if (_lastAlbum != null) _lastVideo = null;
-        ContinueText = _lastVideo != null ? $"Go on with {_lastVideo.Title}"
+        ContinueText = _lastVideo != null ? $"Go on with {(_lastVideo.Show is { } show ? $"{show}, episode {_lastVideo.Episode}" : _lastVideo.Title)}"
             : _lastAlbum != null ? $"Go on with {_lastAlbum.Group}, {_lastAlbum.ShownTitle}" : null;
 
         var videos = _allVideos.Where(v => v.IsFinished).ToList();

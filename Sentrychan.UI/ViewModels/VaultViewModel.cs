@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ReactiveUI;
 using Sentrychan.Core.Data;
 using Sentrychan.Core.Interfaces;
+using Sentrychan.Core.Library;
 using Sentrychan.Core.MangaLibrary;
 using Sentrychan.Core.Models;
 using Sentrychan.Core.Services;
@@ -38,10 +39,38 @@ public sealed class VaultItemVm : ViewModelBase
     public void StillMade()
     {
         ThumbUrl = Controls.AsyncImage.VaultScheme + VaultService.ThumbnailPrefix + Entry.Id + ".jpg";
-        this.RaisePropertyChanged(nameof(Details)); // the length is known now too
+        this.RaisePropertyChanged(nameof(Length)); // known now too
+        this.RaisePropertyChanged(nameof(HasLength));
     }
 
-    public bool IsFinished => Entry.DurationSeconds > 0 && Entry.PositionSeconds >= Entry.DurationSeconds - 30;
+    private ReleaseName? _name;
+    private ReleaseName Name => _name ??= ReleaseNameParser.Parse(Entry.Title);
+
+    /// <summary>The show it's an episode of, going by its name; null for a video of its own.</summary>
+    public string? Show => Name is { Episode: not null, IsExtra: false, Title: { } title } && title.Trim() is { Length: > 0 } show ? show : null;
+    public int Season => Name.Season ?? 1;
+    public int Episode => Name.Episode ?? 0;
+
+    /// <summary>Set when it's listed under its show, where saying the show's name again is noise.</summary>
+    public bool IsUnderShow { get; set; }
+    public string ShownTitle => IsUnderShow ? (Name.Season is { } s ? $"Season {s}, episode {Episode}" : $"Episode {Episode}")
+        : Show is { } show ? $"{show}, episode {Episode}" : Entry.Title;
+
+    // One second is what "mark as watched" notes for a video whose length nobody has read yet.
+    public bool HasLength => Entry.DurationSeconds > 1;
+    public string Length
+    {
+        get
+        {
+            var t = TimeSpan.FromSeconds(Entry.DurationSeconds);
+            return t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:D2}:{t.Seconds:D2}" : $"{t.Minutes}:{t.Seconds:D2}";
+        }
+    }
+
+    // A clip can be shorter than the half minute of credits a film may be left at: a tenth, then.
+    // One that was never opened is never finished, whatever its length ("delete what I've finished").
+    public bool IsFinished => Entry.PositionSeconds > 0 && Entry.DurationSeconds > 0
+                              && Entry.PositionSeconds >= Math.Max(Entry.DurationSeconds * 0.9, Entry.DurationSeconds - 30);
     public bool IsStarted => Entry.PositionSeconds > 0 && !IsFinished;
     public double Percent => Entry.DurationSeconds > 0 ? Math.Clamp(Entry.PositionSeconds / Entry.DurationSeconds * 100, 0, 100) : 0;
     public string MarkText => IsFinished ? "Mark as not watched" : "Mark as watched";
@@ -51,12 +80,8 @@ public sealed class VaultItemVm : ViewModelBase
     {
         get
         {
-            var parts = new List<string> { VaultService.FormatSize(Entry.Size), Entry.AddedAt.ToLocalTime().ToString("d MMM yyyy") };
-            if (Entry.DurationSeconds > 0 && Entry.PositionSeconds > 0)
-                parts.Add(IsFinished
-                    ? "watched"
-                    : $"{Entry.PositionSeconds / Entry.DurationSeconds:P0} watched");
-            return string.Join("  ·  ", parts);
+            var left = TimeSpan.FromSeconds(Entry.DurationSeconds - Entry.PositionSeconds);
+            return VaultService.FormatSize(Entry.Size) + (IsStarted ? $"  ·  {Math.Max(1, (int)Math.Round(left.TotalMinutes))} min left" : "");
         }
     }
 }
@@ -477,9 +502,7 @@ public sealed partial class VaultViewModel : ViewModelBase
         var words = (Filter ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
         bool Match(string s) => words.All(w => s.Contains(w, StringComparison.OrdinalIgnoreCase));
 
-        Videos.Clear();
-        foreach (var v in Sorted(_allVideos.Where(v => Match(v.Title) && !(UnfinishedOnly && v.IsFinished)),
-                     v => v.Title, v => v.Entry.AddedAt, v => v.Entry.OpenedAt, v => v.Entry.Size)) Videos.Add(v);
+        ShowVideos(_allVideos.Where(v => Match(v.Title) && !(UnfinishedOnly && v.IsFinished)).ToList());
 
         Groups.Clear();
         foreach (var g in Sorted(_allGroups, g => g.Name, g => g.Albums.Max(a => a.AddedAt), g => g.Albums.Max(a => a.OpenedAt), g => g.Albums.Sum(a => a.Size)))
@@ -509,8 +532,8 @@ public sealed partial class VaultViewModel : ViewModelBase
 
     private async Task PlayAsync(VaultItemVm item)
     {
-        // The list as shown is the playlist, so "next" continues through it.
-        var ordered = Videos.ToList();
+        // The section it's in is the playlist, so "next" is the show's next episode.
+        var ordered = (VideoGroups.FirstOrDefault(g => g.Videos.Contains(item))?.Videos ?? [item]).ToList();
         var playlist = ordered.Select(v => new PlaybackItem(v.Title, VaultId: v.Entry.Id)).ToList();
         await PlayerLauncher.PlayAsync(playlist, ordered.IndexOf(item));
     }
