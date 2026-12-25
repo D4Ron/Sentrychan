@@ -203,8 +203,152 @@ public class PartyTests
         mioLine.Flip(true);
         Assert.Equal(PartyPhase.Watching, mio.Phase == PartyPhase.Countdown ? PartyPhase.Watching : mio.Phase);
         Assert.Equal(host.Position, mio.Position, 1);
+        host.OutlivesHost = false;
         await host.DisposeAsync();
         Assert.Equal(PartyPhase.Closed, mio.Phase);
+    }
+
+    [Fact]
+    public async Task The_host_can_leave_and_the_party_goes_on_where_it_was()
+    {
+        var (host, _) = await Join("Ron", true);
+        var (mio, _) = await Join("Mio");
+        var (yui, _) = await Join("Yui");
+        await yui.ReportAsync(hasVideo: true);
+        await host.StartAsync();
+        _clock.Go(PartySession.CountdownSeconds + 60);
+        var at = host.Position;
+        await host.DisposeAsync();
+
+        Assert.True(yui.IsHost); // she has the episode, Mio doesn't
+        Assert.False(mio.IsHost);
+        Assert.Equal("Yui", mio.HostName);
+        Assert.Equal(2, mio.Members.Count);
+        _clock.Go(60); // well past the point where a silent host would have ended it
+        Assert.Equal(PartyPhase.Watching, mio.Phase);
+        Assert.InRange(mio.Position, at + 59, at + 61);
+        await yui.PauseAsync();
+        Assert.False(mio.IsPlaying);
+        var (late, _) = await Join("Kai");
+        Assert.Equal("Yui", late.HostName);
+    }
+
+    [Fact]
+    public async Task Only_the_host_hands_the_room_over()
+    {
+        var (host, _) = await Join("Ron", true);
+        var (mio, _) = await Join("Mio");
+        await mio.HandOverAsync(mio.Me.Id);
+        Assert.True(host.IsHost);
+        await host.HandOverAsync("nobody");
+        Assert.True(host.IsHost);
+        await host.HandOverAsync(mio.Me.Id);
+        Assert.False(host.IsHost);
+        Assert.True(mio.IsHost);
+        Assert.False(host.CanControl);
+    }
+
+    [Fact]
+    public async Task After_an_episode_the_next_one_starts_by_itself_once_everyone_has_it()
+    {
+        var (host, _) = await Join("Ron", true);
+        var (mio, _) = await Join("Mio");
+        await mio.ReportAsync(hasVideo: true);
+        await host.ReportAsync(hasVideo: true);
+        await host.StartAsync();
+        _clock.Go(PartySession.CountdownSeconds + 1400);
+        await host.FinishAsync(1400);
+        Assert.True(mio.IsOver);
+        _clock.Go(30);
+        Assert.Equal(1400, mio.Position, 0);
+
+        await host.ChangeMediaAsync(Show with { Episode = 4 }, startsIn: 30);
+        Assert.Equal(PartyPhase.Lobby, mio.Phase);
+        Assert.False(mio.IsOver);
+        Assert.Equal(30, mio.StartsIn!.Value, 0);
+        _clock.Go(40);
+        host.Correct(0);
+        Assert.Equal(PartyPhase.Lobby, host.Phase); // Mio is still getting it
+        await mio.ReportAsync(hasVideo: true);
+        host.Correct(0);
+        Assert.Equal(PartyPhase.Countdown, host.Phase);
+        Assert.Equal(PartyPhase.Countdown, mio.Phase);
+    }
+
+    [Fact]
+    public async Task The_break_can_be_stopped_and_doesnt_wait_for_ever()
+    {
+        var (host, _) = await Join("Ron", true);
+        await Join("Mio"); // never gets it
+        await host.ReportAsync(hasVideo: true);
+        await host.ChangeMediaAsync(Show with { Episode = 4 }, startsIn: 30);
+        await host.HoldStartAsync();
+        Assert.Null(host.StartsIn);
+        _clock.Go(300);
+        host.Correct(0);
+        Assert.Equal(PartyPhase.Lobby, host.Phase);
+        await host.ChangeMediaAsync(Show with { Episode = 5 }, startsIn: 30);
+        _clock.Go(160);
+        host.Correct(0);
+        Assert.NotEqual(PartyPhase.Lobby, host.Phase);
+    }
+
+    [Fact]
+    public async Task Once_more_after_the_end()
+    {
+        var (host, _) = await Join("Ron", true);
+        var (mio, _) = await Join("Mio");
+        await host.StartAsync();
+        _clock.Go(PartySession.CountdownSeconds + 100);
+        await host.FinishAsync(100);
+        await host.SeekAsync(80); // that part again
+        Assert.False(mio.IsOver);
+        Assert.True(mio.IsPlaying);
+        Assert.Equal(80, mio.Position, 0);
+        await host.FinishAsync(100);
+        await host.PlayAsync();
+        Assert.Equal(0, mio.Position, 0);
+        Assert.True(mio.IsPlaying);
+    }
+
+    [Fact]
+    public async Task A_copy_with_a_longer_opening_card_is_shifted()
+    {
+        var (host, _) = await Join("Ron", true);
+        var (mio, _) = await Join("Mio");
+        await host.StartAsync();
+        _clock.Go(PartySession.CountdownSeconds + 60);
+        var room = mio.Position;
+        Assert.Equal(new PartyCorrection(true, null, 1), mio.Correct(room + 12, 12));
+        Assert.Equal(room + 12, mio.Correct(room, 12).SeekTo!.Value, 1);
+        await host.SeekAsync(3);
+        Assert.False(mio.Correct(0, -10).Play); // this copy has no such card: it waits for the room
+        _clock.Go(9);
+        Assert.True(mio.Correct(2, -10).Play);
+    }
+
+    [Fact]
+    public async Task The_room_says_who_used_the_remote_when_anyone_may()
+    {
+        var (host, _) = await Join("Ron", true);
+        var (mio, _) = await Join("Mio");
+        var notes = new List<string>();
+        mio.Noted += notes.Add;
+        await host.StartAsync();
+        _clock.Go(PartySession.CountdownSeconds + 65);
+        await host.PauseAsync();
+        Assert.Empty(notes);
+        await host.SetAnyoneControlsAsync(true);
+        await mio.SeekAsync(725);
+        Assert.Equal("Mio went to 12:05", Assert.Single(notes));
+    }
+
+    [Fact]
+    public void The_loudest_spots_come_first_and_one_shout_isnt_one()
+    {
+        (double, string)[] shouts = [(10, "a"), (700, "!?"), (703, "!?"), (704, "b"), (60, "c"), (66, "c"), (708, "!?"), (1200, "d")];
+        Assert.Equal([new PartyMoment(60, 2, "c"), new PartyMoment(700, 4, "!?")], PartyMoments.Loudest(shouts));
+        Assert.Empty(PartyMoments.Loudest([]));
     }
 
     [Fact]

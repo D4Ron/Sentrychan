@@ -1,0 +1,72 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Sentrychan.UI.ViewModels"
+             xmlns:controls="using:Sentrychan.UI.Controls"
+             x:Class="Sentrychan.UI.Controls.PartyOverlay" x:DataType="vm:PartyViewModel"
+             x:Name="Over" Background="Transparent" Focusable="True">
+    <UserControl.Styles>
+        <!-- A shout: slams in, hangs, is gone. In steps, like everything she does. -->
+        <Style Selector="Border.shout">
+            <Setter Property="Background" Value="{DynamicResource BubbleBrush}"/><Setter Property="BorderBrush" Value="#0A0812"/><Setter Property="BorderThickness" Value="3"/>
+            <Setter Property="CornerRadius" Value="4"/><Setter Property="Padding" Value="14,4,14,6"/><Setter Property="BoxShadow" Value="5 5 0 0 #0A0812"/>
+            <Style.Animations>
+                <Animation Duration="0:0:2.6" FillMode="Forward">
+                    <KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleX" Value="1.9"/><Setter Property="ScaleTransform.ScaleY" Value="1.9"/><Setter Property="Opacity" Value="0"/></KeyFrame>
+                    <KeyFrame Cue="5%"><Setter Property="ScaleTransform.ScaleX" Value="0.94"/><Setter Property="ScaleTransform.ScaleY" Value="0.94"/><Setter Property="Opacity" Value="1"/></KeyFrame>
+                    <KeyFrame Cue="9%"><Setter Property="ScaleTransform.ScaleX" Value="1"/><Setter Property="ScaleTransform.ScaleY" Value="1"/></KeyFrame>
+                    <KeyFrame Cue="85%"><Setter Property="Opacity" Value="1"/></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleX" Value="1"/><Setter Property="ScaleTransform.ScaleY" Value="1"/><Setter Property="Opacity" Value="0"/></KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+        <Style Selector="Button.sfx">
+            <Setter Property="FontFamily" Value="{StaticResource DisplayFont}"/><Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="10,5"/><Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+        </Style>
+    </UserControl.Styles>
+    <Panel Background="Transparent">
+        <Canvas x:Name="Shouts" IsHitTestVisible="False"/>
+
+        <Border Classes="bubble" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,18,0,0" Padding="16,7" IsHitTestVisible="False"
+                IsVisible="{Binding HoldText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <TextBlock Text="{Binding HoldText}" FontWeight="ExtraBold" Foreground="{DynamicResource BubbleTextBrush}"/>
+        </Border>
+
+        <!-- What the others say, where the full screen hides the chat -->
+        <ItemsControl x:Name="Talk" ItemsSource="{Binding Floating}" IsVisible="{Binding IsCinema}" IsHitTestVisible="False"
+                      HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="22,0,0,132" MaxWidth="440">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PartyLineVm">
+                    <Border Background="#D9080610" CornerRadius="4" Padding="11,5,12,6" Margin="0,3" HorizontalAlignment="Left">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{Binding Who}" FontWeight="ExtraBold" Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding IsChat}"/>
+                            <TextBlock Text="{Binding Text}" Foreground="#FAF8FF" TextWrapping="Wrap" MaxWidth="330"/>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Border x:Name="Bar" VerticalAlignment="Bottom" Background="{DynamicResource SurfaceBackgroundBrush}" BorderBrush="{DynamicResource InkBrush}" BorderThickness="0,2,0,0" Padding="18,10"
+                IsVisible="{Binding IsCinema}">
+            <StackPanel Spacing="9">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                    <TextBox x:Name="SayBox" Text="{Binding SayText}" Watermark="Say something (Enter)" MaxLength="400">
+                        <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SendCommand}"/></TextBox.KeyBindings>
+                    </TextBox>
+                    <Button Grid.Column="1" Classes="accent" Content="Send" Command="{Binding SendCommand}"/>
+                    <ItemsControl Grid.Column="2" ItemsSource="{Binding Reactions}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PartyReaction">
+                                <Button Classes="sfx" Content="{Binding Text}" ToolTip.Tip="{Binding Meaning}"
+                                        Command="{Binding #Over.((vm:PartyViewModel)DataContext).ReactCommand}" CommandParameter="{Binding Text}"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+                <controls:PartyRemote/>
+            </StackPanel>
+        </Border>
+    </Panel>
+</UserControl>

@@ -16,12 +16,15 @@ public sealed class PartyPlayer : IDisposable
     private double _lastAt = -1;
     private DateTime _lastMoved;
     private float _rate = 1;
+    private double _length;
+    private double? _jumpWhenOpen;
 
     public MediaPlayer? Player { get; private set; }
     public string? Source { get; private set; }
     public string? Problem { get; private set; }
-    public double Position => Player is { } p ? Math.Max(0, p.Time / 1000.0) : 0;
-    public double Length => Player is { } p ? Math.Max(0, p.Length / 1000.0) : 0;
+    public double Position => Player is not { } p ? 0 : HasEnded ? Length : Math.Max(0, p.Time / 1000.0);
+    /// <summary>In seconds, 0 while unknown. Kept once known: VLC forgets it at the end of the file.</summary>
+    public double Length => Player is { Length: > 0 } p && Source != null ? _length = p.Length / 1000.0 : _length;
     public bool HasEnded => Player?.State == VLCState.Ended;
 
     /// <summary>The player exists now, or something about it changed.</summary>
@@ -69,8 +72,18 @@ public sealed class PartyPlayer : IDisposable
     /// <summary>Follows the room. Returns whether the player has run dry.</summary>
     public bool Follow(PartyCorrection c)
     {
-        if (Player == null || Source == null || Problem != null || HasEnded) return false;
-        if (c.SeekTo is { } to && (Length <= 0 || to < Length)) Player.Time = (long)(to * 1000);
+        if (Player == null || Source == null || Problem != null) return false;
+        if (HasEnded)
+        {
+            // VLC is done with the file at its end; to go back it has to be opened again.
+            if (_media == null || c.SeekTo is not { } back || back > Length - 2) return false;
+            _jumpWhenOpen = back;
+            Player.Stop();
+            Player.Play(_media);
+            return false;
+        }
+        if (_jumpWhenOpen is { } spot && Player.IsSeekable) { _jumpWhenOpen = null; Jump(spot); }
+        if (c.SeekTo is { } to) Jump(to);
         if (c.Rate != _rate) Player.SetRate(_rate = c.Rate);
         if (c.Play && !Player.IsPlaying) Player.Play();
         else if (!c.Play && Player.IsPlaying) Player.SetPause(true);
@@ -80,12 +93,19 @@ public sealed class PartyPlayer : IDisposable
         return c.Play && DateTime.UtcNow - _lastMoved > TimeSpan.FromSeconds(1.8);
     }
 
+    /// <summary>To a place in this copy, in seconds.</summary>
+    public void Jump(double to)
+    {
+        if (Player != null && to >= 0 && (Length <= 0 || to < Length)) Player.Time = (long)(to * 1000);
+    }
+
     public int Volume { set { if (Player != null) Player.Volume = value; } }
+    public bool Mute { set { if (Player != null) Player.Mute = value; } }
 
     public void Close()
     {
         if (Player is { } p && Source != null) try { p.Stop(); } catch (VLCException) { }
-        Source = null;
+        (Source, _length, _jumpWhenOpen) = (null, 0, null);
         _media?.Dispose();
         _media = null;
         if (Player != null && _rate != 1) Player.SetRate(_rate = 1);
