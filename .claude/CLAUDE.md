@@ -8,6 +8,9 @@ session (or a human) continues from it.
 **There is one app.** Phase 0 below made a separate "Preview"; since 2026-12-24 it's merged back (see the
 log). Where the phases or older log entries say *preview*, *stable* or `Flavor`, read them as history.
 
+**Picking up where the last session stopped?** `HANDOFF.md` in the root says what was just done, why, and what to do
+next, in order.
+
 ## Ground rules
 
 - **Branch:** work on a branch of its own (`claude/…`). **Never push to `main`**; the developer merges.
