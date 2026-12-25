@@ -5,22 +5,26 @@
              x:Class="Sentrychan.UI.Views.DownloadHubView" x:DataType="vm:DownloadHubViewModel">
     <UserControl.Resources>
         <DataTemplate x:Key="ReleaseRow" x:DataType="vm:ReleaseResultRowVm">
-            <Border Classes="row" Margin="0,0,0,8" Padding="14,9">
-                <Grid ColumnDefinitions="*,86,120,96,Auto" ColumnSpacing="10">
-                    <StackPanel Spacing="4" VerticalAlignment="Center">
+            <Border Classes="row" Margin="0,0,0,8" Padding="0,0,14,0" ClipToBounds="True">
+                <Grid ColumnDefinitions="62,*,86,120,96,Auto" ColumnSpacing="10">
+                    <Panel Width="62" Height="86" ClipToBounds="True">
+                        <Panel Background="{DynamicResource CardHoverBackgroundBrush}"><controls:Halftone Fill="{DynamicResource HalftoneBrush}"/></Panel>
+                        <controls:AsyncImage Url="{Binding CoverUrl}" DecodeWidth="140" Stretch="UniformToFill"/>
+                    </Panel>
+                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center" Margin="4,8,0,8">
                         <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap"/>
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <Border Classes="chip good" IsVisible="{Binding IsTrusted}"><TextBlock Text="Trusted"/></Border>
                             <Border Classes="chip" IsVisible="{Binding ParsedQuality, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"><TextBlock Text="{Binding ParsedQuality}"/></Border>
                         </StackPanel>
                     </StackPanel>
-                    <TextBlock Grid.Column="1" Classes="pixel" Text="{Binding Size}" VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="2" Classes="hint" Text="{Binding Date}" VerticalAlignment="Center"/>
-                    <StackPanel Grid.Column="3" VerticalAlignment="Center" ToolTip.Tip="How many people share it, and how many are fetching it">
+                    <TextBlock Grid.Column="2" Classes="pixel" Text="{Binding Size}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="3" Classes="hint" Text="{Binding Date}" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="4" VerticalAlignment="Center" ToolTip.Tip="How many people share it, and how many are fetching it">
                         <TextBlock Classes="pixel" Text="{Binding Seeders, StringFormat='{}{0} sharing'}" Foreground="{DynamicResource StatusGreenBrush}"/>
                         <TextBlock Classes="hint" Text="{Binding Leechers, StringFormat='{}{0} fetching'}"/>
                     </StackPanel>
-                    <Button Grid.Column="4" Classes="accent small" Content="Download" Command="{Binding DownloadCommand}" CommandParameter="{Binding}" IsEnabled="{Binding !IsDownloaded}"/>
+                    <Button Grid.Column="5" VerticalAlignment="Center" Classes="accent small" Content="Download" Command="{Binding DownloadCommand}" CommandParameter="{Binding}" IsEnabled="{Binding !IsDownloaded}"/>
                 </Grid>
             </Border>
         </DataTemplate>

@@ -369,7 +369,8 @@ public partial class MainWindowViewModel : ViewModelBase,
             App.Services.GetRequiredService<IDownloadPickerService>(),
             dbContextFactory,
             App.Services.GetRequiredService<IDownloadBackendRouter>(),
-            _themeService
+            _themeService,
+            new Sentrychan.UI.Services.ReleaseCovers(dbContextFactory, App.Services.GetService<ITitleResolverService>(), apiService, App.Services.GetService<IReleaseProviders>())
         );
 
         // Wire up the Files tab — UnmatchedResolverVm is created eagerly here so the

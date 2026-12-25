@@ -5,6 +5,7 @@
     "changes": [
       "News is a new page. It reads several news sites and publishers' own posts instead of one site, with pictures. The same story from different sites is one entry, and stories about something in your library are marked.",
       "News can be searched, sorted by subject and saved for later. You choose the sources, and can add any site with a feed or a Bluesky account.",
+      "Search results and the popular list show the picture of the show each release belongs to.",
       "Seasonal says which season it is, how far in, and what comes before and after. It opens at once from what it knows and fills in the rest, and the list is sorted into new shows, returning ones, films and specials, and shows still running from before.",
       "Air times are in your own time, with the number of the next episode. A date that isn't known yet says so.",
       "Adding a show from Seasonal, Latest or Airing Today first shows you which show it is, and asks where you are in it in plain words: from episode 1, only what comes next, or watched up to an episode. It's saved with all its names, so the feeds recognise it.",

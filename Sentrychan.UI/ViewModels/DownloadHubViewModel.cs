@@ -3,6 +3,7 @@ using Sentrychan.Core.Interfaces;
 using Sentrychan.Core.Models;
 using Microsoft.EntityFrameworkCore;
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Reactive;
@@ -97,6 +98,17 @@ public class DownloadHubViewModel : ViewModelBase
             this.RaisePropertyChanged(name);
     }
 
+    private readonly Sentrychan.UI.Services.ReleaseCovers? _covers;
+    private CancellationTokenSource? _coversCts;
+
+    /// <summary>Pictures for the rows just listed; those for the list before stop being looked for.</summary>
+    private void FindCovers(IEnumerable<ReleaseResultRowVm> rows)
+    {
+        _coversCts?.Cancel();
+        _coversCts = new CancellationTokenSource();
+        if (_covers != null) _ = _covers.FindAsync(rows.ToList(), SecretMode, _coversCts.Token);
+    }
+
     private int _trendingTurn;
     private CancellationTokenSource? _searchCts;
 
@@ -114,8 +126,10 @@ public class DownloadHubViewModel : ViewModelBase
         IDownloadPickerService picker,
         IDbContextFactory<Sentrychan.Core.Data.AppDbContext> dbFactory,
         IDownloadBackendRouter? backendRouter = null,
-        Sentrychan.UI.Services.IThemeService? themeService = null)
+        Sentrychan.UI.Services.IThemeService? themeService = null,
+        Sentrychan.UI.Services.ReleaseCovers? covers = null)
     {
+        _covers = covers;
         _releases = releases;
         _picker = picker;
         _dbFactory = dbFactory;
@@ -137,6 +151,7 @@ public class DownloadHubViewModel : ViewModelBase
             SearchResults.Clear();
             LibraryMatchTitle = string.Empty;
             StatusMessage = string.Empty;
+            FindCovers(TrendingResults.Where(r => r.CoverUrl == null));
         });
 
         FillGapsForMatchCommand = ReactiveCommand.Create(() =>
@@ -171,6 +186,7 @@ public class DownloadHubViewModel : ViewModelBase
         // Everything found for the other mode goes at once, what was typed included; a search still
         // running mustn't bring it back.
         _searchCts?.Cancel();
+        _coversCts?.Cancel();
         IsShowingTrending = true;
         SearchResults.Clear();
         TrendingResults.Clear();
@@ -205,6 +221,7 @@ public class DownloadHubViewModel : ViewModelBase
                 TrendingResults.Clear();
                 foreach (var r in top)
                     TrendingResults.Add(new ReleaseResultRowVm(r, DownloadResultCommand));
+                if (IsShowingTrending) FindCovers(TrendingResults);
             });
         }
         catch
@@ -246,6 +263,7 @@ public class DownloadHubViewModel : ViewModelBase
 
             foreach (var r in sorted)
                 SearchResults.Add(new ReleaseResultRowVm(r, DownloadResultCommand));
+            FindCovers(SearchResults);
 
             StatusMessage = results.Count == 0
                 ? "No release matches that. Fewer words often find more."
