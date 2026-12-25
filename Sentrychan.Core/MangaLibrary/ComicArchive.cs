@@ -26,7 +26,7 @@ public static class ComicArchive
     }
 
     /// <summary>One chapter inside an archive: its folder there ("" for the archive itself) and its pages.</summary>
-    public sealed record Part(string Folder, IReadOnlyList<string> Pages, long Bytes)
+    public sealed record Part(string Folder, IReadOnlyList<string> Pages, IReadOnlyList<long> Sizes)
     {
         public string Name => Folder.TrimEnd('/').Split('/')[^1];
     }
@@ -51,7 +51,7 @@ public static class ComicArchive
         static Part ToPart(string folder, IEnumerable<ZipArchiveEntry> entries)
         {
             var ordered = entries.OrderBy(e => e.FullName, NaturalComparer.Instance).ToList();
-            return new Part(folder, ordered.Select(e => e.FullName).ToList(), ordered.Sum(e => e.Length));
+            return new Part(folder, ordered.Select(e => e.FullName).ToList(), ordered.Select(e => e.Length).ToList());
         }
     }
 

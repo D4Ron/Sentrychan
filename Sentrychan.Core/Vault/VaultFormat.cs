@@ -23,6 +23,10 @@ public static class VaultFormat
     public const int DefaultChunkSize = 1 << 20;
     private static ReadOnlySpan<byte> Magic => "SCV1"u8;
 
+    /// <summary>How long the encrypted file of this much content is.</summary>
+    public static long SizeOnDisk(long length) =>
+        HeaderSize + length + TagSize * ((length + DefaultChunkSize - 1) / DefaultChunkSize);
+
     public static async Task EncryptAsync(
         Stream input, long length, Stream output, byte[] key,
         IProgress<double>? progress = null, CancellationToken ct = default)

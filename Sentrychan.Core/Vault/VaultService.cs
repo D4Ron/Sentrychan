@@ -24,6 +24,7 @@ public sealed class VaultEntry
     public DateTime AddedAt { get; set; }
     public double PositionSeconds { get; set; }
     public double DurationSeconds { get; set; }
+    public DateTime? OpenedAt { get; set; }
 }
 
 /// <summary>
@@ -39,6 +40,8 @@ public sealed class VaultCollectionInfo
 
     /// <summary>Chapter number when known; imported albums sort by title instead.</summary>
     public double? Sort { get; set; }
+    public double? Volume { get; set; }
+    public DateTime? OpenedAt { get; set; }
 
     public int LastPage { get; set; }
     public DateTime AddedAt { get; set; }
@@ -60,7 +63,7 @@ public sealed class VaultCollectionInfo
 /// only for this Windows account on this machine — hence the passphrase-protected key
 /// backup. This guards against someone browsing the PC; it is not forensic-grade security.
 /// </summary>
-public sealed class VaultService
+public sealed partial class VaultService
 {
     /// <summary>The AppConfigs key that pins the vault's location once it has been created.</summary>
     public const string RootConfigKey = "VaultRoot";
@@ -96,6 +99,7 @@ public sealed class VaultService
         public List<VaultEntry> Entries { get; set; } = [];
         public List<string> PrivateDownloads { get; set; } = [];
         public Dictionary<string, VaultCollectionInfo> Collections { get; set; } = new();
+        public DateTime? KeyBackedUpAt { get; set; }
     }
 
     private static System.Collections.Concurrent.ConcurrentDictionary<string, byte> NewPrivateSet(IEnumerable<string> keys) =>
@@ -128,7 +132,7 @@ public sealed class VaultService
     /// <summary>Names a collection (a chapter or an album). Creates or replaces its description.</summary>
     public async Task DescribeCollectionAsync(
         string collection, string title, string? group, double? sort, bool save = true, CancellationToken ct = default,
-        int? expectedPages = null)
+        int? expectedPages = null, double? volume = null)
     {
         await EnsureReadyAsync(ct);
         lock (_indexLock)
@@ -139,6 +143,7 @@ public sealed class VaultService
             info.Group = group;
             info.Sort = sort;
             if (expectedPages != null) info.ExpectedPages = expectedPages;
+            if (volume != null) info.Volume = volume;
         }
         if (save) await SaveIndexAsync(ct);
     }
@@ -150,6 +155,7 @@ public sealed class VaultService
         {
             if (!_index.Collections.TryGetValue(collection, out var info) || info.LastPage == page) return;
             info.LastPage = page;
+            info.OpenedAt = DateTime.UtcNow;
         }
         try { await SaveIndexAsync(); } catch (Exception ex) { _logger.LogDebug(ex, "[Vault] page save failed"); }
     }
@@ -326,18 +332,21 @@ public sealed class VaultService
 
     private async Task SaveIndexAsync(CancellationToken ct = default)
     {
-        byte[] json;
-        lock (_indexLock)
-        {
-            _index.PrivateDownloads = _private.Keys.ToList();
-            json = JsonSerializer.SerializeToUtf8Bytes(_index);
-        }
         var path = Path.Combine(_root, "index");
         var tmp = path + ".tmp";
         await _saveGate.WaitAsync(ct);
         try
         {
             CheckReachable();
+            // Taken once it's this save's turn. Taken before, two saves close together (a page
+            // downloaded while a video plays) could reach the disk in the wrong order, and the
+            // older one, without the newest page, was the one that stayed.
+            byte[] json;
+            lock (_indexLock)
+            {
+                _index.PrivateDownloads = _private.Keys.ToList();
+                json = JsonSerializer.SerializeToUtf8Bytes(_index);
+            }
             await WriteDurablyAsync(tmp, s => s.WriteAsync(VaultFormat.Encrypt(json, Key), ct).AsTask());
             // The index before this save stays as index.bak — the way back if this one is ever damaged.
             if (File.Exists(path)) File.Replace(tmp, path, path + ".bak", ignoreMetadataErrors: true);
@@ -419,8 +428,17 @@ public sealed class VaultService
         var path = BlobPath(id);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var tmp = path + ".tmp";
-        await WriteDurablyAsync(tmp, write);
-        File.Move(tmp, path, overwrite: true);
+        try
+        {
+            await WriteDurablyAsync(tmp, write);
+            File.Move(tmp, path, overwrite: true);
+        }
+        catch
+        {
+            // Stopped, or the drive is full: half a film left behind would keep it full.
+            try { File.Delete(tmp); } catch { /* the drive is gone; the vault check finds it */ }
+            throw;
+        }
     }
 
     // Rewriting the whole encrypted index per page made a 500-page chapter write it 500
@@ -450,24 +468,46 @@ public sealed class VaultService
     public async Task RemoveAsync(string id, CancellationToken ct = default)
     {
         await EnsureReadyAsync(ct);
-        lock (_indexLock) _index.Entries.RemoveAll(e => e.Id == id);
-        try { File.Delete(BlobPath(id)); } catch { /* orphaned blob is unreadable anyway */ }
-        await SaveIndexAsync(ct);
+        await RemoveManyAsync([id], [], ct);
+    }
+
+    /// <summary>
+    /// Removes entries and whole collections, writing the index once. The index goes first: if it
+    /// can't be saved everything is still there, where the files used to be gone while the list
+    /// still named them. A file that can't be deleted now is found by the vault check.
+    /// </summary>
+    public async Task RemoveManyAsync(IReadOnlyCollection<string> ids, IReadOnlyCollection<string> collections, CancellationToken ct = default)
+    {
+        await EnsureReadyAsync(ct);
+        List<VaultEntry> gone;
+        var infos = new Dictionary<string, VaultCollectionInfo>();
+        lock (_indexLock)
+        {
+            var idSet = ids.ToHashSet();
+            var keySet = collections.ToHashSet();
+            gone = _index.Entries.Where(e => idSet.Contains(e.Id) || (e.Collection != null && keySet.Contains(e.Collection))).ToList();
+            var goneSet = gone.ToHashSet();
+            _index.Entries.RemoveAll(goneSet.Contains);
+            foreach (var key in keySet)
+                if (_index.Collections.Remove(key, out var info)) infos[key] = info;
+        }
+        try { await SaveIndexAsync(ct); }
+        catch
+        {
+            lock (_indexLock)
+            {
+                _index.Entries.AddRange(gone);
+                foreach (var (key, info) in infos) _index.Collections.TryAdd(key, info);
+            }
+            throw;
+        }
+        foreach (var e in gone)
+            try { File.Delete(BlobPath(e.Id)); } catch { /* being read: the vault check finds it */ }
     }
 
     public async Task RemoveCollectionAsync(string collection, CancellationToken ct = default)
     {
-        await EnsureReadyAsync(ct);
-        List<VaultEntry> gone;
-        lock (_indexLock)
-        {
-            gone = _index.Entries.Where(e => e.Collection == collection).ToList();
-            _index.Entries.RemoveAll(e => e.Collection == collection);
-            _index.Collections.Remove(collection);
-        }
-        foreach (var e in gone)
-            try { File.Delete(BlobPath(e.Id)); } catch { }
-        await SaveIndexAsync(ct);
+        await RemoveManyAsync([], [collection], ct);
     }
 
     /// <summary>Keys of collections described with this group and title.</summary>
@@ -503,6 +543,7 @@ public sealed class VaultService
         if (e == null) return;
         e.PositionSeconds = position;
         e.DurationSeconds = duration;
+        e.OpenedAt = DateTime.UtcNow;
         try { await SaveIndexAsync(); } catch (Exception ex) { _logger.LogDebug(ex, "[Vault] position save failed"); }
     }
 
@@ -544,7 +585,12 @@ public sealed class VaultService
         salt.CopyTo(payload, 4);
         sealedKey.CopyTo(payload, 4 + salt.Length);
         await File.WriteAllBytesAsync(path, payload, ct);
+        lock (_indexLock) _index.KeyBackedUpAt = DateTime.UtcNow;
+        await SaveIndexAsync(ct);
     }
+
+    /// <summary>When the key was last backed up; null means a Windows reinstall would lose the vault.</summary>
+    public DateTime? KeyBackedUpAt { get { lock (_indexLock) return _index.KeyBackedUpAt; } }
 
     /// <summary>
     /// Restores a key backup. Accepted only if it actually opens this vault's index (or the
@@ -563,20 +609,31 @@ public sealed class VaultService
         }
         catch (CryptographicException) { return false; }
 
-        if (string.IsNullOrEmpty(_root)) _root = await ResolveRootAsync(ct);
-        var indexPath = Path.Combine(_root, "index");
-        Index index = new();
-        if (File.Exists(indexPath))
+        await _gate.WaitAsync(ct);
+        try
         {
-            try { index = JsonSerializer.Deserialize<Index>(VaultFormat.Decrypt(await File.ReadAllBytesAsync(indexPath, ct), key)) ?? new(); }
-            catch (CryptographicException) { return false; }
-        }
+            var root = string.IsNullOrEmpty(_root) ? await ResolveRootAsync(ct) : _root;
+            CheckReachable(root, creating: true);
+            Directory.CreateDirectory(root);
 
-        Directory.CreateDirectory(Path.GetDirectoryName(_keyPath)!);
-        await File.WriteAllBytesAsync(_keyPath, Secrets.SecretStores.Current.Protect(key, KeyEntropy), ct);
-        _key = key;
-        _index = index;
-        _private = NewPrivateSet(index.PrivateDownloads);
+            // Read the way opening does. This only looked for the index file, so with the index
+            // unreadable or missing any backup was accepted, and an empty index saved over the vault.
+            Index index;
+            try { index = await LoadIndexAsync(root, key, ct); }
+            catch (InvalidDataException) { return false; }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(_keyPath)!);
+            // The key being replaced may be the only one for another vault: set it aside.
+            if (File.Exists(_keyPath) && _key?.AsSpan().SequenceEqual(key) != true)
+                File.Copy(_keyPath, $"{_keyPath}.before-{DateTime.Now:yyyyMMdd-HHmmss}", overwrite: true);
+            await File.WriteAllBytesAsync(_keyPath, Secrets.SecretStores.Current.Protect(key, KeyEntropy), ct);
+            index.KeyBackedUpAt ??= DateTime.UtcNow; // it was just read from its backup
+            _root = root;
+            _index = index;
+            _private = NewPrivateSet(index.PrivateDownloads);
+            _key = key;
+        }
+        finally { _gate.Release(); }
         Changed?.Invoke();
         return true;
     }
