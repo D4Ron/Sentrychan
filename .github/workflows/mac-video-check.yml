@@ -20,14 +20,16 @@ jobs:
           mkdir -p out "$HOME/d"; python3 packaging/test/make_video.py "$HOME/test video.y4m"
           system_profiler SPDisplaysDataType > out/display.txt || true
           export SENTRYCHAN_DATA_DIR="$HOME/d"
+          clang -dynamiclib -framework OpenGL packaging/test/software_gl.c -o "$HOME/software_gl.dylib"
           run() { # name, vlc arguments
-            SENTRYCHAN_VLC_LOG="$PWD/out/$1-vlc.log" SENTRYCHAN_VLC_ARGS="$2 --verbose=2" ./publish/Sentrychan.App --play "$HOME/test video.y4m" > "out/$1-console.txt" 2>&1 &
+            DYLD_INSERT_LIBRARIES="$HOME/software_gl.dylib" SENTRYCHAN_VLC_LOG="$PWD/out/$1-vlc.log" SENTRYCHAN_VLC_ARGS="$2 --verbose=2" ./publish/Sentrychan.App --play "$HOME/test video.y4m" > "out/$1-console.txt" 2>&1 &
             sleep 25; screencapture -x "out/$1-a.png"; sleep 3; screencapture -x "out/$1-b.png"
             pkill -9 -f publish/Sentrychan.App; sleep 3
           }
+          run warmup ""
           run default ""
-          run layer "--vout=caopengllayer"
-          run macosx "--vout=macosx"
+          run layer "--vout=caopengllayer,none"
+          run macosx "--vout=macosx,none"
           cp -R "$HOME/d/logs" out/logs || true
       - uses: actions/upload-artifact@v4
         if: always()
