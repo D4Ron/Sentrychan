@@ -227,6 +227,19 @@ checks on Windows, filter support inside the external source pack, and a visual 
 
 _Newest first. Date, phase, what's done, what's next, and anything that needs checking on Windows._
 
+- 2026-12-25 — **Watch party, second round.**
+  - `PartySession`: the host role can move (`Crown`, `HandOverAsync`; leaving hands over unless `OutlivesHost` is off; never in a
+    direct room), an episode ends (`FinishAsync`, `IsOver`), the next one starts by itself (`ChangeMediaAsync(…, startsIn)`: once
+    all have it, two minutes over time at most), a guest's own copy can be shifted (`Correct(at, shift)`), deeds are announced.
+    The messages gained fields, so both sides need this version (no release has had the page yet).
+  - `PartyOverlay` is the `VideoView`'s Content, which LibVLCSharp puts in **a window of its own**: it follows only the VideoView's
+    own `IsVisible` (hence `ShowVideo` asks whether the page is shown and the app isn't in the tray), doesn't inherit the
+    DataContext, and keys pressed there never reach the main window. `PartyRemote` is the same bar under the picture and over it.
+  - VLC can't seek once a file has ended: `PartyPlayer` opens it again and jumps. The end is judged by the room's clock.
+  - Tests: `One_episode_leads_to_the_next` plays two short silent files with the real VLC (skipped where there is none).
+  - **Needs checking in the app:** the layer over a real picture (full screen, second monitor, minimising, tray), subtitles of a
+    real release. **Between two computers:** handing over, lining up two different releases.
+
 - 2026-12-25 — **Downloads, Search, Novels, Seasonal, News, and the website.** 572 tests pass on Windows.
   - **Downloads:** `Core/Cleanup/DownloadRecords` decides which records are over and no longer needed (Quick clean); a deleted
     record that was the only sign of an episode leaves a note, so the feeds don't fetch it again.

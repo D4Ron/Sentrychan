@@ -17,11 +17,11 @@ Delete it, and the pointer to it in `.claude/CLAUDE.md`, once the lists below ar
 
 | | |
 |---|---|
-| Work branch | Merged into `main` (`39c43eb`). `claude/vault-chapters-cleanup` came after it and is merged too. `claude/downloads-search-novels` (downloads, search, novels, seasonal, news, website) is merged as well: see the progress log |
+| Work branch | Merged into `main` (`39c43eb`). `claude/vault-chapters-cleanup` came after it and is merged too. `claude/downloads-search-novels` (downloads, search, novels, seasonal, news, website) and `claude/watch-party-plus` are merged as well: see the progress log |
 | `main` | Has the one-app work. The developer's everyday app is built from it |
 | `preview` branch | Not used any more |
 | Last public release | v1.0.6 (2026-10-06). Everything from 2026-10-10 on is unreleased, not only this branch |
-| Tests | 572 pass, 3 skipped (they need a real keyring or extension server), 0 fail; on Windows |
+| Tests | 582 pass, 3 skipped (they need a real keyring or extension server), 0 fail; on Windows |
 | CI, "Desktop builds" | On `bf84ec6` everything succeeded, the Apple Silicon package included |
 | Windows | Builds, passes its tests, and starts on a copy of a real library (drawn off screen, all four themes). Not yet used day to day, and CI has no Windows job |
 
@@ -102,6 +102,8 @@ Done on Windows, 2026-12-25: the branch, backups of both data folders, build and
 ### To check with a second computer or account
 - [ ] A direct party on one network, with the guest playing the host's file; the Windows firewall prompt
 - [ ] An online party. The account project must allow public realtime channels, or the room won't open
+- [ ] In either: full screen with chat and reactions over the picture, subtitles, the break before the next episode, the host
+      leaving (online: someone else takes over), and two different releases lined up with "Line up my copy"
 - [ ] Friend request, accept, seeing what a friend watches, joining their party with one click
 
 ### To check on a Mac
