@@ -218,7 +218,7 @@ public sealed class QueueRowVm : ViewModelBase
     public bool IsProgressKnown => Item.Status.PagesTotal > 0;
     public double Progress => Item.Status.PagesTotal > 0 ? 100.0 * Item.Status.PagesDone / Item.Status.PagesTotal : 0;
     public string State => Item.IsRunning
-        ? (Item.Status.PagesTotal > 0 ? $"{Item.Status.PagesDone} / {Item.Status.PagesTotal} pages" : "Finding pages…")
+        ? (Item.Status.PagesTotal > 0 ? $"{Item.Status.PagesDone} / {Item.Status.PagesTotal} pages" : Item.Manga.IsNovel ? "Fetching the text…" : "Finding pages…")
         : Item.Status.PagesDone > 0 ? $"Waiting · {Item.Status.PagesDone} pages kept" : "Waiting";
 
     public ReactiveCommand<Unit, Unit> CancelCommand { get; }

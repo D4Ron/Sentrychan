@@ -25,12 +25,13 @@
                     <Button Classes="ghost" Content="Back" Command="{Binding BackCommand}" Margin="0,0,6,6"/>
                     <Button Classes="accent" Content="{Binding ContinueLabel}" Command="{Binding ContinueCommand}"
                             IsEnabled="{Binding CanContinue}" Margin="0,0,6,6"/>
-                    <Button Classes="ghost" Content="Download" IsVisible="{Binding !IsNovel}" Margin="0,0,6,6">
+                    <Button Classes="ghost" Content="Download" IsVisible="{Binding CanDownload}" Margin="0,0,6,6">
                         <Button.Flyout>
                             <MenuFlyout>
                                 <MenuItem Header="Next chapter" Command="{Binding DownloadNextCommand}" CommandParameter="1"/>
                                 <MenuItem Header="Next 5 chapters" Command="{Binding DownloadNextCommand}" CommandParameter="5"/>
                                 <MenuItem Header="Next 10 chapters" Command="{Binding DownloadNextCommand}" CommandParameter="10"/>
+                                <MenuItem Header="Next 50 chapters" Command="{Binding DownloadNextCommand}" CommandParameter="50" IsVisible="{Binding IsNovel}"/>
                                 <MenuItem Header="Unread" Command="{Binding DownloadNextCommand}" CommandParameter="unread"/>
                                 <MenuItem Header="All" Command="{Binding DownloadNextCommand}" CommandParameter="all"/>
                             </MenuFlyout>
@@ -116,13 +117,13 @@
                     <Button Classes="ghost" Content="Range" ToolTip.Tip="Fill in everything between the first and last ticked"
                             Command="{Binding SelectRangeCommand}" Margin="0,0,4,0"/>
                     <Button Classes="ghost" Content="Invert" Command="{Binding InvertSelectionCommand}" Margin="0,0,10,0"/>
-                    <Button Classes="ghost" Content="Download" Command="{Binding DownloadSelectedCommand}" IsVisible="{Binding !IsNovel}" Margin="0,0,4,0"/>
+                    <Button Classes="ghost" Content="Download" Command="{Binding DownloadSelectedCommand}" IsVisible="{Binding CanDownload}" Margin="0,0,4,0"/>
                     <Button Classes="ghost" Content="Mark read" Command="{Binding MarkSelectedReadCommand}" Margin="0,0,4,0"/>
                     <Button Classes="ghost" Content="Mark unread" Command="{Binding MarkSelectedUnreadCommand}" Margin="0,0,4,0"/>
                     <Button Classes="ghost" Content="Bookmark" Command="{Binding BookmarkSelectedCommand}" Margin="0,0,4,0"/>
                     <Button Classes="ghost" Content="Unbookmark" Command="{Binding UnbookmarkSelectedCommand}" Margin="0,0,4,0"/>
                     <Button Classes="ghost" Content="Delete downloads" Command="{Binding DeleteSelectedDownloadsCommand}"
-                            IsVisible="{Binding !IsNovel}" Margin="0,0,4,0"/>
+                            IsVisible="{Binding CanDownload}" Margin="0,0,4,0"/>
                     <Button Classes="iconx" ToolTip.Tip="Clear selection" Command="{Binding SelectNoneCommand}"/>
                 </WrapPanel>
             </Grid>

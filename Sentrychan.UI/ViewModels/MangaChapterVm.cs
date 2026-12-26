@@ -36,14 +36,15 @@ public class MangaChapterVm : ViewModelBase
         }
     }
 
-    private bool IsNovel => !CanDownload;
+    /// <summary>Prose: named by its title, read by the percent.</summary>
+    public bool IsNovel { get; }
 
     /// <summary>A number finds that chapter and those it begins; anything else is looked for in the name.</summary>
     public bool Matches(string find) => find.Length == 0
         || Chapter.ChapterNumber.StartsWith(find, StringComparison.OrdinalIgnoreCase)
         || !double.TryParse(find, out _) && Chapter.Title?.Contains(find, StringComparison.CurrentCultureIgnoreCase) == true;
 
-    /// <summary>Novels have no offline-download path yet, so their rows hide the download control.</summary>
+    /// <summary>Whether the row has a download control at all.</summary>
     public bool CanDownload { get; }
 
     private bool _isRead;
@@ -105,7 +106,7 @@ public class MangaChapterVm : ViewModelBase
 
     public bool IsProgressKnown => _status is { PagesTotal: > 0 };
     public double Progress => _status is { PagesTotal: > 0 } s ? 100.0 * s.PagesDone / s.PagesTotal : 0;
-    public string ProgressText => _status is { PagesTotal: > 0 } s ? $"{s.PagesDone} / {s.PagesTotal} pages" : "Finding pages…";
+    public string ProgressText => _status is { PagesTotal: > 0 } s ? $"{s.PagesDone} / {s.PagesTotal} pages" : IsNovel ? "Fetching the text…" : "Finding pages…";
     public string ErrorText => _status?.Error ?? "Download failed.";
 
     private int _pagesSaved, _pagesExpected;
@@ -146,10 +147,12 @@ public class MangaChapterVm : ViewModelBase
         Func<MangaChapterVm, System.Threading.Tasks.Task> onDownload,
         bool canDownload = true,
         Action<MangaChapterVm>? onCancel = null,
-        Func<MangaChapterVm, System.Threading.Tasks.Task>? onRemove = null)
+        Func<MangaChapterVm, System.Threading.Tasks.Task>? onRemove = null,
+        bool isNovel = false)
     {
         Chapter = chapter;
         CanDownload = canDownload;
+        IsNovel = isNovel;
         _isRead = chapter.IsRead;
         _isDownloaded = !string.IsNullOrEmpty(chapter.DownloadedPath);
         MarkReadCommand = ReactiveCommand.CreateFromTask(() => onMarkRead(this));

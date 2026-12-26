@@ -37,6 +37,17 @@
                             IsEnabled="{Binding CanContinue}"/>
                     <Button Classes="ghost" Content="Download all" Command="{Binding DownloadAllCommand}"
                             IsVisible="{Binding !IsNovel}"/>
+                    <Button Classes="ghost" Content="Save for offline">
+                        <Button.IsVisible><MultiBinding Converter="{x:Static BoolConverters.And}"><Binding Path="IsNovel"/><Binding Path="CanDownload"/></MultiBinding></Button.IsVisible>
+                        <Button.Flyout>
+                            <MenuFlyout>
+                                <MenuItem Header="Next 10 chapters" Command="{Binding DownloadNextCommand}" CommandParameter="10"/>
+                                <MenuItem Header="Next 50 chapters" Command="{Binding DownloadNextCommand}" CommandParameter="50"/>
+                                <MenuItem Header="Everything unread" Command="{Binding DownloadNextCommand}" CommandParameter="unread"/>
+                                <MenuItem Header="The whole book" Command="{Binding DownloadNextCommand}" CommandParameter="all"/>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
                     <Button Classes="ghost" Content="Mark all read" Command="{Binding MarkAllReadCommand}"/>
                     <Button Classes="ghost" Content="Refresh" Command="{Binding RefreshCommand}"/>
                 </StackPanel>
@@ -109,7 +120,7 @@
                                         </StackPanel>
                                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6"
                                                     VerticalAlignment="Center">
-                                            <!-- Download state (manga only; novels have no offline path yet).
+                                            <!-- Download state.
                                                  Exactly one of these shows: Download · Queued · progress · Downloaded · Failed. -->
                                             <!-- Fixed width, so Read and Mark read stay put as the state changes. -->
                                             <Panel Width="236" IsVisible="{Binding CanDownload}">

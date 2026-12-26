@@ -29,8 +29,9 @@ public partial class MangaDetailViewModel : ViewModelBase
     public string CoverUrl => Manga.CoverPath;
     public string? Description => Manga.Description;
 
-    /// <summary>Novel (text) title — hides image-only affordances like offline download.</summary>
     public bool IsNovel => Manga.IsNovel;
+    /// <summary>Text is kept in plain files, which adult titles never are.</summary>
+    public bool CanDownload => !(Manga.IsNovel && Manga.IsCensored);
 
     public string StatusLine
     {
@@ -168,7 +169,7 @@ public partial class MangaDetailViewModel : ViewModelBase
 
     private void UpdateDownloadSummary()
     {
-        if (IsNovel) return;
+        if (!CanDownload) return;
         var rows = Chapters.ToList();
         var active = rows.Where(c => c.IsBusy).ToList();
         var done = rows.Count(c => c.IsDownloaded);
@@ -315,7 +316,7 @@ public partial class MangaDetailViewModel : ViewModelBase
             foreach (var c in chapters.OrderByDescending(c => c.ChapterSort ?? double.MinValue))
             {
                 var vm = new MangaChapterVm(c, MarkReadAsync, vm => _onRead(vm.Chapter.Id), DownloadChapterAsync,
-                    !Manga.IsNovel, CancelDownload, RemoveDownloadAsync)
+                    CanDownload, CancelDownload, RemoveDownloadAsync, Manga.IsNovel)
                 {
                     IsRead = Sentrychan.Core.MangaLibrary.LibraryQuery.IsRead(Manga, c),
                     IsBookmarked = _bookmarks.Contains(c.Id),
