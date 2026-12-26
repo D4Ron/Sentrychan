@@ -54,6 +54,9 @@ public class PartyPlanner(
     private readonly ConcurrentDictionary<(string Plan, int Episode), (DateTime At, int Tries)> _searched = new();
     private readonly SemaphoreSlim _turn = new(1, 1);
 
+    /// <summary>Whether missing episodes can be got at all: that takes a source that can be searched.</summary>
+    public bool CanFetch => finder.CanSearch;
+
     public IReadOnlyList<PlannedEpisode> EpisodesOf(PartyPlan plan) =>
         _states.GetValueOrDefault(plan.Id) ?? [];
 

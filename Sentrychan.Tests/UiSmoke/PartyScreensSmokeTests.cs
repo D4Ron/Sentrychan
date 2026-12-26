@@ -65,7 +65,34 @@ public sealed class PartyScreensSmokeTests : IDisposable
         public Task<List<string>> FindAllVideoFilesAsync(string seriesTitle, CancellationToken ct = default) => Task.FromResult(new List<string>());
     }
 
-    private async Task<PartyViewModel> Person(string name, bool isPrivate = false, IVideoFileLocator? files = null)
+    /// <summary>The party server, in a list.</summary>
+    private sealed class Wire(List<Wire> all) : IPartyTransport
+    {
+        public event Action<string>? Received;
+#pragma warning disable CS0067
+        public event Action<bool>? ConnectionChanged;
+#pragma warning restore CS0067
+        public Task ConnectAsync(CancellationToken ct = default) { lock (all) all.Add(this); return Task.CompletedTask; }
+        public Task SendAsync(string text, CancellationToken ct = default)
+        {
+            Wire[] others;
+            lock (all) others = all.Where(w => w != this).ToArray();
+            foreach (var w in others) w.Received?.Invoke(text);
+            return Task.CompletedTask;
+        }
+        public ValueTask DisposeAsync() { lock (all) all.Remove(this); return default; }
+    }
+    private readonly List<Wire> _wires = [];
+
+    private PartyPlanner PlannerFor(Factory factory, IVideoFileLocator files)
+    {
+        var titles = SeriesDetailSmokeTests.Stub<ITitleResolverService>.Create();
+        var releases = new Sentrychan.Core.Services.ReleaseProviders(NullLogger<Sentrychan.Core.Services.ReleaseProviders>.Instance);
+        return new PartyPlanner(factory, files, null!, new Sentrychan.Core.Services.EpisodeFinder(releases, titles, new Sentrychan.Core.Services.EpisodeNormalizer()),
+            SeriesDetailSmokeTests.Stub<ISeriesService>.Create(), titles, NullLogger<PartyPlanner>.Instance);
+    }
+
+    private async Task<PartyViewModel> Person(string name, bool isPrivate = false, IVideoFileLocator? files = null, bool plans = false)
     {
         var factory = new Factory(Path.Combine(_root, name + ".db"));
         await using (var db = factory.CreateDbContext())
@@ -78,6 +105,8 @@ public sealed class PartyScreensSmokeTests : IDisposable
         return new PartyViewModel(factory, files ?? new NoFiles(), new PartyBeacon(NullLogger<PartyBeacon>.Instance), new AccountViewModel(), null, NullLogger<PartyViewModel>.Instance)
         {
             MyName = name, IsPrivateMode = () => isPrivate,
+            OnlineLine = plans ? _ => new Wire(_wires) : null,
+            Planner = plans ? PlannerFor(factory, files ?? new NoFiles()) : null,
         };
     }
 
@@ -238,6 +267,59 @@ public sealed class PartyScreensSmokeTests : IDisposable
             Capture(window, name);
             window.Close();
         }
+    }
+
+    /// <summary>Planned, answered from a pasted message, and met at: the guest first, then the host.</summary>
+    [AvaloniaFact]
+    public async Task A_planned_evening_from_the_invitation_to_the_room()
+    {
+        var host = await Person("Aki", plans: true);
+        await host.VisitAsync();
+        host.MyName = "Aki";
+        string? copied = null;
+        host.CopyText = t => { copied = t; return Task.CompletedTask; };
+        host.IsPlanning = true;
+        Assert.Equal(host.Episode, host.LastEpisode);
+        host.LastEpisode = 4;
+        var window = new Window { Width = 1146, Height = 1000, Content = new Panel { Children = { new PartyView { DataContext = host }, new DialogHost() } } };
+        window.Show();
+        Capture(window, "party-plan-form");
+        var at = DateTime.Now.AddMinutes(20);
+        (host.PlanDate, host.PlanTime) = (at.Date, at.TimeOfDay);
+        host.PlanCommand.Execute().Subscribe();
+        await Until(() => copied != null && host.Plans.Count == 1 && host.Plans[0].Chips.Count == 2, "it's planned: " + host.Notice);
+        Assert.False(host.IsPlanning);
+        Assert.Contains("episodes 3 to 4", copied);
+
+        var guest = await Person("Mio", plans: true);
+        await guest.VisitAsync();
+        guest.MyName = "Mio";
+        await guest.JoinAsync("look: " + copied);
+        var invite = Assert.Single(guest.Invites);
+        var other = new Window { Width = 1146, Height = 1000, Content = new Panel { Children = { new PartyView { DataContext = guest }, new DialogHost() } } };
+        other.Show();
+        Capture(other, "party-invited");
+        guest.AcceptCommand.Execute(invite).Subscribe();
+        await Until(() => guest.Plans.Count == 1 && guest.Plans[0].Chips.Count == 2, "they're in");
+        Capture(other, "party-planned");
+        await host.JoinAsync(copied!);
+        Assert.Equal("That's your own plan.", host.Notice);
+
+        guest.GoCommand.Execute(guest.Plans[0]).Subscribe();
+        await Until(() => guest.InRoom, "the guest is early: " + guest.Notice);
+        Assert.True(guest.ShowEarly);
+        Capture(other, "party-early");
+        host.GoCommand.Execute(host.Plans[0]).Subscribe();
+        await Until(() => host.InRoom && guest.Seats.Count == 2 && !guest.ShowEarly, "they meet: " + host.Notice);
+        Assert.Equal("Night Patrol, episode 3", guest.RoomTitle);
+        Assert.StartsWith($"Starts at {at.ToUniversalTime().ToLocalTime():HH:mm}, in 1", host.LobbyHint);
+        Capture(window, "party-planned-room");
+
+        window.Close(); other.Close();
+        await host.LeaveAsync();
+        await guest.LeaveAsync();
+        host.ShutDown();
+        guest.ShutDown();
     }
 
     [AvaloniaFact]

@@ -52,6 +52,7 @@ public class SupabaseAccountService : IAccountService, IAsyncDisposable
     public event Action<FriendshipEntry>?     FriendRequestAccepted;
     public event Action<ActivityEntry>?       ActivityReceived;
     public event Action<WatchRoomEntry>?      WatchRoomWentLive;
+    public event Action<Party.PartyInvite>?   FriendPlanned;
 
     public SupabaseAccountService(ILogger<SupabaseAccountService> logger)
     {
@@ -673,8 +674,9 @@ public class SupabaseAccountService : IAccountService, IAsyncDisposable
             rooms.AddPostgresChangeHandler(ListenType.Inserts, (_, change) =>
             {
                 var m = change.Model<WatchRoomEntry>();
-                if (m != null && m.HostId != myUserId && m.IsActive)
-                    WatchRoomWentLive?.Invoke(m);
+                if (m == null || m.HostId == myUserId || !m.IsActive) return;
+                if (m.HbSessionId == PartyMark) WatchRoomWentLive?.Invoke(m);
+                else if (PlanOf(m) is { } plan) FriendPlanned?.Invoke(plan);
             });
             await rooms.Subscribe();
             _subscribedChannels.Add(rooms);
@@ -879,9 +881,9 @@ public class SupabaseAccountService : IAccountService, IAsyncDisposable
         if (!IsSignedIn || _supabase == null || _currentUser == null) return;
         try
         {
-            // All of mine: a crash leaves the last one standing.
+            // All my open rooms: a crash leaves the last one standing. Not what's planned.
             await _supabase.From<WatchRoomEntry>()
-                .Where(r => r.HostId == _currentUser.Id && r.IsActive == true)
+                .Where(r => r.HostId == _currentUser.Id && r.IsActive == true && r.HbSessionId == PartyMark)
                 .Set(r => r.IsActive!, false)
                 .Update();
         }
@@ -907,6 +909,66 @@ public class SupabaseAccountService : IAccountService, IAsyncDisposable
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "[Party] Couldn't load friends' parties");
+            return [];
+        }
+    }
+
+    // A planned party is a row of its own kind: the invitation in the address column. Versions that don't
+    // know plans find no code in it and pass it over.
+    private const string PlanMark = "planned:";
+
+    private static Party.PartyInvite? PlanOf(WatchRoomEntry row) =>
+        row.HbSessionId.StartsWith(PlanMark, StringComparison.Ordinal) && Party.PartyInvite.Parse(row.EmbedUrl) is { } plan && row.HbSessionId == PlanMark + plan.PlanId ? plan : null;
+
+    public async Task<bool> AnnouncePlanAsync(Party.PartyInvite plan, CancellationToken ct = default)
+    {
+        if (!IsSignedIn || _supabase == null || _currentUser == null) return false;
+        try
+        {
+            var mark = PlanMark + plan.PlanId;
+            await _supabase.From<WatchRoomEntry>()
+                .Where(r => r.HostId == _currentUser.Id && r.HbSessionId == mark)
+                .Set(r => r.IsActive!, false)
+                .Update();
+            await _supabase.From<WatchRoomEntry>().Insert(new WatchRoomEntry
+            {
+                HostId = _currentUser.Id,
+                HostName = string.IsNullOrWhiteSpace(_currentUser.DisplayName) ? Nameless : _currentUser.DisplayName,
+                SeriesTitle = plan.Title,
+                MalId = plan.MalId,
+                Episode = plan.First,
+                HbSessionId = mark,
+                EmbedUrl = plan.ToBlob(),
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow,
+            });
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[Party] Couldn't show the plan to friends");
+            return false;
+        }
+    }
+
+    public async Task<List<Party.PartyInvite>> GetFriendPlansAsync(CancellationToken ct = default)
+    {
+        if (!IsSignedIn || _supabase == null || _currentUser == null) return [];
+        try
+        {
+            var response = await _supabase.From<WatchRoomEntry>()
+                .Where(r => r.IsActive == true)
+                .Filter("hb_session_id", Supabase.Postgrest.Constants.Operator.Like, PlanMark + "%")
+                .Order(r => r.CreatedAt, Supabase.Postgrest.Constants.Ordering.Descending)
+                .Limit(60)
+                .Get();
+            var since = DateTime.UtcNow - PartyLifetime;
+            return (response.Models ?? []).Where(r => r.HostId != _currentUser.Id)
+                .Select(PlanOf).OfType<Party.PartyInvite>().Where(p => p.StartsAt > since).ToList();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[Party] Couldn't load friends' plans");
             return [];
         }
     }

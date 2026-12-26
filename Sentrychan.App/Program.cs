@@ -233,6 +233,8 @@ public static class Program
                 services.AddSingleton<IFillGapsService, FillGapsService>();
                 services.AddSingleton<Sentrychan.Core.Services.EpisodeFinder>();
                 services.AddSingleton<Sentrychan.Core.Services.DeadDownloads>();
+                services.AddSingleton<Sentrychan.Core.Party.PartyPlanner>();
+                services.AddHostedService(sp => sp.GetRequiredService<Sentrychan.Core.Party.PartyPlanner>());
                 services.AddSingleton<EpisodeRepairService>();
                 services.AddSingleton<Sentrychan.Core.Library.LibraryTidyService>();
                 services.AddSingleton<Sentrychan.Core.Cleanup.CleanupService>();
@@ -432,6 +434,8 @@ public static class Program
             // if any, come from a loaded source pack (see SeedProviderDefaults).
         }
 
+        Sentrychan.Core.Party.PartyDoor.Listen(); // before the torrent engine looks for the router: it's announced once
+
         // Initialize download backend router — after the migrations: it reads its settings, and on
         // a first run there's no settings table before them.
         using (var scope = host.Services.CreateScope())
@@ -527,6 +531,9 @@ public static class Program
             }
             qbit.DownloadCompleted += FileIt;
             monoTorrent.DownloadCompleted += FileIt;
+
+            var airing = host.Services.GetRequiredService<Sentrychan.Core.Services.AiringStatusRefreshService>();
+            host.Services.GetRequiredService<Sentrychan.Core.Party.PartyPlanner>().RefreshShow = id => airing.RefreshAsync(seriesIds: [id]);
 
             var downloads = host.Services.GetRequiredService<Sentrychan.Core.Services.DownloadQueueManager>();
             monoTorrent.DownloadFailed += (handle, reason) => _ = downloads.FailAsync(handle, reason);

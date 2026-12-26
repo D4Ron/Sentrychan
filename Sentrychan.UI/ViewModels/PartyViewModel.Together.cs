@@ -71,8 +71,11 @@ public sealed partial class PartyViewModel
     public bool StartsByItself => IsHost && StartsIn != null;
     public string LobbyHint => StartsIn switch
     {
+        null when _plan != null && !IsHost => $"Planned for {_plan.StartsAt.ToLocalTime():HH:mm}.",
         null => "Not started yet. The host counts everyone down.",
+        > 0 when _plan != null => $"Starts at {_plan.StartsAt.ToLocalTime():HH:mm}, in {Clock(Math.Ceiling(StartsIn.Value))}.",
         > 0 => $"Starts by itself in {Clock(Math.Ceiling(StartsIn.Value))}.",
+        _ when IsHost && Seats.Count < 2 => "It's time, but nobody else is here yet. It starts once somebody comes.",
         _ => "Waiting for " + string.Join(" and ", _room!.Members.Where(m => !m.HasVideo).Select(m => m.IsMe ? "you" : m.Name).DefaultIfEmpty("the host")) + " to get the episode.",
     };
 
@@ -102,7 +105,7 @@ public sealed partial class PartyViewModel
     private async Task FinishAsync(PartySession room, double length)
     {
         await room.FinishAsync(length);
-        if (!AutoNext || room.Media is not { Episode: > 0 } media) return;
+        if (EndsWith(room.Media?.Episode ?? 0) || !AutoNext || room.Media is not { Episode: > 0 } media) return;
         // Only what's here: a break before an episode nobody has yet would end in nothing.
         if (await FindAsync(media.MalId, media.Title, media.Episode + 1) == null) return;
         if (_room == room && room.IsOver) await ChangeToAsync(media.Title, media.MalId, media.Episode + 1, BreakSeconds);
@@ -169,7 +172,7 @@ public sealed partial class PartyViewModel
     }
 
     /// <summary>The host's copy is what the room goes by, and playing theirs over the network needs no shifting.</summary>
-    public bool CanShift => InRoom && !IsHost && HasVideo && !Player.Source!.StartsWith("http", StringComparison.Ordinal);
+    public bool CanShift => InRoom && !IsHost && HasVideo && !Player.IsRemote;
     public string ShiftText => Shift == 0 ? "in step" : $"{(Shift > 0 ? "+" : "−")}{Math.Abs(Shift):0.0} s";
     public string ShiftHint
     {

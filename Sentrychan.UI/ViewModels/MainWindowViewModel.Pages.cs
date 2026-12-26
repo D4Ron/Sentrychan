@@ -811,6 +811,8 @@ public partial class MainWindowViewModel
             Toast = ShowToast,
             IsPrivateMode = () => IsSecretMode,
             GoThere = ShowWatchParty,
+            Planner = App.Services!.GetService<Sentrychan.Core.Party.PartyPlanner>(),
+            Notify = (title, text) => App.Services!.GetService<Sentrychan.Core.Interfaces.INotificationService>()?.Notify(title, text),
         };
         party.WhenAnyValue(p => p.IsCinema).Subscribe(_ =>
         {

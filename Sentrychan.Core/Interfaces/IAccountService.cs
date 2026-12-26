@@ -121,6 +121,15 @@ public interface IAccountService
     /// <summary>Takes my party off my friends' lists.</summary>
     Task ClosePartyAsync(CancellationToken ct = default);
 
+    /// <summary>Shows a planned party to my friends, or its change, or that it's off. The latest replaces the earlier ones.</summary>
+    Task<bool> AnnouncePlanAsync(Party.PartyInvite plan, CancellationToken ct = default) => Task.FromResult(false);
+
+    /// <summary>What my friends have planned, the called-off ones included.</summary>
+    Task<List<Party.PartyInvite>> GetFriendPlansAsync(CancellationToken ct = default) => Task.FromResult(new List<Party.PartyInvite>());
+
+    /// <summary>A friend planned a party, moved it or called it off.</summary>
+    event Action<Party.PartyInvite>? FriendPlanned { add { } remove { } }
+
     /// <summary>The parties my friends have open now.</summary>
     Task<List<WatchRoomEntry>> GetFriendPartiesAsync(CancellationToken ct = default);
 }
