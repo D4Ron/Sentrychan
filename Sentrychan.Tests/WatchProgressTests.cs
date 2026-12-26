@@ -86,17 +86,38 @@ public sealed class WatchProgressTests : IDisposable
             var before = db.Database.GetMigrations().TakeWhile(m => !m.EndsWith("_TrackWatching")).Last();
             await migrator.MigrateAsync(before);
             // Followed from episode 4 on, then 5 and 6 came by download; and a show that came as a batch.
-            db.Series.AddRange(new Series { Id = 1, MalId = 1, Title = "By hand", LastEpisodeNumber = 6 }, new Series { Id = 2, MalId = 2, Title = "Batch", LastEpisodeNumber = 12 });
-            db.DownloadJobs.AddRange(
-                new DownloadJob { SeriesId = 1, EpisodeNumber = 5, Status = JobStatus.Completed, DownloadLink = "a" },
-                new DownloadJob { SeriesId = 1, EpisodeNumber = 6, Status = JobStatus.Completed, DownloadLink = "b" },
-                new DownloadJob { SeriesId = 2, EpisodeNumber = 0, Status = JobStatus.Completed, DownloadLink = "c" });
-            await db.SaveChangesAsync();
+            await AsItWasAsync(db, "Series", new Series { Id = 1, MalId = 1, Title = "By hand", LastEpisodeNumber = 6 }, new Series { Id = 2, MalId = 2, Title = "Batch", LastEpisodeNumber = 12 });
+            await AsItWasAsync(db, "DownloadJobs",
+                new DownloadJob { Id = 1, SeriesId = 1, EpisodeNumber = 5, Status = JobStatus.Completed, DownloadLink = "a" },
+                new DownloadJob { Id = 2, SeriesId = 1, EpisodeNumber = 6, Status = JobStatus.Completed, DownloadLink = "b" },
+                new DownloadJob { Id = 3, SeriesId = 2, EpisodeNumber = 0, Status = JobStatus.Completed, DownloadLink = "c" });
             await migrator.MigrateAsync();
         }
         await using var after = Open();
         var states = await WatchProgress.LoadAsync(after);
         Assert.Equal([1, 2, 3, 4], states[1].Seen.Order());
         Assert.False(states.ContainsKey(2));
+    }
+
+    /// <summary>Writes rows into an older database: only the columns it had, which today's model can't do by itself.</summary>
+    private static async Task AsItWasAsync(AppDbContext db, string table, params object[] rows)
+    {
+        var had = await db.Database.SqlQueryRaw<string>($"SELECT name AS Value FROM pragma_table_info('{table}')").ToListAsync();
+        foreach (var row in rows)
+        {
+            var type = db.Model.FindEntityType(row.GetType())!;
+            var columns = type.GetProperties().Where(p => had.Contains(p.GetColumnName())).ToList();
+            var values = columns.Select(p => p.GetTypeMapping().Converter is { } c ? c.ConvertToProvider(p.PropertyInfo!.GetValue(row)) : p.PropertyInfo!.GetValue(row)).Select(v => v is Enum e ? Convert.ToInt32(e) : v);
+            await using var command = db.Database.GetDbConnection().CreateCommand();
+            command.CommandText = $"INSERT INTO \"{table}\" ({string.Join(", ", columns.Select(c => $"\"{c.GetColumnName()}\""))}) VALUES ({string.Join(", ", columns.Select((_, i) => "$" + i))})";
+            foreach (var (v, i) in values.Select((v, i) => (v, i)))
+            {
+                var p = command.CreateParameter();
+                (p.ParameterName, p.Value) = ("$" + i, v ?? DBNull.Value);
+                command.Parameters.Add(p);
+            }
+            await db.Database.OpenConnectionAsync();
+            await command.ExecuteNonQueryAsync();
+        }
     }
 }

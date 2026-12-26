@@ -17,7 +17,7 @@ Delete it, and the pointer to it in `.claude/CLAUDE.md`, once the lists below ar
 
 | | |
 |---|---|
-| Work branch | Merged into `main` (`39c43eb`). `claude/vault-chapters-cleanup` came after it and is merged too. `claude/downloads-search-novels` (downloads, search, novels, seasonal, news, website) and `claude/watch-party-plus` are merged as well: see the progress log |
+| Work branch | Merged into `main` (`39c43eb`). `claude/vault-chapters-cleanup` came after it and is merged too. `claude/downloads-search-novels` (downloads, search, novels, seasonal, news, website) and `claude/watch-party-plus` are merged as well, and `claude/planned-parties` (core review, planned parties, looks): see the progress log |
 | `main` | Has the one-app work. The developer's everyday app is built from it |
 | `preview` branch | Not used any more |
 | Last public release | v1.1.0 (2026-12-25), Windows, with everything up to the watch party's second round. macOS and Linux packages still only come from CI |
