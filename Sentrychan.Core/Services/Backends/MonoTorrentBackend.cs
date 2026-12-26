@@ -170,6 +170,13 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
                     return null;
                 }
 
+                if (ReleaseLink.MeansGone(response.StatusCode))
+                {
+                    _logger.LogWarning("[MonoTorrent] The release was taken down ({Status}): {Url}", (int)response.StatusCode,
+                        Vault.Privacy.Name(magnetOrUrl[..Math.Min(120, magnetOrUrl.Length)], magnetOrUrl, expectedFileName));
+                    throw new ReleaseGoneException();
+                }
+
                 if (!response.IsSuccessStatusCode)
                 {
                     _logger.LogError(
@@ -220,6 +227,7 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
             return await StartManagerAsync(manager,
                 expectedFileName ?? magnetOrUrl[..Math.Min(60, magnetOrUrl.Length)], forceRecheck: false);
         }
+        catch (ReleaseGoneException) { throw; }
         catch (Exception ex)
         {
             _logger.LogError(ex, "[MonoTorrent] AddAsync failed for {Url}",
@@ -297,7 +305,9 @@ public class MonoTorrentBackend : IDownloadBackend, IAsyncDisposable
             if (ct.IsCancellationRequested) break;
             if (_managers.ContainsKey(job.TorrentHash!)) { restored++; continue; }
 
-            var handle = await AddFromJobAsync(job, savePath, ct);
+            string? handle = null;
+            try { handle = await AddFromJobAsync(job, savePath, ct); }
+            catch (ReleaseGoneException) { } // logged where it was found out; the rest still has to be picked up
 
             if (handle != null) restored++;
             else lost.Add(job.Id);

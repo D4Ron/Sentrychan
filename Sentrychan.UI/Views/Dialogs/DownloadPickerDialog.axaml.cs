@@ -70,7 +70,7 @@ public partial class DownloadPickerDialog : AppDialog
         {
             ["QBittorrent"]  = ("qBittorrent", "Requires qBittorrent running with Web API enabled"),
             ["SystemDefault"]= ("System Default (FDM, etc.)", "Opens with your OS default torrent handler"),
-            ["MonoTorrent"]  = ("MonoTorrent", "In-app download — no external client needed")
+            ["MonoTorrent"]  = ("Built-in downloader", "Recommended. Downloads here in the app; nothing else to install")
         };
 
         _options = [];

@@ -132,7 +132,8 @@ shows what the bot can see. Unanswered question to the developer: should complai
 
 ## Known limits
 
-- Download trouble can still be the torrent itself: one nobody shares stays stalled, and the row says so.
+- Download trouble can still be the torrent itself: one nobody shares stays stalled, one that was taken down fails, and the
+  row says which. The feeds look for another release by themselves; for one picked by hand there's "Find another".
 - Shows whose seasons no database links can still be placed wrongly. The show page has the ways out: "Groups
   release episode 1 as", and one season per entry.
 - Friends and online rooms need the account service; without signing in, only a party code works.

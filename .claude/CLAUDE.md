@@ -227,6 +227,13 @@ checks on Windows, filter support inside the external source pack, and a visual 
 
 _Newest first. Date, phase, what's done, what's next, and anything that needs checking on Windows._
 
+- 2026-12-26 — **Releases that were taken down.** Two downloads failed with a 404: the "Prefer my groups" wait took the link it had
+  stored 12 hours earlier, and the uploads were gone by then. The engine itself was fine.
+  - `ReleaseLink.IsGoneAsync` asks before a stored link is used (404/410 only; no answer proves nothing). Gone: the monitor
+    searches for that episode (`SearchForEpisodeAsync`), and with nothing else out the wait starts afresh with the next release.
+  - `ReleaseGoneException` from a backend's `AddAsync` puts its own reason on the failed job. `EpisodeLedger` then holds back
+    only that link, not the episode, for the 6 hours after a failure.
+  - Backends are offered built-in first.
 - 2026-12-25 — **Mac test build 16 of 1.1.0: video on Apple Silicon.** The VLC package before 3.1.3.2 was Intel only, and LibVLCSharp
   only looks in the Intel folder, so the player never worked there. `VideoSupport.UseBundledMacLibVlc` picks the folder.
   - The Mac build now installs its package, starts the app and plays a video, and fails unless pictures reach the screen. Virtual

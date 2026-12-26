@@ -18,6 +18,7 @@ public sealed class EpisodeLedger
 {
     private readonly HashSet<int> _coming = [], _here = [], _declined = [];
     private readonly List<(int From, int To)> _batches = [];
+    private readonly HashSet<string> _gone = [];
     private bool _wholeSeasonComing;
     private readonly int _last;
 
@@ -42,6 +43,11 @@ public sealed class EpisodeLedger
             if (job.EpisodeNumber > 0)
             {
                 if (job.Status == JobStatus.Completed) ledger._here.Add(job.EpisodeNumber);
+                // Taken down: that says nothing about the episode, and another release can be had right away.
+                else if (job.Status == JobStatus.Failed && job.FailureReason == Services.ReleaseGoneException.Reason)
+                {
+                    if (now - job.CreatedAt < FailureRest) ledger._gone.Add(job.DownloadLink);
+                }
                 else if (open || now - job.CreatedAt < FailureRest) ledger._coming.Add(job.EpisodeNumber);
             }
             else if (open)
@@ -62,6 +68,9 @@ public sealed class EpisodeLedger
     public bool Has(int episode) =>
         _here.Contains(episode) || _coming.Contains(episode) || _wholeSeasonComing ||
         _batches.Any(b => episode >= b.From && episode <= b.To);
+
+    /// <summary>This very link turned out to be dead not long ago.</summary>
+    public bool IsGone(string link) => _gone.Contains(link);
 
     /// <summary>Nobody needs to be told about it: we have it, it's coming, or the user said no.</summary>
     public bool Settled(int episode) => Has(episode) || _declined.Contains(episode);

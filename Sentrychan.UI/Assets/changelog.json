@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-26",
+    "title": "Downloads that were taken down",
+    "changes": [
+      "When a release disappears before it could be downloaded, Sentrychan looks for another one of the same episode by itself. If there is none yet, it keeps looking.",
+      "A download that failed because the release was taken down says so in Downloads, and no longer holds that episode back for hours.",
+      "The built-in downloader comes first when you're asked where to download."
+    ]
+  },
+  {
     "id": "2026-12-25e",
     "title": "Video on newer Macs",
     "changes": [

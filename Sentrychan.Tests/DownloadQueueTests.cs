@@ -31,7 +31,7 @@ public sealed class DownloadQueueTests : IDisposable
     {
         public readonly ConcurrentDictionary<string, BackendState> Torrents = new();
         public int Peak;
-        public bool Refuse;
+        public bool Refuse, Gone;
         public readonly List<string> Removed = [];
         public string Name => "Engine";
         public string BackendType => "MonoTorrent";
@@ -39,6 +39,7 @@ public sealed class DownloadQueueTests : IDisposable
         public async Task<string?> AddAsync(string url, string savePath, string? name, CancellationToken ct = default)
         {
             await Task.Delay(5, ct);
+            if (Gone) throw new ReleaseGoneException();
             if (Refuse) return null;
             var handle = url.Split("btih:")[^1];
             Torrents[handle] = BackendState.Downloading;
@@ -331,6 +332,18 @@ public sealed class DownloadQueueTests : IDisposable
         var again = await _queue.EnqueueAsync("https://example.test/dl?x=btih:t1", 0, 0, "Other", "Other name");
         Assert.True(again.IsDuplicate);
         Assert.Single(Jobs());
+    }
+
+    [Fact]
+    public async Task A_release_that_was_taken_down_says_so_and_another_one_can_follow_at_once()
+    {
+        _engine.Gone = true;
+        Assert.Equal("this release was taken down", (await Add(5)).Reason);
+        Assert.Equal((JobStatus.Failed, ReleaseGoneException.Reason), (Job(5).Status, Job(5).FailureReason));
+
+        _engine.Gone = false;
+        Assert.Equal(EnqueueOutcome.Started, await _queue.EnqueueAsync("magnet:?xt=urn:btih:other", 1, 5, "Show", "[Other] Show - 05.mkv"));
+        Assert.Equal(JobStatus.Downloading, Job(5).Status); // in place of the dead one
     }
 
     // ── The ledger ─────────────────────────────────────────────────

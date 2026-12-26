@@ -234,10 +234,13 @@ public class DownloadQueueManager : IDisposable
                 case JobStatus.Failed:
                     // Surface start failures — the user shouldn't have to discover a dead
                     // job by checking the Downloads tab.
+                    var gone = now.FailureReason == ReleaseGoneException.Reason;
                     await _mediator.Publish(new MonitorStatusEvent(
                         MonitorStatus.Error,
-                        ErrorMessage: $"Download failed to start: {logTitle} Ep {episodeNumber} via {_router.Active.Name}"), ct);
-                    return EnqueueOutcome.Failed($"{_router.Active.Name} couldn't start it");
+                        ErrorMessage: gone
+                            ? $"{logTitle} Ep {episodeNumber}: {ReleaseGoneException.Reason}"
+                            : $"Download failed to start: {logTitle} Ep {episodeNumber} via {_router.Active.Name}"), ct);
+                    return EnqueueOutcome.Failed(gone ? "this release was taken down" : $"{_router.Active.Name} couldn't start it");
                 default:
                     _logger.LogInformation("Started {Title} Ep {Ep} via {Backend}", logTitle, episodeNumber, _router.Active.Name);
                     return EnqueueOutcome.Started;
@@ -314,8 +317,10 @@ public class DownloadQueueManager : IDisposable
             if (slot && limit > 0 && running.Count >= limit) continue;
 
             string? handle = null;
+            var reason = $"{BackendOf(job).Name} couldn't start it. The link may be dead, or the site didn't answer.";
             var isPrivate = _vault?.IsPrivateDownload(job.DownloadLink) == true;
             try { handle = await BackendOf(job).ReviveAsync(job, savePath, ct); }
+            catch (ReleaseGoneException) { reason = ReleaseGoneException.Reason; }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "{Backend} couldn't start {Title}", BackendOf(job).Name, Vault.Privacy.Name(job.RssTitle, job.DownloadLink));
@@ -335,7 +340,7 @@ public class DownloadQueueManager : IDisposable
             if (handle == null)
             {
                 job.Status = JobStatus.Failed;
-                job.FailureReason = $"{BackendOf(job).Name} couldn't start it. The link may be dead, or the site didn't answer.";
+                job.FailureReason = reason;
                 continue;
             }
             if (isPrivate) await _vault!.MarkPrivateAsync([handle], ct);

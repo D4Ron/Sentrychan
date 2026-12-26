@@ -27,7 +27,7 @@ public class DownloadBackendRouter : IDownloadBackendRouter
     {
         _dbFactory = dbFactory;
         _logger    = logger;
-        _all       = [fdm, qbit, mono];
+        _all       = [mono, qbit, fdm]; // the order they're offered in: the built-in one first
         _active    = mono;  // built-in client is the default until InitializeAsync runs
     }
 
@@ -66,7 +66,7 @@ public class DownloadBackendRouter : IDownloadBackendRouter
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "[BackendRouter] InitializeAsync failed, using FDM default");
+            _logger.LogWarning(ex, "[BackendRouter] InitializeAsync failed, using the built-in downloader");
         }
     }
 

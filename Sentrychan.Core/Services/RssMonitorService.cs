@@ -40,6 +40,9 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
     private readonly IVideoFileLocator? _locator;
     private Task _familyRefresh = Task.CompletedTask;
 
+    /// <summary>Asks the site whether a release seen hours ago is still there. Replaced in tests.</summary>
+    internal Func<string, CancellationToken, Task<bool>> IsGone { get; set; } = ReleaseLink.IsGoneAsync;
+
     public RssMonitorService(
         IDbContextFactory<AppDbContext> dbFactory,
         IMediator mediator,
@@ -315,6 +318,23 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
                 if (!foundKeys.Add((series.MalId, episode))) continue;
                 _logger.LogInformation("No preferred group released {Title} Ep {Ep} within {Hours} h — taking {Group}",
                     series.Title, episode, ReleaseGroupPolicy.PreferWait.TotalHours, ExtractSourceGroup(sighting.Title));
+
+                // Hours have gone by since it was seen, and uploads do get taken down (mislabelled, replaced).
+                if (await IsGone(sighting.Link, ct))
+                {
+                    var other = await SearchForEpisodeAsync(series, episode, exactly: true, qualityPreference, groupRule, ct, except: sighting.Link);
+                    if (other == null)
+                    {
+                        // What was seen may never have been the episode, so the wait starts afresh with the next release.
+                        _logger.LogInformation("That release of {Title} Ep {Ep} was taken down and there's no other yet — still looking", series.Title, episode);
+                        groupRule.Done(series.MalId, episode);
+                        foundKeys.Remove((series.MalId, episode));
+                        continue;
+                    }
+                    _logger.LogInformation("That release of {Title} Ep {Ep} was taken down — taking another", series.Title, episode);
+                    newEpisodes.Add(other);
+                    continue;
+                }
                 newEpisodes.Add(new NewEpisodeFoundEvent(series.MalId, series.Title, episode, sighting.Link, sighting.Title, IsSecondary: false));
             }
             foreach (var ep in newEpisodes.Concat(pendingEpisodes)) groupRule.Done(ep.MalId, ep.EpisodeNumber);
@@ -474,7 +494,7 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
 
                     var key = (series.MalId, episodeNum.Value);
                     if (globalFoundKeys.Contains(key)) break;
-                    if (await owned.HasAsync(series, episodeNum.Value, ct)) break;
+                    if (await owned.HasAsync(series, episodeNum.Value, ct, link)) break;
 
                     // The series' group rule: take it, wait for a preferred group, or leave it.
                     var decision = groupRule.Decide(series, episodeNum.Value, title, link, out var rank);
@@ -528,11 +548,12 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
         private readonly Dictionary<int, Library.EpisodeLedger> _ledgers = [];
         private readonly Dictionary<(int, int), bool> _onDisk = [];
 
-        public async Task<bool> HasAsync(Series series, int episode, CancellationToken ct)
+        /// <param name="link">The release on offer: one already found to be taken down is no use either.</param>
+        public async Task<bool> HasAsync(Series series, int episode, CancellationToken ct, string? link = null)
         {
             if (!_ledgers.TryGetValue(series.Id, out var ledger))
                 _ledgers[series.Id] = ledger = await Library.EpisodeLedger.LoadAsync(db, series, ct);
-            if (ledger.Settled(episode)) return true;
+            if (ledger.Settled(episode) || (link != null && ledger.IsGone(link))) return true;
             if (locator == null) return false;
             if (_onDisk.TryGetValue((series.Id, episode), out var known)) return known;
             var file = await locator.FindVideoFileAsync(series.Title, episode, ct);
@@ -601,14 +622,20 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
         public string SaveSightings() => ReleaseGroupPolicy.WriteSightings(sightings, _now);
     }
 
-    private async Task<NewEpisodeFoundEvent?> SearchForEarlyEpisodeAsync(Series series, string qualityPreference, GroupRule groupRule, CancellationToken ct)
+    // We look for 1 if it's -1 or 0
+    private Task<NewEpisodeFoundEvent?> SearchForEarlyEpisodeAsync(Series series, string qualityPreference, GroupRule groupRule, CancellationToken ct) =>
+        SearchForEpisodeAsync(series, Math.Max(1, series.LastEpisodeNumber + 1), exactly: false, qualityPreference, groupRule, ct);
+
+    /// <param name="exactly">Only that episode; otherwise any the series doesn't have yet will do.</param>
+    /// <param name="except">A link known to be dead.</param>
+    private async Task<NewEpisodeFoundEvent?> SearchForEpisodeAsync(
+        Series series, int targetEp, bool exactly, string qualityPreference, GroupRule groupRule, CancellationToken ct, string? except = null)
     {
         // Needs a release provider, which only a loaded source pack supplies.
         if (!_releases.HasSearch) return null;
 
         try
         {
-            var targetEp = Math.Max(1, series.LastEpisodeNumber + 1); // We look for 1 if it's -1 or 0
             var queries = new List<string> { $"{series.Title} {targetEp:D2}" };
             // A later season is often released under an earlier title, numbered straight through
             // ("Jujutsu Kaisen - 50", "Bleach - Sennen Kessen Hen - 48").
@@ -630,10 +657,11 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
                 if (!MatchesQuality(title, qualityPreference)) continue;
                 var (matched, episodeNum) = MatchRelease(title, series);
                 if (!matched) continue;
-                if (episodeNum == null || episodeNum <= series.LastEpisodeNumber) continue;
+                if (episodeNum == null || episodeNum <= series.LastEpisodeNumber || link == except) continue;
+                if (exactly && episodeNum != targetEp) continue;
                 if (groupRule.Decide(series, episodeNum.Value, title, link, out _) != GroupDecision.Take) continue;
 
-                _logger.LogInformation("Targeted search found early episode: {Title} Ep {Ep} from {Source}", series.Title, episodeNum.Value, ExtractSourceGroup(title));
+                _logger.LogInformation("Targeted search found {Title} Ep {Ep} from {Source}", series.Title, episodeNum.Value, ExtractSourceGroup(title));
 
                 return new NewEpisodeFoundEvent(
                     MalId: series.MalId,
