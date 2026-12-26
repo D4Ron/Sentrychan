@@ -117,6 +117,95 @@ public sealed class DeadReleaseTests : IDisposable
         }
     }
 
+    /// <summary>A check with an empty feed, in which everything has to be found by searching.</summary>
+    private async Task<(int[] Taken, string? List)> CatchUpAsync(Action<Series> with, Action<AppDbContext>? also = null)
+    {
+        var factory = new Factory(Path.Combine(_root, Guid.NewGuid() + ".db"));
+        await using (var db = factory.CreateDbContext())
+        {
+            db.Database.Migrate();
+            db.RssFeeds.RemoveRange(db.RssFeeds);
+            db.RssFeeds.Add(new RssFeed { Url = _url + "feed", IsEnabled = true });
+            var series = new Series { MalId = 7, Title = "Some Show", LastEpisodeNumber = 4, AiringStatus = "Currently Airing", AutoDownload = true, MonitoringState = MonitoringState.Active };
+            with(series);
+            db.Series.Add(series);
+            await db.SaveChangesAsync();
+            also?.Invoke(db);
+            await db.SaveChangesAsync();
+        }
+        var mediator = DispatchProxy.Create<IMediator, Ear>();
+        var releases = new ReleaseProviders(NullLogger<ReleaseProviders>.Instance);
+        releases.Add(new Shelf(Enumerable.Range(1, 40).Select(e => Release($"[GroupD] Some Show - {e:00} (1080p).mkv", $"e{e}")).ToArray()));
+        using var queue = new DownloadQueueManager(SeriesDetailSmokeTests.Stub<IDownloadBackendRouter>.Create(), factory, mediator, NullLogger<DownloadQueueManager>.Instance);
+        using var monitor = new RssMonitorService(factory, mediator, queue, new EpisodeNormalizer(),
+            SeriesDetailSmokeTests.Stub<ITitleResolverService>.Create(), releases, NullLogger<RssMonitorService>.Instance);
+        await monitor.ManualCheckAsync();
+        await using var after = factory.CreateDbContext();
+        return (((Ear)(object)mediator).Heard.OfType<NewEpisodeFoundEvent>().Select(e => e.EpisodeNumber).Order().ToArray(),
+            after.AppConfigs.Find(CatchUp.ListKey)?.Value);
+    }
+
+    [Fact]
+    public async Task Episodes_that_came_and_went_while_the_app_was_off_are_searched_for()
+    {
+        var (taken, _) = await CatchUpAsync(s => (s.NextEpisode, s.NextEpisodeAt) = (8, DateTime.UtcNow.AddDays(2)));
+        Assert.Equal([5, 6, 7], taken);
+    }
+
+    [Fact]
+    public async Task Only_what_has_aired_is_searched_for()
+    {
+        // Broadcast an hour ago: it's given time to turn up in the feeds.
+        var (taken, _) = await CatchUpAsync(s => (s.NextEpisode, s.NextEpisodeAt) = (6, DateTime.UtcNow.AddHours(-1)));
+        Assert.Equal([5], taken);
+    }
+
+    [Fact]
+    public async Task A_show_that_ended_last_week_still_gets_its_last_episode()
+    {
+        var (taken, _) = await CatchUpAsync(s =>
+            (s.NextEpisode, s.NextEpisodeAt, s.TotalEpisodes, s.AiringStatus) = (5, DateTime.UtcNow.AddDays(-6), 5, "Finished Airing"));
+        Assert.Equal([5], taken);
+    }
+
+    [Fact]
+    public async Task A_show_that_ended_long_ago_or_is_joined_in_the_middle_is_not_filled_up()
+    {
+        Assert.Empty((await CatchUpAsync(s =>
+            (s.NextEpisode, s.NextEpisodeAt, s.TotalEpisodes, s.AiringStatus) = (12, DateTime.UtcNow.AddDays(-200), 12, "Finished Airing"))).Taken);
+        Assert.Empty((await CatchUpAsync(s => (s.NextEpisode, s.NextEpisodeAt) = (800, DateTime.UtcNow.AddDays(2)))).Taken);
+    }
+
+    [Fact]
+    public async Task What_was_declined_stays_declined_and_the_switch_turns_it_off()
+    {
+        var (taken, _) = await CatchUpAsync(s => (s.NextEpisode, s.NextEpisodeAt) = (7, DateTime.UtcNow.AddDays(2)),
+            db => db.SkippedDownloads.Add(new SkippedDownload { SeriesId = db.Series.Single().Id, EpisodeNumber = 5 }));
+        Assert.Equal([6], taken);
+        Assert.Empty((await CatchUpAsync(s => (s.NextEpisode, s.NextEpisodeAt) = (7, DateTime.UtcNow.AddDays(2)),
+            db => db.AppConfigs.Add(new AppConfig { Key = CatchUp.EnabledKey, Value = "false" }))).Taken);
+    }
+
+    [Fact]
+    public void Searches_for_a_missed_episode_get_rarer_and_end()
+    {
+        var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var list = new CatchUp();
+        list.Note(7, 5, now);
+        Assert.Equal([(7, 5)], list.Due(now));
+        var tries = 0;
+        for (var t = now; t < now.AddDays(60); t = t.AddMinutes(15))
+        {
+            list = new CatchUp(list.Save()); // it lasts through restarts
+            list.Note(7, 5, t);
+            if (!list.IsDue(7, 5, t)) continue;
+            list.Tried(7, 5, t);
+            tries++;
+        }
+        Assert.Equal(CatchUp.GiveUpAfter, tries);
+        Assert.Empty(new CatchUp("not json").Due(now));
+    }
+
     private ReleaseResult Release(string title, string path) => new() { Title = title, TorrentUrl = _url + path };
 
     [Fact]

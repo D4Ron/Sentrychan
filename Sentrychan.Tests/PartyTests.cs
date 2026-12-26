@@ -393,6 +393,42 @@ public class PartyTests
 
     // ── Over real sockets ──────────────────────────────────────────
 
+    [Fact]
+    public async Task A_planned_room_waits_for_its_host_and_starts_at_its_time_once_someone_came()
+    {
+        var early = new PartySession(new Line(_room), _code, "Mio", false, null, _clock) { WaitsForHost = true };
+        await early.OpenAsync();
+        _clock.Go(600);
+        Assert.Equal((PartyPhase.Lobby, false), (early.Phase, early.HasHost));
+        await early.DisposeAsync();
+
+        var (host, _) = await Join("Ron", true);
+        await host.ReportAsync(hasVideo: true);
+        await host.ChangeMediaAsync(Show, startsIn: 60, needsCompany: true);
+        _clock.Go(300);
+        Assert.Equal(PartyPhase.Lobby, host.Phase); // not for the host alone
+        var (yui, _) = await Join("Yui");
+        await yui.ReportAsync(hasVideo: true);
+        _clock.Go(10);
+        Assert.Equal(PartyPhase.Lobby, host.Phase);
+        _clock.Go(30);
+        Assert.Equal(PartyPhase.Watching, yui.Phase);
+    }
+
+    [Fact]
+    public async Task The_hosts_copy_is_offered_to_everyone_and_goes_with_its_host()
+    {
+        var (host, _) = await Join("Ron", true);
+        var (mio, _) = await Join("Mio");
+        await mio.ReportAsync(hasVideo: true);
+        await host.SetOfferAsync(new PartyOffer { At = ["192.168.1.5:7742"], Size = 10, Salt = "ab" });
+        Assert.Equal("192.168.1.5:7742", Assert.Single(mio.Offer!.At));
+        Assert.True(mio.Me.HasVideo); // an address that's added later doesn't send anyone looking again
+        await host.HandOverAsync(mio.Me.Id);
+        Assert.Null(mio.Offer);
+        Assert.Null(host.Offer);
+    }
+
     private static async Task Until(Func<bool> done)
     {
         for (var i = 0; i < 200 && !done(); i++) await Task.Delay(25);

@@ -57,7 +57,7 @@
                                         <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
                                             <Border Width="30" Height="30" CornerRadius="4" ClipToBounds="True" Background="{DynamicResource BarBrush}">
                                                 <Panel>
-                                                    <TextBlock Text="{Binding Initial}" FontFamily="{StaticResource DisplayFont}" FontWeight="Normal" FontSize="14" Foreground="{DynamicResource BarTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding Initial}" FontFamily="{DynamicResource DisplayFont}" FontWeight="{DynamicResource DisplayWeight}" FontSize="14" Foreground="{DynamicResource BarTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                     <controls:AsyncImage Url="{Binding Avatar}" DecodeWidth="60" Stretch="UniformToFill"/>
                                                 </Panel>
                                             </Border>

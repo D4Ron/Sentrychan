@@ -415,6 +415,9 @@ public partial class MainWindowViewModel
             if (!string.IsNullOrEmpty(themeName))
                 Avalonia.Threading.Dispatcher.UIThread.Post(() => _themeService?.ApplyNamedTheme(themeName));
 
+            var look = Services.AppLooks.Parse((await db.AppConfigs.AsNoTracking().FirstOrDefaultAsync(c => c.Key == Services.AppLooks.Key))?.Value);
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => _themeService?.ApplyLook(look));
+
             Controls.PixelSprite.Animate = (await db.AppConfigs.AsNoTracking()
                 .FirstOrDefaultAsync(c => c.Key == SettingsViewModel.AnimationsKey))?.Value != "false";
             Sentrychan.Core.Vault.AiContent.Hide = (await db.AppConfigs.AsNoTracking()

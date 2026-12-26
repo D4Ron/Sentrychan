@@ -21,7 +21,7 @@
         <StackPanel IsVisible="{Binding IsSignedIn}" Spacing="16">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                 <Border Width="44" Height="44" CornerRadius="4" Background="{DynamicResource AccentBrush}">
-                    <TextBlock Text="{Binding AvatarInitials}" FontFamily="{StaticResource DisplayFont}" FontSize="18" Foreground="{DynamicResource OnAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding AvatarInitials}" FontFamily="{DynamicResource DisplayFont}" FontSize="18" Foreground="{DynamicResource OnAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="{Binding DisplayName}" FontWeight="ExtraBold" TextTrimming="CharacterEllipsis"/>

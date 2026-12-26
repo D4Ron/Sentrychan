@@ -57,12 +57,21 @@ public class FillGapsService : IFillGapsService
             ? new Dictionary<string, string>()
             : await VideoIntegrity.CachedTorrentsByFileNameAsync(downloadPath, ct);
 
-        // Scan sequentially
+        // What hasn't been shown yet isn't missing. Where that isn't known, an airing show's episodes past the
+        // last one it has are given up on after a few nobody has released.
+        var aired = Library.AirInfo.LastAired(series, DateTime.UtcNow);
+        if (aired is > 0) total = Math.Max(series.LastEpisodeNumber, Math.Min(total, aired.Value));
+        var guessing = aired == null && AiringStatusNormalizer.Normalize(series.AiringStatus) != AiringStatusNormalizer.Finished;
+        var nothing = 0;
+
+        // One look through the folders for all of them: a long show used to have its folder read once per episode.
+        var files = await _fileLocator.FindVideoFilesAsync(series.Title, total, ct);
+
         for (int i = 1; i <= total; i++)
         {
             if (ct.IsCancellationRequested) break;
 
-            var existingPath = await _fileLocator.FindVideoFileAsync(series.Title, i, ct);
+            var existingPath = files.GetValueOrDefault(i);
 
             // Present but half-written counts as a gap too — it was filed before it finished.
             string? damaged = null;
@@ -109,6 +118,12 @@ public class FillGapsService : IFillGapsService
                 // A group's 720p can outrank its 1080p on seeders alone; honour the setting first.
                 best = results.FirstOrDefault(r => string.Equals(r.Resolution, quality, StringComparison.OrdinalIgnoreCase))
                     ?? results.FirstOrDefault();
+            }
+
+            if (guessing && i > series.LastEpisodeNumber && damaged == null)
+            {
+                nothing = best == null ? nothing + 1 : 0;
+                if (nothing > 0) { if (nothing >= 2) break; continue; }
             }
 
             var row = new FillGapResult
@@ -166,6 +181,8 @@ public class FillGapsService : IFillGapsService
                 .Where(r => r.IsBatch || r.Title.Contains("batch", StringComparison.OrdinalIgnoreCase)
                                       || r.Title.Contains("complete", StringComparison.OrdinalIgnoreCase))
                 .Where(r => SeasonSearch.MatchesSeason(r.Title, season))
+                // "Show" also finds the batches of "Show: Another Story".
+                .Where(r => _resolver is not { IsReady: true } resolver || ReleaseMatcher.Match(resolver, r.Title, series).Verdict != ReleaseVerdict.No)
                 .OrderByDescending(r => r.Seeders)
                 .ToList();
 

@@ -25,12 +25,9 @@ using Sentrychan.Core;
 
 namespace Sentrychan.UI.ViewModels;
 
-// What the app tells the user: toasts, the undo for a moved file, and the inbox of downloads waiting for a yes.
+// What the app tells the user: toasts, and the inbox of downloads waiting for a yes.
 public partial class MainWindowViewModel
 {
-    // Undo state for episode number updates triggered by file movement
-    private UndoableEpisodeUpdateEvent? _pendingUndo;
-
     // Messages for the corner of the window (Controls/ToastHost).
     private readonly System.Reactive.Subjects.Subject<Controls.ToastMessage> _toastRequest = new();
     public IObservable<Controls.ToastMessage> ToastRequest => _toastRequest.AsObservable();
@@ -198,48 +195,6 @@ public partial class MainWindowViewModel
         return Task.CompletedTask;
     }
 
-    public Task Handle(UndoableEpisodeUpdateEvent notification, CancellationToken ct)
-    {
-        if (!_uiReady) return Task.CompletedTask;
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-        {
-            _pendingUndo = notification;
-
-            // Build the undo command — stored so the toast can reference it
-            var undoCommand = ReactiveCommand.CreateFromTask(async () =>
-            {
-                if (_pendingUndo == null) return;
-                if (DateTime.UtcNow > _pendingUndo.ExpiresAt)
-                {
-                    _pendingUndo = null;
-                    return;
-                }
-                // Revert the LastEpisodeNumber
-                if (_seriesService != null)
-                {
-                    await _seriesService.UpdateLastEpisodeAsync(
-                        _pendingUndo.MalId,
-                        _pendingUndo.PreviousEpisodeNumber);
-                    await LoadSeriesAsync();
-                }
-                _pendingUndo = null;
-            });
-
-            // Post activity to cloud feed (fire-and-forget, non-fatal)
-            // Never for a private show, or one the library doesn't know: friends would read its name.
-            if (_accountService != null && _allSeries.FirstOrDefault(s => s.MalId == notification.MalId) is { IsCensored: false, MalId: > 0 })
-                _ = _accountService.PostActivityAsync(
-                    "watched_episode",
-                    notification.SeriesTitle,
-                    notification.MalId,
-                    notification.NewEpisodeNumber);
-
-            ShowToast(new Controls.ToastMessage(notification.SeriesTitle, $"Now at episode {notification.NewEpisodeNumber}.",
-                Controls.ToastKind.Good, "Undo", undoCommand));
-        });
-        return Task.CompletedTask;
-    }
-
     public Task Handle(UnmatchedFileEvent notification, CancellationToken ct)
     {
         if (!_uiReady) return Task.CompletedTask;
@@ -316,13 +271,13 @@ public partial class MainWindowViewModel
                 // Remove first so the card always disappears on click.
                 RemovePendingConfirm(card);
 
-                // Also drop any OTHER pending cards for this series — the user
-                // just said "always download this show", so no more asking.
-                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                // "Always download this show" answers for its other waiting episodes as well.
+                var wanted = await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
                 {
-                    foreach (var other in PendingConfirms.Where(c => c.SeriesId == card.SeriesId).ToList())
-                        PendingConfirms.Remove(other);
+                    var others = PendingConfirms.Where(c => c.SeriesId == card.SeriesId && c != card).ToList();
+                    foreach (var other in others) PendingConfirms.Remove(other);
                     this.RaisePropertyChanged(nameof(HasPendingConfirms));
+                    return others.Prepend(card).DistinctBy(c => c.EpisodeNumber).OrderBy(c => c.EpisodeNumber).ToList();
                 });
 
                 if (_dbContextFactory != null)
@@ -347,10 +302,16 @@ public partial class MainWindowViewModel
                 {
                     try
                     {
-                        await _downloadQueue.EnqueueAsync(
-                            card.DownloadLink, card.SeriesId, card.EpisodeNumber,
-                            card.SeriesTitle, card.RssTitle, CancellationToken.None);
-                        ShowToast("Auto-download on", $"{card.SeriesTitle} — future episodes download automatically");
+                        var problems = new List<string>();
+                        foreach (var c in wanted)
+                        {
+                            var outcome = await _downloadQueue.EnqueueAsync(c.DownloadLink, c.SeriesId, c.EpisodeNumber,
+                                c.SeriesTitle, c.RssTitle, CancellationToken.None);
+                            if (!outcome.Accepted && !outcome.IsDuplicate) problems.Add($"Episode {c.EpisodeNumber}: {outcome.Reason}.");
+                        }
+                        ShowToast("Auto-download on", problems.Count == 0
+                            ? $"{card.SeriesTitle}: new episodes download by themselves from now on."
+                            : $"{card.SeriesTitle}. {string.Join(" ", problems)}");
                     }
                     catch (Exception ex)
                     {

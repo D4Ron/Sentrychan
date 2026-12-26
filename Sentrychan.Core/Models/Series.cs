@@ -69,6 +69,13 @@ public class Series
     /// <summary>This series' own preferred groups, comma separated; null uses the app's list.</summary>
     public string? PreferredGroups { get; set; }
 
+    /// <summary>
+    /// The next episode to be shown and when (UTC), as last heard. Once a show is over these stay as they
+    /// were: the date is then its last episode's. See <see cref="Library.AirInfo"/>.
+    /// </summary>
+    public int? NextEpisode { get; set; }
+    public DateTime? NextEpisodeAt { get; set; }
+
     public bool IsMovie => string.Equals(MediaType, "Movie", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>

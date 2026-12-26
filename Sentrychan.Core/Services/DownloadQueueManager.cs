@@ -13,6 +13,8 @@ public sealed record EnqueueOutcome(bool Accepted, bool IsDuplicate, string? Rea
 {
     public static readonly EnqueueOutcome Started = new(true, false, null);
     public static readonly EnqueueOutcome Queued  = new(true, false, "waiting for a free download slot");
+    /// <summary>In the queue, and tried again by itself: the site or the program didn't answer just now.</summary>
+    public static EnqueueOutcome Later(string reason) => new(true, false, reason);
     public static EnqueueOutcome Duplicate(string reason) => new(false, true, reason);
     public static EnqueueOutcome Failed(string reason)    => new(false, false, reason);
 }
@@ -50,6 +52,26 @@ public class DownloadQueueManager : IDisposable
 
     /// <summary>Set once the old "0 unless you typed something" setting has been replaced by the default.</summary>
     internal const string LimitAdoptedKey = "MaxConcurrentAdopted";
+
+    /// <summary>
+    /// Waits before another try at starting a download. The site being down for a minute, or the line for
+    /// an hour, used to fail it at once — and by the next look the feed had moved on.
+    /// </summary>
+    internal static readonly TimeSpan[] StartAgainAfter =
+        [TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(20), TimeSpan.FromHours(1), TimeSpan.FromHours(3)];
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, (int Tries, DateTime NotBefore)> _startTries = new();
+    internal void ForgetWaits() { foreach (var (id, t) in _startTries) _startTries[id] = (t.Tries, DateTime.MinValue); }
+
+    /// <summary>With less than this left on the download drive nothing new is started.</summary>
+    internal const long LeastFreeSpace = 2L * 1024 * 1024 * 1024;
+
+    /// <summary>Free bytes where downloads go, or null when that can't be told. Replaced in tests.</summary>
+    internal Func<string, long?> FreeSpace { get; set; } = path =>
+    {
+        try { return Path.GetPathRoot(Path.GetFullPath(path)) is { Length: > 0 } root && !root.StartsWith(@"\\") ? new DriveInfo(root).AvailableFreeSpace : null; }
+        catch (Exception) { return null; }
+    };
 
     /// <summary>The queue changed — something was added, started, held, finished or removed.</summary>
     public event Action? Changed;
@@ -157,7 +179,7 @@ public class DownloadQueueManager : IDisposable
     /// Refuses duplicates (see <see cref="FindDuplicateAsync"/>): an episode arriving on two
     /// feeds, a double click, or a batch re-queuing what's already there used to download
     /// twice. <paramref name="allowExistingFile"/> is for a deliberate replacement, such as
-    /// picking a v2 of an episode you have.
+    /// picking a v2 of an episode you have. <paramref name="via"/>: another program than the usual one.
     /// </summary>
     public async Task<EnqueueOutcome> EnqueueAsync(
         string url,
@@ -166,7 +188,8 @@ public class DownloadQueueManager : IDisposable
         string seriesTitle,
         string rssTitle,
         CancellationToken ct = default,
-        bool allowExistingFile = false)
+        bool allowExistingFile = false,
+        IDownloadBackend? via = null)
     {
         if (string.IsNullOrWhiteSpace(url))
         {
@@ -212,7 +235,7 @@ public class DownloadQueueManager : IDisposable
                 DownloadLink     = url,
                 RssTitle         = isPrivate ? Vault.Privacy.Placeholder : rssTitle ?? string.Empty,
                 ExpectedFileName = expectedName,
-                Backend          = Enum.TryParse<DownloadBackend>(_router.Active.BackendType, ignoreCase: true, out var be) ? be : DownloadBackend.SystemDefault,
+                Backend          = Enum.TryParse<DownloadBackend>((via ?? _router.Active).BackendType, ignoreCase: true, out var be) ? be : DownloadBackend.SystemDefault,
                 Status           = JobStatus.Pending,
                 CreatedAt        = DateTime.UtcNow,
                 QueuedAt         = DateTime.UtcNow,
@@ -228,6 +251,8 @@ public class DownloadQueueManager : IDisposable
             {
                 case null:
                     return EnqueueOutcome.Duplicate("that release is already downloading");
+                case JobStatus.Pending when now.FailureReason is { Length: > 0 } why:
+                    return EnqueueOutcome.Later(why);
                 case JobStatus.Pending:
                     _logger.LogInformation("Queued {Title} Ep {Ep} — it starts when a slot frees", logTitle, episodeNumber);
                     return EnqueueOutcome.Queued;
@@ -239,10 +264,10 @@ public class DownloadQueueManager : IDisposable
                         MonitorStatus.Error,
                         ErrorMessage: gone
                             ? $"{logTitle} Ep {episodeNumber}: {ReleaseGoneException.Reason}"
-                            : $"Download failed to start: {logTitle} Ep {episodeNumber} via {_router.Active.Name}"), ct);
-                    return EnqueueOutcome.Failed(gone ? "this release was taken down" : $"{_router.Active.Name} couldn't start it");
+                            : $"Download failed to start: {logTitle} Ep {episodeNumber} via {(via ?? _router.Active).Name}"), ct);
+                    return EnqueueOutcome.Failed(gone ? "this release was taken down" : $"{(via ?? _router.Active).Name} couldn't start it");
                 default:
-                    _logger.LogInformation("Started {Title} Ep {Ep} via {Backend}", logTitle, episodeNumber, _router.Active.Name);
+                    _logger.LogInformation("Started {Title} Ep {Ep} via {Backend}", logTitle, episodeNumber, (via ?? _router.Active).Name);
                     return EnqueueOutcome.Started;
             }
         }
@@ -310,11 +335,20 @@ public class DownloadQueueManager : IDisposable
             }
 
         var savePath = await ResolveSavePathAsync(db, ct);
+        var full = FreeSpace(savePath) is { } free && free < LeastFreeSpace;
+        var now = DateTime.UtcNow;
         foreach (var job in open.Where(j => j is { Status: JobStatus.Pending, IsPaused: false }).Except(running).ToList())
         {
             if (ct.IsCancellationRequested) break;
             var slot = TakesASlot(job);
+            if (!full && job.FailureReason == NoRoom) job.FailureReason = null;
             if (slot && limit > 0 && running.Count >= limit) continue;
+            if (slot && full)
+            {
+                job.FailureReason = NoRoom;
+                continue;
+            }
+            if (_startTries.TryGetValue(job.Id, out var before) && before.NotBefore > now) continue;
 
             string? handle = null;
             var reason = $"{BackendOf(job).Name} couldn't start it. The link may be dead, or the site didn't answer.";
@@ -339,14 +373,26 @@ public class DownloadQueueManager : IDisposable
 
             if (handle == null)
             {
+                var tries = before.Tries + 1;
+                // A release that's gone won't come back, and another program isn't asked twice.
+                if (slot && reason != ReleaseGoneException.Reason && tries <= StartAgainAfter.Length)
+                {
+                    var at = DateTime.UtcNow + StartAgainAfter[tries - 1];
+                    _startTries[job.Id] = (tries, at);
+                    job.FailureReason = $"It couldn't be started. Trying again at {at.ToLocalTime():HH:mm}.";
+                    continue;
+                }
+                _startTries.TryRemove(job.Id, out _);
                 job.Status = JobStatus.Failed;
                 job.FailureReason = reason;
                 continue;
             }
+            _startTries.TryRemove(job.Id, out _);
             if (isPrivate) await _vault!.MarkPrivateAsync([handle], ct);
             job.TorrentHash = handle;
             job.Status = JobStatus.Downloading;
             job.FailureReason = null;
+            job.MovedAt ??= DateTime.UtcNow; // the time spent waiting in line isn't held against it
             if (slot) running.Add(job);
             // Saved as it goes: starting one can take seconds, and a crash halfway through must not
             // leave torrents running that the database doesn't know.
@@ -363,7 +409,7 @@ public class DownloadQueueManager : IDisposable
             var backend = BackendOf(job);
             try
             {
-                if (await backend.GetStatusAsync(handle, ct) is { } status) job.Progress = status.ProgressPercent;
+                if (await backend.GetStatusAsync(handle, ct) is { } status) NoteProgress(job, status.ProgressPercent);
                 await backend.HoldAsync(handle, ct);
             }
             catch (Exception ex) { _logger.LogWarning("Couldn't hold a download: {Message}", ex.Message); }
@@ -389,6 +435,50 @@ public class DownloadQueueManager : IDisposable
         }, ct);
     }
 
+    private const string NoRoom = "Waiting: the drive for downloads is nearly full.";
+
+    private static void NoteProgress(DownloadJob job, double percent)
+    {
+        // A hash check starts over at 0 and climbs back: only getting further than ever before counts.
+        if (percent > job.Progress + 0.05) job.MovedAt = DateTime.UtcNow;
+        job.Progress = Math.Max(job.Progress, percent);
+    }
+
+    /// <summary>A download that hasn't got any further in this long, with nobody sharing it, is dead.</summary>
+    public static readonly TimeSpan DeadAfter = TimeSpan.FromHours(24);
+
+    /// <summary>
+    /// The episode a stalled download is for, once it has been stuck for so long that another release should
+    /// be looked for; null while there's still hope, or when it isn't one episode of a library show.
+    /// </summary>
+    public async Task<DownloadJob?> FindDeadAsync(string handle, double percent, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var job = await db.DownloadJobs.Include(j => j.Series)
+            .FirstOrDefaultAsync(j => j.TorrentHash == handle && (j.Status == JobStatus.Downloading || j.Status == JobStatus.Pending), ct);
+        if (job == null) return null;
+        NoteProgress(job, percent);
+        await db.SaveChangesAsync(ct);
+        return job is { Series: not null, EpisodeNumber: > 0, IsPaused: false } && DateTime.UtcNow - (job.MovedAt ?? job.CreatedAt) > DeadAfter ? job : null;
+    }
+
+    /// <summary>Another release takes the place of a dead one, at its place in the queue.</summary>
+    public Task SwapAsync(int jobId, string link, string title, CancellationToken ct = default) => ChangeAsync(async db =>
+    {
+        if (await db.DownloadJobs.FirstOrDefaultAsync(j => j.Id == jobId && (j.Status == JobStatus.Downloading || j.Status == JobStatus.Pending), ct) is not { } job) return;
+        if (job.TorrentHash is { } handle)
+        {
+            try { await BackendOf(job).RemoveAsync(handle, deleteData: true, ct); }
+            catch (Exception ex) { _logger.LogWarning("Couldn't cancel a dead download: {Message}", ex.Message); }
+        }
+        var isPrivate = _vault?.IsPrivateDownload(job.DownloadLink) == true;
+        if (isPrivate) await _vault!.MarkPrivateAsync([link, title], ct);
+        (job.DownloadLink, job.RssTitle, job.ExpectedFileName) = (link, isPrivate ? Vault.Privacy.Placeholder : title, title);
+        (job.TorrentHash, job.Status, job.FailureReason, job.Progress, job.MovedAt) = (null, JobStatus.Pending, null, 0, DateTime.UtcNow);
+        _startTries.TryRemove(job.Id, out _);
+        _logger.LogInformation("Nobody shares the old release any more — taking {Title} instead", Vault.Privacy.Name(title, link));
+    }, ct);
+
     /// <summary>The engine gave a download up.</summary>
     public Task FailAsync(string handle, string reason, CancellationToken ct = default) => ChangeAsync(db =>
         db.DownloadJobs.Where(j => j.TorrentHash == handle && j.Status == JobStatus.Downloading)
@@ -409,7 +499,7 @@ public class DownloadQueueManager : IDisposable
     public Task ResumeAsync(IEnumerable<int> ids, CancellationToken ct = default) => ChangeAsync(async db =>
     {
         var jobs = (await OpenJobsAsync(db, ids, ct)).Where(j => j.IsPaused).ToList();
-        foreach (var job in jobs) job.IsPaused = false;
+        foreach (var job in jobs) { job.IsPaused = false; job.MovedAt = DateTime.UtcNow; _startTries.TryRemove(job.Id, out _); }
         await ToFrontAsync(db, jobs, ct);
     }, ct);
 
@@ -426,6 +516,8 @@ public class DownloadQueueManager : IDisposable
             job.Status = JobStatus.Pending;
             job.IsPaused = false;
             job.FailureReason = null;
+            job.MovedAt = DateTime.UtcNow;
+            _startTries.TryRemove(job.Id, out _);
             job.QueuedAt = DateTime.UtcNow;
             if (Enum.TryParse<DownloadBackend>(_router.Active.BackendType, true, out var backend)) job.Backend = backend;
         }

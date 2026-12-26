@@ -5,6 +5,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Sentrychan.UI.Services;
 using System;
 using System.Collections.Generic;
 
@@ -15,9 +16,9 @@ public enum SentryPose { Idle, Patrol, Search, Catch, Sleep, Error, Cheer, Read,
 
 /// <summary>
 /// Sentry-chan, or Sentrykun in secret mode, as an animated pixel sprite. The sheets are drawn by
-/// tools/sprites/make_sprites.py. It only ticks while it can be seen: a window in the tray draws nothing.
+/// tools/sprites/make_sprites.py, one for each look in Settings; the serious look has icons instead. It only ticks while it can be seen: a window in the tray draws nothing.
 /// </summary>
-public sealed class PixelSprite : Control
+public sealed partial class PixelSprite : Control
 {
     public const int FrameWidth = 64, FrameHeight = 56;
 
@@ -36,6 +37,19 @@ public sealed class PixelSprite : Control
     private static bool _isSentrykun;
     private static event Action? CharacterChanged;
 
+    /// <summary>The look changed: every one on screen is measured and drawn again.</summary>
+    internal static void LookChanged() => CharacterChanged?.Invoke();
+
+    /// <summary>A look of its own, whatever the app wears: for choosing one.</summary>
+    public static readonly StyledProperty<AppLook?> LookProperty = AvaloniaProperty.Register<PixelSprite, AppLook?>(nameof(Look));
+    /// <summary>Stands for somebody in the room. The serious look then shows a person, not what's going on.</summary>
+    public static readonly StyledProperty<bool> IsPersonProperty = AvaloniaProperty.Register<PixelSprite, bool>(nameof(IsPerson));
+
+    public AppLook? Look { get => GetValue(LookProperty); set => SetValue(LookProperty, value); }
+    public bool IsPerson { get => GetValue(IsPersonProperty); set => SetValue(IsPersonProperty, value); }
+    private AppLook Wears => Look ?? AppLooks.Current;
+    private int Frames => Wears == AppLook.Serious ? Spokes : FrameCounts[(int)Pose];
+
     public static readonly StyledProperty<SentryPose> PoseProperty =
         AvaloniaProperty.Register<PixelSprite, SentryPose>(nameof(Pose));
 
@@ -53,37 +67,36 @@ public sealed class PixelSprite : Control
     public SentryPose Pose { get => GetValue(PoseProperty); set => SetValue(PoseProperty, value); }
     public int Scale { get => GetValue(ScaleProperty); set => SetValue(ScaleProperty, value); }
 
-    private static Bitmap? _chan, _kun;
     private DispatcherTimer? _timer;
     private int _frame;
     private Window? _window;
 
     static PixelSprite()
     {
-        AffectsRender<PixelSprite>(PoseProperty, VariantProperty);
-        AffectsMeasure<PixelSprite>(ScaleProperty);
+        AffectsRender<PixelSprite>(PoseProperty, VariantProperty, IsPersonProperty);
+        AffectsMeasure<PixelSprite>(ScaleProperty, LookProperty);
         PoseProperty.Changed.AddClassHandler<PixelSprite>((s, _) => s._frame = 0);
     }
 
     public PixelSprite() => RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.None);
 
-    private static readonly Bitmap?[] _guests = new Bitmap?[Guests];
+    private static readonly Dictionary<string, Bitmap> Sheets = [];
 
-    private Bitmap Sheet => Variant is > 0 and <= Guests ? _guests[Variant - 1] ??= Load($"guest{Variant}")
-        : IsSentrykun ? _kun ??= Load("sentrykun") : _chan ??= Load("sentrychan");
+    private Bitmap Sheet => Load((Variant is > 0 and <= Guests ? $"guest{Variant}" : IsSentrykun ? "sentrykun" : "sentrychan") + AppLooks.SheetSuffix(Wears));
 
     private static Bitmap Load(string name)
     {
+        if (Sheets.TryGetValue(name, out var have)) return have;
         using var stream = AssetLoader.Open(new Uri($"avares://Sentrychan.UI/Assets/Sprites/{name}.png"));
-        return new Bitmap(stream);
+        return Sheets[name] = new Bitmap(stream);
     }
 
-    protected override Size MeasureOverride(Size availableSize) => new(FrameWidth * Scale, FrameHeight * Scale);
+    protected override Size MeasureOverride(Size availableSize) => Wears == AppLook.Serious ? new(PlainSize + 8, PlainSize + 8) : new(FrameWidth * Scale, FrameHeight * Scale);
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        CharacterChanged += InvalidateVisual;
+        CharacterChanged += Redraw;
         _window = e.Root as Window;
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(130), DispatcherPriority.Background, OnTick);
         _timer.Start();
@@ -91,22 +104,31 @@ public sealed class PixelSprite : Control
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        CharacterChanged -= InvalidateVisual;
+        CharacterChanged -= Redraw;
         _timer?.Stop();
         _timer = null;
         _window = null;
         base.OnDetachedFromVisualTree(e);
     }
 
+    private void Redraw()
+    {
+        _frame = 0;
+        InvalidateMeasure();
+        InvalidateVisual();
+    }
+
     private void OnTick(object? sender, EventArgs e)
     {
         if (!Animate || !IsEffectivelyVisible || _window?.Classes.Contains("idle") == true) return;
-        _frame = (_frame + 1) % FrameCounts[(int)Pose];
+        if (Wears == AppLook.Serious && (Pose != SentryPose.Patrol || IsPerson)) return; // only waiting moves
+        _frame = (_frame + 1) % Frames;
         InvalidateVisual();
     }
 
     public override void Render(DrawingContext context)
     {
+        if (Wears == AppLook.Serious) { RenderPlain(context); return; }
         var frame = Animate ? _frame % FrameCounts[(int)Pose] : 0;
         context.DrawImage(Sheet,
             new Rect(frame * FrameWidth, (int)Pose * FrameHeight, FrameWidth, FrameHeight),

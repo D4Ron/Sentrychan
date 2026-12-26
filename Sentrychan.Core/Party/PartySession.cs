@@ -79,6 +79,13 @@ public sealed class PartySession : IAsyncDisposable
     public double? StartsIn { get { lock (_gate) return Phase == PartyPhase.Lobby && _startsByItself is { } at ? Math.Max(0, (at - Now).TotalSeconds) : null; } }
     /// <summary>Leaving as the host passes the room on instead of closing it. Not in a direct room: it runs on the host's computer.</summary>
     public bool OutlivesHost { get; set; } = true;
+    /// <summary>The host's copy, for guests without one.</summary>
+    public PartyOffer? Offer { get; private set; }
+    /// <summary>A guest of a planned party may be early: the room isn't given up because no host is in it yet.</summary>
+    public bool WaitsForHost { get; set; }
+    /// <summary>Someone has opened the room.</summary>
+    public bool HasHost { get { lock (_gate) return _hostId != null; } }
+    private bool _needsCompany;
     public bool AnyoneControls { get; private set; }
     public bool CanControl => IsHost || AnyoneControls;
     public bool IsLineUp { get; private set; } = true;
@@ -154,8 +161,10 @@ public sealed class PartySession : IAsyncDisposable
 
     /// <summary>Host: puts something else on. Everyone is back in the lobby until it starts.</summary>
     /// <param name="startsIn">Seconds after which it starts by itself, once everyone has it.</param>
-    public Task ChangeMediaAsync(PartyMedia media, double? startsIn = null) => HostAsync(() =>
+    /// <param name="needsCompany">It doesn't start by itself for the host alone: a planned party waits for its first guest.</param>
+    public Task ChangeMediaAsync(PartyMedia media, double? startsIn = null, bool needsCompany = false) => HostAsync(() =>
     {
+        _needsCompany = needsCompany;
         var same = media.MalId == Media?.MalId && media.Title == Media?.Title && media.Episode == Media?.Episode;
         (Media, Phase, IsPlaying, IsWaiting, IsOver, _anchor) = (media, PartyPhase.Lobby, false, false, false, 0);
         _startsByItself = startsIn is { } s ? Now + TimeSpan.FromSeconds(s) : null;
@@ -169,6 +178,9 @@ public sealed class PartySession : IAsyncDisposable
     /// <summary>Host: the episode is through.</summary>
     public Task FinishAsync(double at) => Phase != PartyPhase.Watching || IsOver ? Task.CompletedTask : HostAsync(() =>
         (_anchor, _anchorTime, IsPlaying, IsWaiting, IsOver) = (at, Now, false, false, true));
+
+    /// <summary>Host: guests may watch its copy, or not any more (null).</summary>
+    public Task SetOfferAsync(PartyOffer? offer) => HostAsync(() => Offer = offer);
 
     /// <summary>Host: don't start by itself after all.</summary>
     public Task HoldStartAsync() => HostAsync(() => _startsByItself = null);
@@ -190,6 +202,7 @@ public sealed class PartySession : IAsyncDisposable
             // Everyone's clock runs already, so the new host simply carries on with theirs.
             (_hostId, _hostHeard) = (id, Now);
             foreach (var m in _members.Values) m.IsHost = m.Id == id;
+            Offer = null; // it was the old host's
             name = _members.GetValueOrDefault(id)?.Name;
         }
         if (name != null) Noted?.Invoke(id == _me.Id ? "You're the host now" : $"{name} is the host now");
@@ -294,7 +307,7 @@ public sealed class PartySession : IAsyncDisposable
         lock (_gate)
         {
             if (IsHost && Phase == PartyPhase.Lobby && _startsByItself is { } due && Now >= due)
-                start = _members.Values.All(m => m.HasVideo) || (_me.HasVideo && Now - due > HoldStartAtMost);
+                start = (!_needsCompany || _members.Count > 1) && (_members.Values.All(m => m.HasVideo) || (_me.HasVideo && Now - due > HoldStartAtMost));
         }
         if (start) { _ = StartAsync(); return; }
         lock (_gate)
@@ -318,7 +331,7 @@ public sealed class PartySession : IAsyncDisposable
     private Task SendStateAsync(string? note = null) => SendAsync(PartyMessageType.State, m => m with
     {
         Text = note, Over = IsOver, StartsIn = StartsIn,
-        Media = Media, Started = Phase != PartyPhase.Lobby, Playing = IsPlaying, Waiting = IsWaiting,
+        Offer = Offer, Media = Media, Started = Phase != PartyPhase.Lobby, Playing = IsPlaying, Waiting = IsWaiting,
         Shared = AnyoneControls, Position = Position, Countdown = CountdownLeft,
     });
 
@@ -377,6 +390,8 @@ public sealed class PartySession : IAsyncDisposable
         {
             var isNew = !_members.TryGetValue(m.From, out var member);
             member ??= _members[m.From] = new PartyMember { Id = m.From };
+            // The first guest of a planned party after its time: half a minute to sit down, not a start in their face.
+            if (isNew && IsHost && _needsCompany && _members.Count == 2 && _startsByItself is { } due && Now > due) _startsByItself = Now + TimeSpan.FromSeconds(30);
             // The first host heard stays the host: a guest can't take the room over by saying so.
             if (m.Host && _hostId == null) _hostId = m.From;
             member.IsHost = m.From == _hostId;
@@ -403,6 +418,7 @@ public sealed class PartySession : IAsyncDisposable
             if (m.Media != Media) (Media, _me.IsReady, _me.HasVideo, _me.Length) = (m.Media, false, false, 0);
             var before = Phase == PartyPhase.Watching ? (IsPlaying && !IsWaiting ? _anchor + (Now - _anchorTime).TotalSeconds : _anchor) : -1;
             (AnyoneControls, IsPlaying, IsWaiting, _anchor, _anchorTime) = (m.Shared, m.Playing, m.Waiting, Math.Max(0, m.Position), Now);
+            Offer = m.Offer;
             (IsOver, _startsByItself) = (m.Over, m.StartsIn is >= 0 and < 3600 ? Now + TimeSpan.FromSeconds(m.StartsIn.Value) : null);
             if (!m.Started) Phase = PartyPhase.Lobby;
             else if (m.Countdown > 0) { Phase = PartyPhase.Countdown; _startsAt = _anchorTime = Now + TimeSpan.FromSeconds(Math.Min(m.Countdown, 10)); }
@@ -433,7 +449,7 @@ public sealed class PartySession : IAsyncDisposable
         MoveOn();
         _ = SendAsync(PartyMessageType.Here);
         if (IsHost) { _ = SendStateAsync(); _ = WaitForStragglersAsync(); }
-        else if (Now - _hostHeard > HostGoneAfter) { End("The host has gone quiet."); return; }
+        else if (Now - _hostHeard > HostGoneAfter && !(WaitsForHost && _hostId == null)) { End("The host has gone quiet."); return; }
 
         List<string> gone;
         lock (_gate) gone = [.. _members.Values.Where(m => !m.IsMe && Now - m.LastHeard > (m.IsHost ? HostGoneAfter : GoneAfter)).Select(m => m.Id)];

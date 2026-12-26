@@ -21,7 +21,7 @@
                             Padding="0,22,0,24">
                         <Grid ColumnDefinitions="280,*" ColumnSpacing="40">
                             <StackPanel Grid.Column="0" Spacing="6">
-                                <TextBlock Text="{TemplateBinding Title}" FontSize="17" FontFamily="{StaticResource DisplayFont}"
+                                <TextBlock Text="{TemplateBinding Title}" FontSize="17" FontFamily="{DynamicResource DisplayFont}"
                                            Foreground="{DynamicResource TextPrimaryBrush}"/>
                                 <TextBlock Text="{TemplateBinding Description}" FontSize="13.5" TextWrapping="Wrap"
                                            Foreground="{DynamicResource TextSecondaryBrush}"
@@ -146,6 +146,12 @@
                                         <ComboBox ItemsSource="{Binding GroupModeOptions}" SelectedItem="{Binding GroupMode}"
                                                   HorizontalAlignment="Left" MinWidth="260"/>
                                         <TextBlock Classes="hint" Text="{Binding GroupModeHint}"/>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <ToggleSwitch IsChecked="{Binding CatchUpMissed}"
+                                                      OnContent="Search for missed episodes" OffContent="Search for missed episodes"/>
+                                        <TextBlock Classes="hint"
+                                                   Text="Feeds only list the latest releases. Episodes that came out while the app was off are looked up by name."/>
                                     </StackPanel>
                                 </StackPanel>
                             </ctrls:SettingsSection>
@@ -457,6 +463,24 @@
                                 </Grid>
                             </ctrls:SettingsSection>
 
+                            <ctrls:SettingsSection Title="Look"
+                                                   Description="Who keeps you company while the app loads, searches and downloads. Serious goes without, and tones the pages down as well.">
+                                <ListBox Classes="looks" ItemsSource="{Binding Looks}" SelectedItem="{Binding Look}">
+                                    <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="services:LookChoice">
+                                            <StackPanel Width="146" Spacing="2">
+                                                <Panel Height="116">
+                                                    <ctrls:PixelSprite Look="{Binding Look}" Pose="Patrol" Scale="2" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Panel>
+                                                <TextBlock Text="{Binding Name}" FontWeight="ExtraBold" HorizontalAlignment="Center"/>
+                                                <TextBlock Classes="hint" Text="{Binding About}" HorizontalAlignment="Center" TextAlignment="Center"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </ctrls:SettingsSection>
+
                             <ctrls:SettingsSection Title="Manga screens"
                                                    Description="How the Manga and Novels pages look. Applies when you next open them.">
                                 <StackPanel>
@@ -471,8 +495,8 @@
                             </ctrls:SettingsSection>
 
                                 <ctrls:SettingsSection Title="Animations"
-                                                       Description="Sentry-chan walking, reading, searching and dozing off.">
-                                    <ToggleSwitch IsChecked="{Binding Animations}" OnContent="Let her move" OffContent="Let her move"/>
+                                                       Description="The character walking, reading, searching and dozing off.">
+                                    <ToggleSwitch IsChecked="{Binding Animations}" OnContent="Moving" OffContent="Standing still"/>
                                 </ctrls:SettingsSection>
 
                             <ctrls:SettingsSection Title="Background"

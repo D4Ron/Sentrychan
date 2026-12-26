@@ -39,6 +39,14 @@ public class ThemeService : IThemeService, ISecretModeService
         Rebuild();
     }
 
+    public void ApplyLook(AppLook look)
+    {
+        if (AppLooks.Current == look) return;
+        AppLooks.Current = look;
+        Rebuild();
+        Dispatcher.UIThread.Post(Controls.PixelSprite.LookChanged);
+    }
+
     public bool TryUnlock(string password)
     {
         // A PIN the user set replaces the built-in code, which anyone can read in the source.
@@ -84,7 +92,7 @@ public class ThemeService : IThemeService, ISecretModeService
             var app = Application.Current;
             if (app?.Resources == null) return;
 
-            var next = Palette.Build(_currentTheme, _isSecretMode);
+            var next = Palette.Build(_currentTheme, _isSecretMode, AppLooks.Current == AppLook.Serious);
             // Menus, scroll bars and the like come from the system theme, which has a light and a dark side.
             app.RequestedThemeVariant = Palette.IsLight(_currentTheme, _isSecretMode)
                 ? Avalonia.Styling.ThemeVariant.Light : Avalonia.Styling.ThemeVariant.Dark;

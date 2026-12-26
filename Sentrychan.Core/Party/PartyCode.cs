@@ -35,6 +35,9 @@ public sealed class PartyCode
 
     internal byte[] Key => HKDF.DeriveKey(HashAlgorithmName.SHA256, _secret, 32, info: "sentry-party-key"u8.ToArray());
 
+    /// <summary>The key a shared file is sealed with; the salt is new for every file.</summary>
+    internal byte[] FileKey(byte[] salt) => HKDF.DeriveKey(HashAlgorithmName.SHA256, _secret, 32, salt, "sentry-party-file"u8.ToArray());
+
     private string Derive(string purpose) =>
         Convert.ToHexString(HKDF.DeriveKey(HashAlgorithmName.SHA256, _secret, 16, info: Encoding.ASCII.GetBytes("sentry-party-" + purpose))).ToLowerInvariant();
 

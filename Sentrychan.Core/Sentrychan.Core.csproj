@@ -30,6 +30,8 @@
     <PackageReference Include="supabase" Version="1.1.1" />
     <PackageReference Include="supabase.postgrest" Version="4.0.3" />
     <PackageReference Include="MonoTorrent" Version="3.0.3-alpha.unstable.rev0049" />
+    <!-- What MonoTorrent opens router ports with; a watch party asks the same way. Keep it at the version MonoTorrent brings. -->
+    <PackageReference Include="Mono.Nat" Version="3.0.0" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.0" />
   </ItemGroup>
 

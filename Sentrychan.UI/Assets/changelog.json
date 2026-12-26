@@ -1,5 +1,20 @@
 [
   {
+    "id": "2026-12-26b",
+    "title": "Planned watch parties, and a look for every taste",
+    "changes": [
+      "Plan a watch party for later: pick the day, the time and the episodes, and paste the invitation into your group chat. Everyone who pastes it into Sentrychan gets the missing episodes downloaded ahead of time, the same release as yours if it can be found, and a reminder before it starts.",
+      "Friends without the episode can watch your copy in an online party, if you allow it. No VPN needed: your router is asked to let them in while the room is open. If it can't, the room tells you.",
+      "For those who want it, a party can run entirely on your own computer: over your home network, a VPN such as Tailscale or ZeroTier, or straight through your router. Choose \"A direct line\".",
+      "Four looks under Settings, Appearance: Sentry-chan as you know her, an edgy one, a grown-up one, and a serious one without a character.",
+      "Episodes you missed while the computer was off are searched for by themselves. You can turn this off under Settings, Downloads.",
+      "A download that nobody shares any more is replaced by another release after a day, and one that couldn't start is tried again.",
+      "Nothing new starts when the disk is almost full, and a corrected version of an episode replaces the old one.",
+      "Removing a show also stops its downloads.",
+      "A manga source that doesn't answer no longer holds up the others."
+    ]
+  },
+  {
     "id": "2026-12-26",
     "title": "Downloads that were taken down",
     "changes": [

@@ -11,6 +11,8 @@ public sealed class PartyPlayer : IDisposable
 {
     private LibVLC? _vlc;
     private Media? _media;
+    private System.IO.Stream? _stream;
+    private MediaInput? _input;
     private Task? _ready;
     private bool _disposed, _wantsPlay;
     private double _lastAt = -1;
@@ -54,15 +56,23 @@ public sealed class PartyPlayer : IDisposable
         }
     }
 
-    /// <summary>Opens a file or address and waits at the first frame.</summary>
-    public async Task OpenAsync(string source)
+    /// <summary>What's playing comes from the host, not from this computer.</summary>
+    public bool IsRemote => _stream != null || Source?.StartsWith("http", StringComparison.Ordinal) == true;
+
+    /// <summary>Opens a file, an address or the host's copy, and waits at the first frame.</summary>
+    public async Task OpenAsync(string source, System.IO.Stream? stream = null)
     {
         await ReadyAsync();
-        if (Player == null || _vlc == null) { Changed?.Invoke(); return; }
+        if (Player == null || _vlc == null) { stream?.Dispose(); Changed?.Invoke(); return; }
         Close();
         Problem = null;
-        Source = source;
-        _media = new Media(_vlc, new Uri(source));
+        Source = stream != null ? "the host's copy" : source;
+        if (stream != null)
+        {
+            (_stream, _input) = (stream, new StreamMediaInput(stream));
+            _media = new Media(_vlc, _input);
+        }
+        else _media = new Media(_vlc, new Uri(source));
         _media.AddOption(":start-paused");
         Player.Play(_media);
         (_wantsPlay, _lastAt) = (false, -1);
@@ -104,10 +114,12 @@ public sealed class PartyPlayer : IDisposable
 
     public void Close()
     {
+        _stream?.Dispose(); // first: VLC may be waiting for a piece of it, and stopping waits for VLC
         if (Player is { } p && Source != null) try { p.Stop(); } catch (VLCException) { }
         (Source, _length, _jumpWhenOpen) = (null, 0, null);
         _media?.Dispose();
-        _media = null;
+        _input?.Dispose();
+        (_media, _input, _stream) = (null, null, null);
         if (Player != null && _rate != 1) Player.SetRate(_rate = 1);
     }
 

@@ -300,6 +300,22 @@ public class DownloadHubViewModel : ViewModelBase
         catch { }
     }
 
+    /// <summary>The show of the library a release belongs to, and which of its episodes it is (0 for a batch).</summary>
+    private async Task<(Series? Series, int Episode)> PlaceAsync(string title, CancellationToken ct)
+    {
+        if (App.Services?.GetService(typeof(ITitleResolverService)) is not ITitleResolverService { IsReady: true } titles) return default;
+        var secret = (App.Services?.GetService(typeof(ISecretModeService)) as ISecretModeService)?.IsSecretModeActive == true;
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        // In secret mode only its own shows count: anything else started there is private.
+        foreach (var series in await db.Series.AsNoTracking().Where(s => s.IsCensored == secret).ToListAsync(ct))
+        {
+            var (verdict, episode) = Sentrychan.Core.Services.ReleaseMatcher.Match(titles, title, series);
+            if (verdict != Sentrychan.Core.Services.ReleaseVerdict.Yes) continue;
+            return (series, Sentrychan.Core.Services.TitleResolverService.IsBatchRelease(title, 0) ? 0 : episode ?? 0);
+        }
+        return default;
+    }
+
     private async Task ExecuteDownloadResultAsync(ReleaseResultRowVm row, CancellationToken ct)
     {
         var rawResult = row.GetUnderlyingResult();
@@ -314,16 +330,7 @@ public class DownloadHubViewModel : ViewModelBase
             return;
         }
 
-        // Same duplicate rule as every other download path (this one adds the job itself).
-        var queue = App.Services?.GetService(typeof(Sentrychan.Core.Services.DownloadQueueManager)) as Sentrychan.Core.Services.DownloadQueueManager;
-        var duplicate = queue == null ? null
-            : await queue.FindDuplicateAsync(downloadUrl, 0, 0, rawResult.Title, rawResult.Title, ct: ct);
-        if (duplicate != null)
-        {
-            StatusMessage = $"Not downloading again — {duplicate}.";
-            return;
-        }
-
+        if (App.Services?.GetService(typeof(Sentrychan.Core.Services.DownloadQueueManager)) is not Sentrychan.Core.Services.DownloadQueueManager queue) return;
         var backend = await _picker.PickBackendAsync(DownloadContext.Hub, ct);
         if (backend == null) return;
 
@@ -331,56 +338,19 @@ public class DownloadHubViewModel : ViewModelBase
 
         try
         {
-            await using var db = await _dbFactory.CreateDbContextAsync(ct);
-            var envPath = (await db.AppConfigs.FirstOrDefaultAsync(c => c.Key == "DownloadPath", ct))?.Value ?? "";
-
-            var safeName = string.Concat(rawResult.Title
-                .Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-            var savePath = string.IsNullOrEmpty(safeName)
-                ? envPath
-                : System.IO.Path.Combine(envPath, safeName);
-
-            // Same rule as the download queue: secret-mode or adult-index downloads are private —
-            // registered with the vault before the backend sees them, encrypted on arrival, and
-            // never given a folder named after them.
-            var vault = App.Services?.GetService(typeof(Sentrychan.Core.Vault.VaultService)) as Sentrychan.Core.Vault.VaultService;
-            var secret = (App.Services?.GetService(typeof(ISecretModeService)) as ISecretModeService)?.IsSecretModeActive == true;
-            var releases = App.Services?.GetService(typeof(IReleaseProviders)) as IReleaseProviders;
-            var isPrivate = vault != null && (secret || releases?.IsAdultFeed(downloadUrl) == true);
-            if (isPrivate)
+            // Through the queue like every other download. This page used to start torrents by itself, past
+            // the limit, and as if the show weren't in the library: its episodes ended up in _Standalone.
+            var (series, episode) = await PlaceAsync(rawResult.Title, ct);
+            var outcome = await queue.EnqueueAsync(downloadUrl, series?.Id ?? 0, episode, series?.Title ?? rawResult.Title, rawResult.Title, ct,
+                allowExistingFile: true, via: backend);
+            if (outcome.Accepted) row.MarkDownloaded();
+            StatusMessage = outcome switch
             {
-                await vault!.MarkPrivateAsync([downloadUrl, rawResult.Title], ct);
-                savePath = envPath;
-            }
-
-            var handle = await backend.AddAsync(downloadUrl, savePath, rawResult.Title, ct);
-            if (isPrivate && handle != null) await vault!.MarkPrivateAsync([handle], ct);
-            if (handle != null && await db.DownloadJobs.AnyAsync(j => j.TorrentHash == handle &&
-                    (j.Status == JobStatus.Downloading || j.Status == JobStatus.Pending), ct))
-            {
-                StatusMessage = "Not downloading again — that release is already downloading.";
-            }
-            else if (handle != null)
-            {
-                db.DownloadJobs.Add(new DownloadJob
-                {
-                    DownloadLink     = downloadUrl,
-                    RssTitle         = isPrivate ? Sentrychan.Core.Vault.Privacy.Placeholder : rawResult.Title,
-                    ExpectedFileName = rawResult.Title,
-                    Backend          = Enum.TryParse<DownloadBackend>(backend.BackendType, true, out var b)
-                                        ? b : DownloadBackend.FDM,
-                    TorrentHash      = handle,
-                    CreatedAt        = DateTime.UtcNow,
-                    Status           = JobStatus.Downloading
-                });
-                await db.SaveChangesAsync(ct);
-                row.MarkDownloaded();
-                StatusMessage = $"Enqueued: {rawResult.Title}";
-            }
-            else
-            {
-                StatusMessage = $"Download failed via {backend.Name}";
-            }
+                { IsDuplicate: true } => $"Not downloading again — {outcome.Reason}.",
+                { Accepted: false } => $"Download failed: {outcome.Reason}.",
+                { Reason: { } why } => $"In the queue: {rawResult.Title} ({why.TrimEnd('.')})",
+                _ => series == null ? $"Downloading: {rawResult.Title}" : $"Downloading {series.Title}" + (episode > 0 ? $", episode {episode}" : ""),
+            };
         }
         catch (Exception ex)
         {

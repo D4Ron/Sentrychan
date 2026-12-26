@@ -63,6 +63,7 @@ public class NewEpisodeHandler : INotificationHandler<NewEpisodeFoundEvent>
             notification.EpisodeNumber,
             notification.SeriesTitle,
             notification.RssTitle,
-            ct);
+            ct,
+            allowExistingFile: notification.Replaces);
     }
 }

@@ -227,6 +227,21 @@ checks on Windows, filter support inside the external source pack, and a visual 
 
 _Newest first. Date, phase, what's done, what's next, and anything that needs checking on Windows._
 
+- 2026-12-26 — **Core review, planned parties, a host's copy without a VPN, four looks.**
+  - **Downloads look after themselves:** `Library/CatchUp` searches for missed episodes (at most 26 behind, 4 a check, growing waits);
+    `DeadDownloads` swaps a release nobody shares after 24 h; failed starts are retried; nothing starts under 2 GB free; the
+    pipeline files one download at a time and never overwrites. `Library/AirInfo` says what has aired (`Series.NextEpisode/NextEpisodeAt`).
+  - **Planned parties:** `Party/PartyPlanner` (hosted service) keeps `PartyPlans`, gets the episodes, tells `Ready/Missing/Soon/Starting`
+    once each. `PartyInvite` is the pasted text ("SENTRYPLAN."). Friends see plans through `watch_rooms` rows marked `planned:<id>`; no
+    schema change, and older versions pass them over. A planned room doesn't start for the host alone (`needsCompany`).
+  - **The host's copy:** `PartyShare` offers it in sealed pieces, `PartyShareStream` reads it from whichever address answers first;
+    `PartyDoor` asks the router (UPnP/NAT-PMP) and closes again; `PartyReach` names this computer's addresses. In online rooms it's
+    off until asked for. **Hole punching isn't built**: where the router says no or the provider shares addresses, it takes a VPN.
+  - **Looks:** `Services/AppLook`, `ThemeService.ApplyLook`; sheets `*-edge.png`, `*-grown.png` from `tools/sprites`; Serious draws
+    `PixelSprite.Plain` and swaps fonts, dots and shadows in `Palette.Build(…, plain)`. Use `DynamicResource` for `DisplayFont`.
+  - **Radio buttons: no `GroupName` on pages.** The names reach across windows; two pages on one view-model looped forever.
+  - **Needs two computers:** the router's way in from outside, a plan shown to a friend, a whole planned evening.
+
 - 2026-12-26 — **Releases that were taken down.** Two downloads failed with a 404: the "Prefer my groups" wait took the link it had
   stored 12 hours earlier, and the uploads were gone by then. The engine itself was fine.
   - `ReleaseLink.IsGoneAsync` asks before a stored link is used (404/410 only; no answer proves nothing). Gone: the monitor

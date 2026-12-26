@@ -10,4 +10,8 @@ public record NewEpisodeFoundEvent(
     string RssTitle,
     bool IsSecondary,
     bool IsSilent = false
-) : INotification;
+) : INotification
+{
+    /// <summary>A corrected version of an episode that's already here.</summary>
+    public bool Replaces { get; init; }
+}

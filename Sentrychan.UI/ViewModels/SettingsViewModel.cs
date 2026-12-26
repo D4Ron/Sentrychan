@@ -83,6 +83,10 @@ public class SettingsViewModel : ViewModelBase
         set => this.RaiseAndSetIfChanged(ref _preferredReleaseGroups, value);
     }
 
+    private bool _catchUpMissed = true;
+    /// <summary>Search for aired episodes the feeds no longer list (Core/Library/CatchUp).</summary>
+    public bool CatchUpMissed { get => _catchUpMissed; set => this.RaiseAndSetIfChanged(ref _catchUpMissed, value); }
+
     // How strictly automatic downloads keep to the preferred groups (ReleaseGroupPolicy).
     public const string GroupModeAny = "Any group";
     public const string GroupModePrefer = "Prefer my groups";
@@ -200,6 +204,19 @@ public class SettingsViewModel : ViewModelBase
             this.RaiseAndSetIfChanged(ref _selectedTheme, value);
             // Live preview — apply the palette the moment the user picks it.
             if (!string.IsNullOrEmpty(value)) _themeService?.ApplyNamedTheme(value);
+        }
+    }
+
+    public static Services.LookChoice[] Looks => Services.LookChoice.All;
+    private Services.LookChoice _look = Services.LookChoice.All[0];
+    public Services.LookChoice Look
+    {
+        get => _look;
+        set
+        {
+            if (value == null) return; // the list lets go of it for a moment while it's drawn anew
+            this.RaiseAndSetIfChanged(ref _look, value);
+            _themeService?.ApplyLook(value.Look);
         }
     }
 
@@ -637,6 +654,7 @@ public class SettingsViewModel : ViewModelBase
             await LoadAsync();
             // Theme and layout preview live while picked; put the saved ones back.
             _themeService?.ApplyNamedTheme(SelectedTheme);
+            _themeService?.ApplyLook(Look.Look);
             LayoutMode = _layoutMode;
             IsDirty = false;
             Succeed("Changes discarded");
@@ -712,6 +730,7 @@ public class SettingsViewModel : ViewModelBase
         PreferredReleaseGroups = await GetConfig(db, "PreferredReleaseGroups", "", ct);
         GroupMode = GroupModeLabel(Sentrychan.Core.Services.ReleaseGroupPolicy.ParseMode(
             await GetConfig(db, Sentrychan.Core.Services.ReleaseGroupPolicy.ModeKey, "", ct)));
+        CatchUpMissed = !string.Equals(await GetConfig(db, Sentrychan.Core.Library.CatchUp.EnabledKey, "True", ct), "False", StringComparison.OrdinalIgnoreCase);
         VlcPath = await GetConfig(db, "VlcPath", "vlc", ct);
         SelectedPlayer = await GetConfig(db, "SelectedPlayer", "Internal", ct);
         MalUsername = await GetConfig(db, "MalUsername", "", ct);
@@ -737,6 +756,9 @@ public class SettingsViewModel : ViewModelBase
         _layoutMode = await GetConfig(db, "LayoutMode", "Sidebar", ct);
         this.RaisePropertyChanged(nameof(LayoutMode));
         this.RaisePropertyChanged(nameof(SelectedTheme));
+        var look = Services.AppLooks.Parse(await GetConfig(db, Services.AppLooks.Key, "", ct));
+        _look = Looks.First(l => l.Look == look);
+        this.RaisePropertyChanged(nameof(Look));
         BackgroundImagePath = await GetConfig(db, "BackgroundImagePath", "", ct);
         MangaUiStyle = await GetConfig(db, MainWindowViewModel.MangaUiStyleKey, "Classic", ct) == "Mihon" ? "Mihon" : "Classic";
     }
@@ -1034,6 +1056,7 @@ public class SettingsViewModel : ViewModelBase
             await SetConfig(db, "QualityPreference", QualityPreference, ct);
             await SetConfig(db, "PreferredReleaseGroups", PreferredReleaseGroups, ct);
             await SetConfig(db, Sentrychan.Core.Services.ReleaseGroupPolicy.ModeKey, GroupModeFromLabel(GroupMode).ToString(), ct);
+            await SetConfig(db, Sentrychan.Core.Library.CatchUp.EnabledKey, CatchUpMissed.ToString(), ct);
             await SetConfig(db, "VlcPath", VlcPath, ct);
             await SetConfig(db, "SelectedPlayer", SelectedPlayer, ct);
             await SetConfig(db, "MalUsername", MalUsername, ct);
@@ -1069,6 +1092,7 @@ public class SettingsViewModel : ViewModelBase
             // Appearance
             await SetConfig(db, "SelectedTheme",       SelectedTheme,       ct);
             await SetConfig(db, "LayoutMode",          LayoutMode,          ct);
+            await SetConfig(db, Services.AppLooks.Key, Look.Look.ToString(), ct);
             await SetConfig(db, "BackgroundImagePath", BackgroundImagePath, ct);
             await SetConfig(db, MainWindowViewModel.MangaUiStyleKey, MangaUiStyle, ct);
 
@@ -1256,7 +1280,7 @@ public class SettingsViewModel : ViewModelBase
                     MediaType = Sentrychan.Core.Library.LibraryMetadata.NormalizeType(anime.Type),
                 };
                 
-                if (await _seriesService.AddAsync(series, anime.LargeImageUrl, ct) != null)
+                if (ReferenceEquals(await _seriesService.AddAsync(series, anime.LargeImageUrl, ct), series))
                     imported++;
             }
             MalImportResult = $"Imported {imported} series";

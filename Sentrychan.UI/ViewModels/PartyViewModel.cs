@@ -117,10 +117,31 @@ public sealed partial class PartyViewModel : ViewModelBase
         HoldCommand = ReactiveCommand.CreateFromTask(async () => { if (_room != null) await _room.HoldStartAsync(); });
         EndForAllCommand = ReactiveCommand.CreateFromTask(async () => { if (_room is { } r) r.OutlivesHost = false; await LeaveAsync(); });
 
+        PlanCommand = ReactiveCommand.CreateFromTask(PlanAsync, this.WhenAnyValue(x => x.IsBusy, x => x.SelectedShow, (b, s) => !b && s != null));
+        GoCommand = ReactiveCommand.CreateFromTask<PartyPlanVm>(p => GoAsync(p.Plan), idle);
+        CopyPlanCommand = ReactiveCommand.CreateFromTask<PartyPlanVm>(async p => { if (CopyText != null) { await CopyText(PartyInvite.From(p.Plan).ToMessage()); Notice = "Copied. Paste it into your group chat."; } });
+        ChangePlanCommand = ReactiveCommand.Create<PartyPlanVm>(ChangePlan);
+        DropPlanCommand = ReactiveCommand.CreateFromTask<PartyPlanVm>(DropPlanAsync);
+        FetchPlanCommand = ReactiveCommand.CreateFromTask<PartyPlanVm>(async p => { if (Planner != null) await Planner.SetFetchAsync(p.Plan, p.Fetch); });
+        AcceptCommand = ReactiveCommand.CreateFromTask<PartyInviteVm>(AcceptInviteAsync);
+        DeclineCommand = ReactiveCommand.Create<PartyInviteVm>(Decline);
+
         _beacon.Changed += () => Ui(ShowNearby);
-        if (_account != null) _account.WatchRoomWentLive += room => Ui(() => OnFriendWentLive(room));
+        if (_account != null)
+        {
+            _account.WatchRoomWentLive += room => Ui(() => OnFriendWentLive(room));
+            _account.FriendPlanned += invite => Ui(() => _ = OnFriendPlannedAsync(invite));
+        }
         Account.WhenAnyValue(a => a.IsSignedIn).Subscribe(_ => { this.RaisePropertyChanged(nameof(CanGoOnline)); });
         Player.Changed += () => { if (Dispatcher.UIThread.CheckAccess()) RaisePlayer(); else Ui(RaisePlayer); };
+    }
+
+    private async Task OnFriendPlannedAsync(PartyInvite invite)
+    {
+        if (IsPrivateMode?.Invoke() == true) return;
+        await ReceiveAsync(invite, pasted: false);
+        if (Invites.FirstOrDefault(i => i.Invite.PlanId == invite.PlanId) is { } vm && !InRoom)
+            Toast?.Invoke(new ToastMessage(vm.Title, vm.When, ToastKind.Good, "Show", ReactiveCommand.Create(() => GoThere?.Invoke())));
     }
 
     private static void Ui(Action a) => Dispatcher.UIThread.Post(a);
@@ -192,7 +213,7 @@ public sealed partial class PartyViewModel : ViewModelBase
     public string MyName { get => _myName; set => this.RaiseAndSetIfChanged(ref _myName, value); }
 
     private bool _isOnline = true;
-    /// <summary>Over the internet, or on this network and VPN only.</summary>
+    /// <summary>A room everyone finds on the party server, or one that runs on this computer.</summary>
     public bool IsOnline
     {
         get => _isOnline;
@@ -202,7 +223,7 @@ public sealed partial class PartyViewModel : ViewModelBase
     public bool CanGoOnline => SupabaseConfig.IsConfigured;
     public string ReachHint => IsOnline
         ? "Friends join from anywhere with the code. Everyone plays their own copy of the episode."
-        : "For people on your network or VPN. They can watch your copy, so only you need the file.";
+        : Way?.Hint ?? "";
 
     private bool _shareFile = true;
     public bool ShareFile { get => _shareFile; set => this.RaiseAndSetIfChanged(ref _shareFile, value); }
@@ -221,16 +242,18 @@ public sealed partial class PartyViewModel : ViewModelBase
     {
         IsHere = true;
         if (InRoom) return;
+        ShowWays();
         try
         {
             await using var db = await _dbFactory.CreateDbContextAsync();
             if (!_loaded)
             {
                 _loaded = true;
-                var saved = await db.AppConfigs.Where(c => c.Key == NameKey || c.Key == OnlineKey || c.Key == ShareKey || c.Key == NextKey).ToDictionaryAsync(c => c.Key, c => c.Value);
+                var saved = await db.AppConfigs.Where(c => c.Key == NameKey || c.Key == OnlineKey || c.Key == ShareKey || c.Key == ShareOnlineKey || c.Key == NextKey).ToDictionaryAsync(c => c.Key, c => c.Value);
                 MyName = saved.GetValueOrDefault(NameKey) is { Length: > 0 } n ? n : _account?.CurrentUser?.DisplayName?.Split(' ')[0] ?? "";
                 IsOnline = CanGoOnline && saved.GetValueOrDefault(OnlineKey) != "false";
                 ShareFile = saved.GetValueOrDefault(ShareKey) != "false";
+                ShareOnline = saved.GetValueOrDefault(ShareOnlineKey) == "true";
                 _autoNext = saved.GetValueOrDefault(NextKey) != "false";
                 this.RaisePropertyChanged(nameof(AutoNext));
             }
@@ -244,6 +267,7 @@ public sealed partial class PartyViewModel : ViewModelBase
         }
         catch (Exception ex) { _log.LogWarning(ex, "Party page couldn't read the library"); }
         _beacon.Listen();
+        await LoadPlansAsync();
         await LoadFriendPartiesAsync();
     }
 
@@ -311,7 +335,15 @@ public sealed partial class PartyViewModel : ViewModelBase
         FileLine = Path.GetFileName(path);
         if (_room == null) return;
         await OpenAsync(path);
-        if (_relay != null && ShareFile) _relay.SharedFile = path;
+        await ShareMineAsync(_room);
+    }
+
+    /// <summary>The file changed: what guests are offered goes with it.</summary>
+    private async Task ShareMineAsync(PartySession room)
+    {
+        if (_relay == null || !room.IsHost) return;
+        _relay.SharedFile = IsSharing ? _myFile : null;
+        await OfferAsync(room);
     }
 
     // ── Getting in ─────────────────────────────────────────────────
@@ -340,35 +372,46 @@ public sealed partial class PartyViewModel : ViewModelBase
             var episode = (int)(Episode ?? 1);
             PartyCode code;
             if (IsOnline) code = PartyCode.NewOnline();
-            else
-            {
-                _relay = await PartyRelay.StartAsync(_log);
-                if (ShareFile) _relay.SharedFile = _myFile;
-                var addresses = PartyRelay.Addresses();
-                code = _relay.CodeFor(addresses.FirstOrDefault() ?? IPAddress.Loopback);
-                OtherCode = addresses.Count > 1 ? _relay.CodeFor(addresses[^1]).ToString() : null;
-            }
+            else code = await OpenDirectAsync();
             await EnterAsync(new PartySession(LineTo(_relay?.CodeFor(IPAddress.Loopback) ?? code), code, MyName, true, MediaFor(show.Title, show.MalId, episode)));
-            if (_relay != null) _beacon.Announce(code, _room!.Me.Name, show.Title);
+            if (code.IsDirect)
+            {
+                await OfferAsync(_room!);
+                // Whoever is in the house gets the address that works there, whatever the others use.
+                if (Ways.FirstOrDefault(w => w.Reach?.Kind == ReachKind.Home) is { } home) _beacon.Announce(_relay!.CodeFor(home.Reach!.Address), _room!.Me.Name, show.Title);
+                return;
+            }
+            if (ShareOnline) _ = SetSharingAsync(true);
             // Friends see a room only when it can be reached from anywhere, and never a private show.
-            else if (_account is { IsSignedIn: true } && !show.IsCensored)
+            if (_account is { IsSignedIn: true } && !show.IsCensored)
                 _announced = await _account.AnnouncePartyAsync(code.ToString(), show.Title, show.MalId, episode);
         }
         catch (Exception ex)
         {
             _log.LogWarning(ex, "Couldn't open a party");
             await CloseAsync();
-            Notice = IsOnline ? "The party server didn't answer. Check your connection, or use \"This network\"." : "The room couldn't be opened. Another program may be in the way.";
+            Notice = ex is NoWayException ? $"{ex.Message} \"Friends anywhere\" works without it, and so does a VPN you all use."
+                : IsOnline ? "The party server didn't answer. Check your connection, or use \"A direct line\"." : "The room couldn't be opened. Another program may be in the way.";
         }
         finally { IsBusy = false; }
     }
 
-    private IPartyTransport LineTo(PartyCode code) => code.IsDirect
+    /// <summary>Tests meet without a server.</summary>
+    internal Func<PartyCode, IPartyTransport>? OnlineLine { get; init; }
+
+    private IPartyTransport LineTo(PartyCode code) => !code.IsDirect && OnlineLine != null ? OnlineLine(code) : code.IsDirect
         ? new DirectPartyTransport(code, _log)
         : new OnlinePartyTransport(code, new Uri(SupabaseConfig.Url.Replace("https://", "wss://") + "/realtime/v1"), SupabaseConfig.AnonKey, _log);
 
     public async Task JoinAsync(string text)
     {
+        if (PartyInvite.Parse(text) is { } invite)
+        {
+            if (!CanPlan) { Notice = "Plans need the party server, which this build doesn't have."; return; }
+            await ReceiveAsync(invite, pasted: true);
+            JoinText = "";
+            return;
+        }
         if (PartyCode.Parse(text) is not { } code) { Notice = "That isn't a party code. It looks like SENTRY-7KQ2M-9XWPD."; return; }
         IsBusy = true;
         Notice = null;
@@ -383,7 +426,7 @@ public sealed partial class PartyViewModel : ViewModelBase
         {
             _log.LogInformation(ex, "Couldn't join a party");
             await CloseAsync();
-            Notice = code.IsDirect ? "No answer from the host. Are you on the same network or VPN?" : "The party server didn't answer. Check your connection.";
+            Notice = code.IsDirect ? "No answer from the host. Is the room open, and are you on the same network or VPN?" : "The party server didn't answer. Check your connection.";
         }
         finally { IsBusy = false; }
     }
@@ -392,7 +435,7 @@ public sealed partial class PartyViewModel : ViewModelBase
     {
         if (string.IsNullOrWhiteSpace(MyName)) MyName = "Guest";
         await using var db = await _dbFactory.CreateDbContextAsync();
-        await SaveAsync(db, (NameKey, MyName.Trim()), (OnlineKey, IsOnline ? "true" : "false"), (ShareKey, ShareFile ? "true" : "false"));
+        await SaveAsync(db, (NameKey, MyName.Trim()), (OnlineKey, IsOnline ? "true" : "false"), (ShareKey, ShareFile ? "true" : "false"), (ShareOnlineKey, ShareOnline ? "true" : "false"));
     }
 
     private static async Task SaveAsync(AppDbContext db, params (string Key, string Value)[] settings)
@@ -464,7 +507,8 @@ public sealed partial class PartyViewModel : ViewModelBase
 
     public bool HasVideo => Player.Source != null && Player.Problem == null;
     public bool NeedsVideo => InRoom && _room!.Media != null && !HasVideo && !_looking && !IsCountdown && !IsOver;
-    public string NeedsVideoText => Player.Problem ?? (_mediaShown is { } m ? $"You don't have {m.Label}. Get it, or pick a file. It starts here by itself once it's downloaded." : "");
+    public string NeedsVideoText => Player.Problem ?? (_offerFailed && _room?.Offer != null
+        ? $"{_room.HostName}'s copy can't be reached from here, so you need your own. It starts by itself once it's downloaded." :_mediaShown is { } m ? $"You don't have {m.Label}. Get it, or pick a file. It starts here by itself once it's downloaded." : "");
     public bool ShowVideo => HasVideo && IsWatching && !IsOver && !IsCovered && IsHere && !IsAway;
     public bool ShowLobby => HasVideo && IsLobby;
     public string LobbyTitle => StartsIn != null ? $"Up next: episode {_room?.Media?.Episode}" : Seats.Count > 1 ? "Popcorn ready?" : "The lights are still on.";
@@ -524,14 +568,16 @@ public sealed partial class PartyViewModel : ViewModelBase
         _clock.Stop();
         IsCinema = false;
         _beacon.StopAnnouncing();
-        var (room, relay) = (_room, _relay);
-        (_room, _relay, _mediaShown, OtherCode) = (null, null, null, null);
+        var (room, relay, door) = (_room, _relay, _door);
+        (_room, _relay, _door, _mediaShown, OtherCode, ShareNote) = (null, null, null, null, null, null);
+        (_plan, _playedOffer, _offerFailed) = (null, null, false);
         Player.Close();
         Seats.Clear();
         Floating.Clear();
         Refresh();
         if (_announced && _account != null) { _announced = false; _ = _account.ClosePartyAsync(); }
         if (room != null) await room.DisposeAsync();
+        if (door != null) await door.DisposeAsync();
         if (relay != null) await relay.DisposeAsync();
     }
 
@@ -546,12 +592,14 @@ public sealed partial class PartyViewModel : ViewModelBase
     /// <summary>The app is closing: the others hear that we left instead of waiting for us.</summary>
     public void ShutDown()
     {
-        var (room, account) = (_room, _announced ? _account : null);
+        var (room, door, account) = (_room, _door, _announced ? _account : null);
         // Off this thread: its message loop has ended, so nothing awaited on it would ever come back.
         Task.Run(async () =>
         {
+            var closing = door?.DisposeAsync().AsTask() ?? Task.CompletedTask; // the router shuts again
             if (room != null) await room.DisposeAsync();
             if (account != null) await account.ClosePartyAsync();
+            await closing;
         }).Wait(TimeSpan.FromSeconds(2));
         Player.Dispose();
         _beacon.Dispose();
@@ -596,13 +644,14 @@ public sealed partial class PartyViewModel : ViewModelBase
                 _mediaShown = media;
                 _ = FindVideoAsync(media);
             }
+            CheckOffer(r);
             NoticeChanges(r);
         }
         foreach (var name in new[]
                  {
                      nameof(InRoom), nameof(AtDoor), nameof(IsHost), nameof(CanControl), nameof(IsLobby), nameof(IsCountdown), nameof(IsWatching), nameof(RoomTitle),
                      nameof(InviteText), nameof(IsReady), nameof(ReadyText), nameof(PlayIcon), nameof(BeginText), nameof(AnyoneControls), nameof(HoldText),
-                     nameof(IsOver), nameof(CanEndForAll), nameof(ShiftText), nameof(ShiftHint), nameof(CanShift),
+                     nameof(IsOver), nameof(CanEndForAll), nameof(IsSharing), nameof(ShowEarly), nameof(EarlyText), nameof(ShiftText), nameof(ShiftHint), nameof(CanShift),
                  }) this.RaisePropertyChanged(name);
         RaisePlayer();
     }
@@ -623,7 +672,9 @@ public sealed partial class PartyViewModel : ViewModelBase
         {
             var mine = IsHost ? _myFile : await FindAsync(media.MalId, media.Title, media.Episode);
             if (_room?.Media != media) return;
-            // Our own copy first: it can't stutter. The host's if it's offered and the room is on their computer.
+            // Our own copy first: it can't stutter. Then the host's, sealed; plainly only from an older Sentrychan.
+            if (mine == null && await OpenOfferAsync(_room, media)) return;
+            if (_room?.Media != media) return;
             var source = mine ?? (media.Shared && _room.Code is { IsDirect: true } c ? $"http://{c.Address}/media/{c.MediaToken}" : null);
             if (source != null) await OpenAsync(source);
             else if (Player.Source != null) { Player.Close(); await _room.ReportAsync(hasVideo: false); }
@@ -635,7 +686,7 @@ public sealed partial class PartyViewModel : ViewModelBase
     /// <summary>The library's entry for what's playing, if there is one: watching together counts too.</summary>
     private int? _myEntry;
 
-    private async Task OpenAsync(string source)
+    private async Task OpenAsync(string source, Stream? stream = null)
     {
         _myEntry = null;
         if (_room?.Media is { } now)
@@ -644,7 +695,7 @@ public sealed partial class PartyViewModel : ViewModelBase
             _myEntry = await db.Series.Where(s => now.MalId > 0 ? s.MalId == now.MalId : s.Title == now.Title).Select(s => (int?)s.Id).FirstOrDefaultAsync();
             WatchTracker.Begin(_myEntry, now.Episode);
         }
-        await Player.OpenAsync(source);
+        await Player.OpenAsync(source, stream);
         Player.Volume = Volume;
         Player.Mute = IsMuted;
         _tracksSeen = default;
@@ -682,9 +733,9 @@ public sealed partial class PartyViewModel : ViewModelBase
         _lookedAt = DateTime.UtcNow;
         if (await FindAsync(media.MalId, media.Title, media.Episode) is not { } path || _room?.Media != media) return;
         _myFile = path;
-        if (_relay != null && ShareFile)
+        await ShareMineAsync(_room);
+        if (_room.Code.IsDirect && IsSharing)
         {
-            _relay.SharedFile = path;
             _mediaShown = media with { FileName = Path.GetFileName(path), Shared = true };
             await _room.ChangeMediaAsync(_mediaShown);
         }
@@ -711,10 +762,10 @@ public sealed partial class PartyViewModel : ViewModelBase
     {
         if (_room is not { IsHost: true } r) return;
         _myFile = await FindAsync(malId, title, episode);
-        if (_relay != null) _relay.SharedFile = ShareFile ? _myFile : null;
         Player.Close();
         await r.ReportAsync(hasVideo: false, length: 0);
-        await r.ChangeMediaAsync(MediaFor(title, malId, episode) with { Shared = _relay is { SharedFile: not null } }, startsIn);
+        await r.ChangeMediaAsync(MediaFor(title, malId, episode) with { Shared = r.Code.IsDirect && ShareFile && _myFile != null }, startsIn);
+        await ShareMineAsync(r);
     }
 
     private async Task SendAsync()

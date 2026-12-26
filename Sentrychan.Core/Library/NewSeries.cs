@@ -31,6 +31,8 @@ public static class NewSeries
             Year = show.Year ?? LibraryMetadata.YearOf(show.Aired?.From),
             MediaType = LibraryMetadata.NormalizeType(show.Type),
             IsCensored = show.IsAdult,
+            NextEpisode = show.NextEpisode,
+            NextEpisodeAt = show.NextEpisodeAt?.UtcDateTime,
         };
     }
 }

@@ -51,7 +51,7 @@ public static class Palette
 
     public static bool IsLight(string theme, bool secret) => For(theme, secret).Light;
 
-    public static ResourceDictionary Build(string theme, bool secret)
+    public static ResourceDictionary Build(string theme, bool secret, bool plain = false)
     {
         var p = For(theme, secret);
         var brushes = new Dictionary<string, string>
@@ -84,10 +84,25 @@ public static class Palette
             ["BubbleBrush"] = "#FFFAEE",
             ["BubbleTextBrush"] = "#1B1626",
             ["BubbleText2Brush"] = "#4F4760",
+            ["BubbleInkBrush"] = "#0A0812",
+            ["BubbleTailBrush"] = "#FFFAEE",
+            ["BubbleTailInkBrush"] = "#0A0812",
+            ["BarDotsBrush"] = "#2B2440",
             ["ScrimBrush"] = p.Light ? "#8C1B1626" : "#B3050309",
         };
         foreach (var c in "ABCDEF")
             brushes["PosterPlaceholder" + c] = p.Hover;
+
+        if (plain)
+        {
+            // The same colours without the printing: hairlines for ink, no dots, no black bars, nobody speaking.
+            foreach (var (key, hex) in new[]
+                     {
+                         ("InkBrush", p.BorderSoft), ("HalftoneBrush", "#00000000"), ("BarDotsBrush", "#00000000"), ("BarBrush", p.Hover), ("BarTextBrush", p.Text),
+                         ("BubbleBrush", p.Card), ("BubbleTextBrush", p.Text), ("BubbleText2Brush", p.Text2), ("BubbleInkBrush", p.BorderSoft),
+                         ("BubbleTailBrush", "#00000000"), ("BubbleTailInkBrush", "#00000000"),
+                     }) brushes[key] = hex;
+        }
 
         var d = new ResourceDictionary();
         foreach (var (key, hex) in brushes) d[key] = Brush(hex);
@@ -96,6 +111,15 @@ public static class Palette
         d["HardShadowSmall"] = BoxShadows.Parse($"2 2 0 0 {p.Ink}");
         d["AccentShadow"] = BoxShadows.Parse($"5 5 0 0 {p.Accent}");
         d["PopShadow"] = BoxShadows.Parse($"8 8 0 0 {p.Ink}");
+        if (plain)
+        {
+            d["HardShadow"] = BoxShadows.Parse("0 1 4 0 #30000000");
+            d["HardShadowSmall"] = default(BoxShadows);
+            d["AccentShadow"] = BoxShadows.Parse("0 4 14 0 #50000000");
+            d["PopShadow"] = BoxShadows.Parse("0 10 36 0 #70000000");
+            foreach (var face in new[] { "DisplayFont", "BodyFont", "PixelFont" }) d[face] = FontFamily.Default;
+            d["DisplayWeight"] = FontWeight.SemiBold;
+        }
 
         // FluentTheme's own names.
         var accent = Color.Parse(p.Accent);

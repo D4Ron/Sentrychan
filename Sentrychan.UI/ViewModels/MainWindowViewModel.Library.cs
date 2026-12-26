@@ -791,6 +791,15 @@ public partial class MainWindowViewModel
     private async Task RemoveSeriesAsync(Series series)
     {
         if (_seriesService == null || series == null) return;
+        // Its downloads go first: their records are removed with the show, and the torrents would run on
+        // with nothing left to say whose they are.
+        if (_downloadQueue != null && _dbContextFactory != null)
+        {
+            await using var db = await _dbContextFactory.CreateDbContextAsync();
+            var open = db.DownloadJobs.Where(j => j.SeriesId == series.Id
+                && (j.Status == Sentrychan.Core.Models.JobStatus.Pending || j.Status == Sentrychan.Core.Models.JobStatus.Downloading)).Select(j => j.Id).ToList();
+            if (open.Count > 0) await _downloadQueue.RemoveAsync(open);
+        }
         bool success = await _seriesService.RemoveAsync(series.MalId);
         if (success)
         {

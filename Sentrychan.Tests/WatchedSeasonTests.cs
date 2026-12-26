@@ -70,6 +70,67 @@ public sealed class WatchedSeasonTests : IDisposable
 
     private string InShow(params string[] parts) => Path.Combine([Library, Show, .. parts]);
 
+    // ── Filing: two at once, files in use, nothing overwritten ──
+
+    [Fact]
+    public async Task One_file_announced_several_times_at_once_is_filed_once()
+    {
+        var (pipeline, factory) = await SetUpAsync(new Series { MalId = 9, Title = "Quiet Harbour", TotalEpisodes = 12, LastEpisodeNumber = 2 });
+        var file = Download("[Grp] Quiet Harbour - 03 [1080p].mkv");
+        await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Task.Run(() => pipeline.OnFileSystemEventAsync(file))));
+
+        await using var db = factory.CreateDbContext();
+        var job = Assert.Single(db.DownloadJobs);
+        Assert.True(File.Exists(job.FinalFilePath), job.FinalFilePath);
+        Assert.Single(Directory.GetFiles(Library, "*.mkv", SearchOption.AllDirectories));
+        Assert.Equal(3, db.Series.Single(s => s.MalId == 9).LastEpisodeNumber);
+    }
+
+    [Fact]
+    public async Task A_file_in_use_is_filed_once_it_is_free()
+    {
+        var (pipeline, factory) = await SetUpAsync(new Series { MalId = 9, Title = "Quiet Harbour", TotalEpisodes = 12, LastEpisodeNumber = 2 });
+        pipeline.LockedWait = _ => TimeSpan.FromMilliseconds(40);
+        var file = Download("[Grp] Quiet Harbour - 03 [1080p].mkv");
+        using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            for (var i = 0; i < 15; i++) await pipeline.OnFileSystemEventAsync(file); // more often than it used to be tried
+            await Task.Delay(700);
+            Assert.True(File.Exists(file));
+        }
+        for (var i = 0; i < 60 && File.Exists(file); i++) await Task.Delay(50);
+        Assert.False(File.Exists(file));
+    }
+
+    [Fact]
+    public void A_taken_name_gets_a_number_instead_of_being_overwritten()
+    {
+        Directory.CreateDirectory(Library);
+        var path = Path.Combine(Library, "Clip.mkv");
+        Assert.Equal(path, FileMovementPipeline.FreeName(path));
+        File.WriteAllText(path, "");
+        Assert.Equal(Path.Combine(Library, "Clip (2).mkv"), FileMovementPipeline.FreeName(path));
+    }
+
+    [Theory]
+    [InlineData("[Grp] Show - 03v2 [1080p].mkv", "[Grp] Show - 03 [1080p].mkv", true)]
+    [InlineData("[Grp] Show - 03v3.mkv", "[Grp] Show - 03v2.mkv", true)]
+    [InlineData("[Grp] Show - 03.mkv", "[Grp] Show - 03v2.mkv", false)]
+    [InlineData("[Other] Show - 03v2.mkv", "[Grp] Show - 03.mkv", false)]
+    [InlineData("Show - 03v2.mkv", "Show - 03.mkv", false)]
+    [InlineData("[Grp] Show S01E03 REPACK 1080p.mkv", "[Grp] Show S01E03 1080p.mkv", true)]
+    public void A_corrected_version_is_told_from_another_release(string incoming, string existing, bool newer) =>
+        Assert.Equal(newer, ReleaseVersion.IsNewer(incoming, existing));
+
+    [Fact]
+    public void Only_dot_folders_below_the_downloads_folder_are_somebody_elses()
+    {
+        var root = Path.Combine(_root, ".local", "Downloads");
+        Assert.False(DownloadFolderWatcher.IsInternalPath(Path.Combine(root, "a.mkv"), root));
+        Assert.False(DownloadFolderWatcher.IsInternalPath(Path.Combine(root, "Show", "a.mkv"), root));
+        Assert.True(DownloadFolderWatcher.IsInternalPath(Path.Combine(root, ".mt_cache", "x", "a.mkv"), root));
+    }
+
     // ── A finished torrent whose files aren't all ready the moment it ends ──
 
     private async Task<string> BatchAsync(Factory factory, int episodes, params int[] unfinished)

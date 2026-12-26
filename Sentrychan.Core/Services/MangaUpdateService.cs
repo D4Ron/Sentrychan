@@ -31,6 +31,8 @@ public class MangaUpdateService
         _logger = logger;
     }
 
+    private const int FailuresToSkip = 3;
+
     public async Task<MangaUpdateReport> CheckForUpdatesAsync(CancellationToken ct = default)
     {
         List<Models.Manga> library;
@@ -40,14 +42,20 @@ public class MangaUpdateService
         int checkedCount = 0, withNew = 0;
         var updates = new List<(string Title, string Message)>();
 
+        // A source that's down fails for every one of its titles, each after its own long wait. Three in a
+        // row and it's left for the next round, so one dead site doesn't hold the others up.
+        var failures = new Dictionary<string, int>();
+
         foreach (var manga in library)
         {
             if (ct.IsCancellationRequested) break;
+            if (failures.GetValueOrDefault(manga.Source) >= FailuresToSkip) continue;
             checkedCount++;
 
             try
             {
                 var infos = await _sources.Get(manga.Source).GetChaptersAsync(manga.SourceId, "en", ct);
+                failures[manga.Source] = 0;
                 if (infos.Count == 0) continue;
 
                 var knownIds = manga.Chapters.Select(c => c.SourceId).ToHashSet();
@@ -76,6 +84,8 @@ public class MangaUpdateService
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "[MangaUpdate] Check failed for {Title}", manga.Title);
+                if ((failures[manga.Source] = failures.GetValueOrDefault(manga.Source) + 1) == FailuresToSkip)
+                    _logger.LogWarning("[MangaUpdate] {Source} doesn't answer — its other titles wait for the next round", manga.Source);
             }
 
             await Task.Delay(1500, ct); // pace the source's API

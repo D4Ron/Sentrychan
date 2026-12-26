@@ -9,7 +9,7 @@
              x:Name="Root" Focusable="True">
     <UserControl.Styles>
         <Style Selector="Button.sfx">
-            <Setter Property="FontFamily" Value="{StaticResource DisplayFont}"/><Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontFamily" Value="{DynamicResource DisplayFont}"/><Setter Property="FontSize" Value="13"/>
             <Setter Property="Padding" Value="10,5"/><Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
         </Style>
     </UserControl.Styles>
@@ -23,11 +23,90 @@
                         <TextBlock Classes="body" Text="{Binding Notice}" TextWrapping="Wrap"/>
                     </Border>
 
-                    <!-- Start one -->
+                    <!-- Invitations -->
+                    <ItemsControl ItemsSource="{Binding Invites}" IsVisible="{Binding HasInvites}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PartyInviteVm">
+                                <Border Classes="panel" Padding="20,16">
+                                    <StackPanel Spacing="10">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{Binding Title}" FontWeight="ExtraBold" FontSize="15" TextWrapping="Wrap"/>
+                                            <TextBlock Classes="hint" Text="{Binding When}"/>
+                                        </StackPanel>
+                                        <CheckBox Content="Get the episodes I don't have, so they're ready" IsChecked="{Binding Fetch}"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button Classes="accent" Content="I'm in" Command="{Binding #Root.((vm:PartyViewModel)DataContext).AcceptCommand}" CommandParameter="{Binding}"/>
+                                            <Button Classes="ghost" Content="Not this time" Command="{Binding #Root.((vm:PartyViewModel)DataContext).DeclineCommand}" CommandParameter="{Binding}"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Planned -->
+                    <Border Classes="panel" Padding="20,18" IsVisible="{Binding HasPlans}">
+                        <StackPanel Spacing="12">
+                            <TextBlock Classes="h2" Text="Planned"/>
+                            <ItemsControl ItemsSource="{Binding Plans}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="16"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:PartyPlanVm">
+                                        <StackPanel Spacing="7">
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Title}" FontWeight="ExtraBold" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Classes="hint" Text="{Binding When}" TextWrapping="Wrap"/>
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Classes="accent" Content="{Binding GoText}" IsVisible="{Binding IsOpen}" VerticalAlignment="Center"
+                                                        Command="{Binding #Root.((vm:PartyViewModel)DataContext).GoCommand}" CommandParameter="{Binding}"/>
+                                                <Button Grid.Column="1" Classes="ghost" Content="Invite" IsVisible="{Binding IsEarly}" VerticalAlignment="Center"
+                                                        ToolTip.Tip="Copies the invitation for your group chat."
+                                                        Command="{Binding #Root.((vm:PartyViewModel)DataContext).CopyPlanCommand}" CommandParameter="{Binding}"/>
+                                                <Button Grid.Column="2" Classes="ghost" Content="More" VerticalAlignment="Center">
+                                                    <Button.Flyout>
+                                                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                            <MenuItem Header="{Binding GoText}" IsVisible="{Binding IsEarly}"
+                                                                      Command="{Binding #Root.((vm:PartyViewModel)DataContext).GoCommand}" CommandParameter="{Binding}"/>
+                                                            <MenuItem Header="Copy the invitation" IsVisible="{Binding IsOpen}"
+                                                                      Command="{Binding #Root.((vm:PartyViewModel)DataContext).CopyPlanCommand}" CommandParameter="{Binding}"/>
+                                                            <MenuItem Header="Change day, time or episodes" IsVisible="{Binding IsMine}"
+                                                                      Command="{Binding #Root.((vm:PartyViewModel)DataContext).ChangePlanCommand}" CommandParameter="{Binding}"/>
+                                                            <MenuItem Header="{Binding RemoveText}"
+                                                                      Command="{Binding #Root.((vm:PartyViewModel)DataContext).DropPlanCommand}" CommandParameter="{Binding}"/>
+                                                        </MenuFlyout>
+                                                    </Button.Flyout>
+                                                </Button>
+                                            </Grid>
+                                            <ItemsControl ItemsSource="{Binding Chips}">
+                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:PlanChipVm">
+                                                        <Border Classes="chip" Classes.good="{Binding IsGood}" Classes.bad="{Binding IsBad}" Margin="0,0,6,4" ToolTip.Tip="{Binding Tip}">
+                                                            <TextBlock Text="{Binding Text}"/>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <CheckBox Content="Get the episodes I don't have" IsChecked="{Binding Fetch}"
+                                                      Command="{Binding #Root.((vm:PartyViewModel)DataContext).FetchPlanCommand}" CommandParameter="{Binding}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Start one. The choices stay without group names: those reach across windows, and two pages would undo each other. -->
                     <Border Classes="panel" Padding="20,18">
                         <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
                             <StackPanel Spacing="14">
-                                <TextBlock Classes="h2" Text="Start a party"/>
+                                <TextBlock Classes="h2" Text="{Binding StartTitle}"/>
+                                <StackPanel Orientation="Horizontal" Spacing="18" IsVisible="{Binding CanPlan}">
+                                    <RadioButton Content="Now" IsChecked="{Binding IsNow}"/>
+                                    <RadioButton Content="Later, with everything downloaded by then" IsChecked="{Binding IsPlanning}"/>
+                                </StackPanel>
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding HasShows}">
                                     <StackPanel Spacing="5">
                                         <TextBlock Classes="label" Text="Show"/>
@@ -48,19 +127,48 @@
                                     <Button Grid.Column="1" Classes="ghost small" Content="Pick a file" Command="{Binding PickFileCommand}"/>
                                 </Grid>
 
-                                <StackPanel Spacing="6">
+                                <StackPanel Spacing="6" IsVisible="{Binding ReachVisible}">
                                     <TextBlock Classes="label" Text="Who can come"/>
                                     <StackPanel Orientation="Horizontal" Spacing="18">
                                         <RadioButton Content="Friends anywhere" IsChecked="{Binding IsOnline}" IsEnabled="{Binding CanGoOnline}"/>
-                                        <RadioButton Content="This network" IsChecked="{Binding IsLocal}"/>
+                                        <RadioButton Content="A direct line (advanced)" IsChecked="{Binding IsLocal}"
+                                                     ToolTip.Tip="The room runs on this computer: for your own network, a VPN, or through your router."/>
                                     </StackPanel>
+                                    <ComboBox ItemsSource="{Binding Ways}" SelectedItem="{Binding Way}" IsVisible="{Binding IsLocal}" MinWidth="300">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:PartyWay"><TextBlock Text="{Binding Label}"/></DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
                                     <TextBlock Classes="hint" Text="{Binding ReachHint}" TextWrapping="Wrap"/>
-                                    <CheckBox Content="Guests may watch my file" IsChecked="{Binding ShareFile}" IsVisible="{Binding IsLocal}"/>
+                                    <CheckBox Content="Guests may watch my copy" IsChecked="{Binding ShareFile}" IsVisible="{Binding IsLocal}"/>
+                                    <CheckBox Content="Friends without the episode may watch my copy" IsChecked="{Binding ShareOnline}" IsVisible="{Binding IsOnline}"
+                                              ToolTip.Tip="Your router is asked to let them in while the room is open. It takes about as much upload as the video itself, for each of them."/>
+                                </StackPanel>
+
+                                <StackPanel Spacing="10" IsVisible="{Binding IsPlanning}">
+                                    <WrapPanel>
+                                        <StackPanel Spacing="5" Margin="0,0,10,6">
+                                            <TextBlock Classes="label" Text="Day"/>
+                                            <CalendarDatePicker SelectedDate="{Binding PlanDate}" Width="170" Background="{DynamicResource SurfaceBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}"/>
+                                        </StackPanel>
+                                        <StackPanel Spacing="5" Margin="0,0,10,6">
+                                            <TextBlock Classes="label" Text="Time"/>
+                                            <TimePicker SelectedTime="{Binding PlanTime}" ClockIdentifier="24HourClock" MinuteIncrement="5" Width="170" Background="{DynamicResource SurfaceBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}"/>
+                                        </StackPanel>
+                                        <StackPanel Spacing="5" Margin="0,0,0,6">
+                                            <TextBlock Classes="label" Text="Up to episode"/>
+                                            <NumericUpDown Value="{Binding LastEpisode}" Minimum="1" Maximum="3000" Increment="1" FormatString="0" Width="124"/>
+                                        </StackPanel>
+                                    </WrapPanel>
+                                    <CheckBox Content="Get the episodes I don't have" IsChecked="{Binding PlanFetch}"/>
+                                    <TextBlock Classes="hint" TextWrapping="Wrap"
+                                               Text="You get an invitation to paste into your group chat. Everyone who pastes it into Sentrychan has the episodes downloaded before you start, the same release as yours if it can be found, and is reminded in time."/>
                                 </StackPanel>
 
                                 <Grid ColumnDefinitions="220,Auto" ColumnSpacing="10">
                                     <TextBox Text="{Binding MyName}" Watermark="Your name" MaxLength="24"/>
-                                    <Button Grid.Column="1" Classes="accent" Content="Open the room" Command="{Binding StartPartyCommand}"/>
+                                    <Button Grid.Column="1" Classes="accent" Content="Open the room" Command="{Binding StartPartyCommand}" IsVisible="{Binding IsNow}"/>
+                                    <Button Grid.Column="1" Classes="accent" Content="{Binding PlanText}" Command="{Binding PlanCommand}" IsVisible="{Binding IsPlanning}"/>
                                 </Grid>
                             </StackPanel>
                             <controls:PixelSprite Grid.Column="1" Pose="Watch" Scale="3" VerticalAlignment="Bottom" Margin="12,0,0,-6"/>
@@ -72,7 +180,7 @@
                         <StackPanel Spacing="12">
                             <TextBlock Classes="h2" Text="Join one"/>
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                <TextBox Text="{Binding JoinText}" Watermark="Paste the code: SENTRY-…">
+                                <TextBox Text="{Binding JoinText}" Watermark="Paste a code or an invitation">
                                     <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding JoinCommand}"/></TextBox.KeyBindings>
                                 </TextBox>
                                 <Button Grid.Column="1" Classes="accent" Content="Join" Command="{Binding JoinCommand}"/>
@@ -129,6 +237,9 @@
                                     <CheckBox Content="Go on to the next episode" IsChecked="{Binding AutoNext}"/>
                                     <TextBlock Classes="hint" Text="After a break of half a minute, once everyone has it." Margin="28,-8,0,0"/>
                                     <CheckBox Content="Anyone may pause and skip" IsChecked="{Binding AnyoneControls}"/>
+                                    <CheckBox Content="Guests may watch my copy" IsChecked="{Binding IsSharing}"/>
+                                    <TextBlock Classes="hint" Text="{Binding ShareNote}" TextWrapping="Wrap" Margin="28,-8,0,0"
+                                               IsVisible="{Binding ShareNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                                     <StackPanel Spacing="6" IsVisible="{Binding CanEndForAll}">
                                         <TextBlock Classes="hint" Text="If you leave, someone else becomes the host and the party goes on."/>
                                         <Button Classes="ghost danger" Content="End the party for everyone" Command="{Binding EndForAllCommand}"/>
@@ -148,6 +259,7 @@
                         <vlc:VideoView x:Name="Screen" IsVisible="{Binding ShowVideo}"><controls:PartyOverlay x:Name="Overlay"/></vlc:VideoView>
                         <StackPanel VerticalAlignment="Center" Spacing="16">
                             <controls:SentryState Pose="Watch" Title="{Binding LobbyTitle}" Text="{Binding LobbyText}" IsVisible="{Binding ShowLobby}" Margin="0"/>
+                            <controls:SentryState Pose="Patrol" Title="You're in your seat." Text="{Binding EarlyText}" IsVisible="{Binding ShowEarly}" Margin="0"/>
                             <controls:SentryState Pose="Cheer" Title="That's a wrap." Text="The room stays open for as long as you like." IsVisible="{Binding ShowOver}" Margin="0"/>
                             <Border Classes="panel" HorizontalAlignment="Center" Padding="18,12" IsVisible="{Binding ShowMoments}">
                                 <StackPanel Spacing="7">
@@ -157,7 +269,7 @@
                                             <DataTemplate x:DataType="vm:PartyMomentVm">
                                                 <Grid ColumnDefinitions="64,*,Auto" ColumnSpacing="10" Margin="0,2" MinWidth="250">
                                                     <TextBlock Classes="pixel" Text="{Binding At}" VerticalAlignment="Center"/>
-                                                    <TextBlock Grid.Column="1" Text="{Binding Reaction}" FontFamily="{StaticResource DisplayFont}" FontSize="16" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Reaction}" FontFamily="{DynamicResource DisplayFont}" FontSize="16" VerticalAlignment="Center"/>
                                                     <TextBlock Grid.Column="2" Classes="pixel" Text="{Binding Count}" Foreground="{DynamicResource AccentLightBrush}" VerticalAlignment="Center"/>
                                                 </Grid>
                                             </DataTemplate>
@@ -174,7 +286,7 @@
                             </StackPanel>
                         </StackPanel>
                         <StackPanel IsVisible="{Binding IsCountdown}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding CountdownText}" FontFamily="{StaticResource DisplayFont}" FontSize="150" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="{Binding CountdownText}" FontFamily="{DynamicResource DisplayFont}" FontSize="150" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center"/>
                             <controls:PixelSprite Pose="Cheer" Scale="3" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Panel>
@@ -214,9 +326,9 @@
                                                 </ContextMenu>
                                             </Grid.ContextMenu>
                                             <Border Classes="bubble" Classes.shout="{Binding IsExcited}" Padding="8,2" HorizontalAlignment="Center" VerticalAlignment="Bottom" IsVisible="{Binding IsExcited}">
-                                                <TextBlock Text="{Binding Bubble}" FontFamily="{StaticResource DisplayFont}" FontSize="14" Foreground="{DynamicResource BubbleTextBrush}"/>
+                                                <TextBlock Text="{Binding Bubble}" FontFamily="{DynamicResource DisplayFont}" FontSize="14" Foreground="{DynamicResource BubbleTextBrush}"/>
                                             </Border>
-                                            <controls:PixelSprite Grid.Row="1" Pose="{Binding Pose}" Variant="{Binding Variant}" Scale="2" HorizontalAlignment="Center"/>
+                                            <controls:PixelSprite Grid.Row="1" Pose="{Binding Pose}" Variant="{Binding Variant}" IsPerson="True" Scale="2" HorizontalAlignment="Center"/>
                                             <TextBlock Grid.Row="2" Text="{Binding Name}" FontWeight="ExtraBold" FontSize="12.5" Foreground="{DynamicResource BarTextBrush}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                             <Panel Grid.Row="3" Height="17">
                                                 <TextBlock Text="{Binding Note}" FontSize="11.5" Foreground="{DynamicResource BarTextBrush}" Opacity="0.7" HorizontalAlignment="Center"/>
@@ -241,7 +353,7 @@
                             <Button Grid.Column="1" Classes="ghost small" Content="Copy" Command="{Binding CopyCodeCommand}" VerticalAlignment="Top"/>
                         </Grid>
                         <StackPanel IsVisible="{Binding OtherCode, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                            <TextBlock Classes="hint" Text="Over your VPN or second network:"/>
+                            <TextBlock Classes="hint" Text="The same room over your VPN:"/>
                             <SelectableTextBlock Text="{Binding OtherCode}" FontWeight="Bold" FontSize="12.5" TextWrapping="Wrap"/>
                         </StackPanel>
                     </StackPanel>
