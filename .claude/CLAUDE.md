@@ -227,6 +227,16 @@ checks on Windows, filter support inside the external source pack, and a visual 
 
 _Newest first. Date, phase, what's done, what's next, and anything that needs checking on Windows._
 
+- 2026-12-26 — **Your own character, episode pictures, offline novels.**
+  - `Services/OwnCharacter` (look `Own`): takes GIF/WebP, strips, a 9 x 8 sheet, numbered frames, folders, zips; names decide the pose
+    (`PoseOf`), "south/front/down" wins among eight sides, a plain background is cleared from the edges in. Kept as one strip per pose in
+    `<data>/character`; idling stands in for missing ones; guests keep the built-in sheets. "Take out" moves the folder aside.
+  - `Services/EpisodeStills` + `SeriesDetailViewModel.Stills.cs`: made one at a time while the page is open (`OnScreen`, set by the main
+    window), cached in `cache/stills` under size and time, so tidying doesn't make them anew. Never for censored series. Up to 60 episodes by default.
+  - Novels: `MangaDownloadService.DownloadTextAsync`, `Novels/<title>/<chapter>/chapter.txt`, same queue; 0.7 s between chapters. Not for adult titles.
+  - Colours a view-model needs: `Application.Current.TryGetResource`, not `.Styles.TryGetResource`. The palette lives in the app's resources.
+  - **Needs checking in the app:** real exports of drawing services, stills over a big season, a whole book from a real source.
+
 - 2026-12-26 — **Core review, planned parties, a host's copy without a VPN, four looks.**
   - **Downloads look after themselves:** `Library/CatchUp` searches for missed episodes (at most 26 behind, 4 a check, growing waits);
     `DeadDownloads` swaps a release nobody shares after 24 h; failed starts are retried; nothing starts under 2 GB free; the

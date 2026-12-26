@@ -341,7 +341,12 @@ public partial class MainWindowViewModel
     public SeriesDetailViewModel? SeriesDetailVm
     {
         get => _seriesDetailVm;
-        set => this.RaiseAndSetIfChanged(ref _seriesDetailVm, value);
+        set
+        {
+            if (value != _seriesDetailVm && _seriesDetailVm != null) _seriesDetailVm.OnScreen = false;
+            this.RaiseAndSetIfChanged(ref _seriesDetailVm, value);
+            if (value != null) value.OnScreen = IsShowingSeriesDetail;
+        }
     }
 
     private bool _isShowingSeriesDetail;
@@ -351,6 +356,7 @@ public partial class MainWindowViewModel
         set
         {
             this.RaiseAndSetIfChanged(ref _isShowingSeriesDetail, value);
+            if (SeriesDetailVm != null) SeriesDetailVm.OnScreen = value;
             this.RaisePropertyChanged(nameof(CurrentPageTitle));
         }
     }

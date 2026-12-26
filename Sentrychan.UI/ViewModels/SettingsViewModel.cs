@@ -19,7 +19,7 @@ using Sentrychan.Core;
 
 namespace Sentrychan.UI.ViewModels;
 
-public class SettingsViewModel : ViewModelBase
+public partial class SettingsViewModel : ViewModelBase
 {
     private readonly IDbContextFactory<AppDbContext>? _dbFactory;
     private readonly IAnimeApiService? _apiService;
@@ -216,6 +216,7 @@ public class SettingsViewModel : ViewModelBase
         {
             if (value == null) return; // the list lets go of it for a moment while it's drawn anew
             this.RaiseAndSetIfChanged(ref _look, value);
+            this.RaisePropertyChanged(nameof(IsOwnLook));
             _themeService?.ApplyLook(value.Look);
         }
     }
@@ -501,7 +502,7 @@ public class SettingsViewModel : ViewModelBase
         nameof(ConfirmingReset), nameof(ShowSaveBar), nameof(NamingExample), nameof(IsCustomNaming),
         nameof(SelectedTab), nameof(SourcesFileMessage), nameof(ShowAdvanced), nameof(OpenAtLogin),
         nameof(ShowInfoStatus), nameof(IsSecretMode), nameof(ConcurrentOptions),
-        nameof(HideAiTagged),
+        nameof(HideAiTagged), nameof(IsOwnLook), nameof(OwnLookStatus), nameof(OwnPoses), nameof(HasOwnPictures),
     ];
 
     public const string ShowAdvancedKey = "ShowAdvancedSettings";
@@ -759,6 +760,7 @@ public class SettingsViewModel : ViewModelBase
         var look = Services.AppLooks.Parse(await GetConfig(db, Services.AppLooks.Key, "", ct));
         _look = Looks.First(l => l.Look == look);
         this.RaisePropertyChanged(nameof(Look));
+        this.RaisePropertyChanged(nameof(IsOwnLook));
         BackgroundImagePath = await GetConfig(db, "BackgroundImagePath", "", ct);
         MangaUiStyle = await GetConfig(db, MainWindowViewModel.MangaUiStyleKey, "Classic", ct) == "Mihon" ? "Mihon" : "Classic";
     }

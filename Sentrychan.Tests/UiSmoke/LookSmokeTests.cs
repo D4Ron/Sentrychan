@@ -14,8 +14,33 @@ using Sentrychan.UI.Views;
 namespace Sentrychan.Tests.UiSmoke;
 
 /// <summary>The looks to choose from: every state in every one of them, changed while it's on screen.</summary>
+[Collection("own character")]
 public sealed class LookSmokeTests
 {
+    [AvaloniaFact]
+    public async Task Your_own_character_moves_in_picture_by_picture()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "sentrychan-own-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        OwnCharacter.FolderForTests = Path.Combine(root, "character");
+        OwnCharacter.Forget();
+        var vm = new SettingsViewModel { SelectedTab = SettingsViewModel.SourcesTab + 1 };
+        var window = new Window { Width = 1200, Height = 1000, Content = new SettingsView { DataContext = vm } };
+        window.Show();
+        try
+        {
+            vm.Look = LookChoice.All.Single(l => l.Look == AppLook.Own);
+            Assert.StartsWith("No pictures yet", vm.OwnLookStatus);
+            Capture(window, "look-own-empty");
+            File.WriteAllBytes(Path.Combine(root, "idle.gif"), Convert.FromBase64String(OwnCharacterTests.Gif));
+            var examples = OwnCharacter.SaveStartingSet(root, AppLook.GrownUp);
+            await vm.AddOwnAsync([Path.Combine(root, "idle.gif"), Path.Combine(examples, "watch.png"), Path.Combine(examples, "error.png")]);
+            Assert.Equal("Added Idle, Error, Watch. 3 of 9 animations are yours. Idle stands in for the rest.", vm.OwnLookStatus);
+            Capture(window, "look-own");
+        }
+        finally { window.Close(); OwnCharacter.FolderForTests = null; OwnCharacter.Forget(); Directory.Delete(root, true); }
+    }
+
     [AvaloniaFact]
     public void Every_look_shows_every_state_and_changes_at_once()
     {

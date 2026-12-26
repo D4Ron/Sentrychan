@@ -102,7 +102,7 @@ public sealed class SeasonCardVm : ViewModelBase
 
 public sealed record ShowFileVm(string Name, string FilePath, string Size);
 
-public class SeriesDetailViewModel : ViewModelBase
+public partial class SeriesDetailViewModel : ViewModelBase
 {
     private readonly ISeriesService _seriesService;
     private readonly IAnimeApiService _animeApiService;
@@ -301,6 +301,7 @@ public class SeriesDetailViewModel : ViewModelBase
             this.RaisePropertyChanged(nameof(IsFolderView));
             this.RaisePropertyChanged(nameof(ShowInBreadcrumb));
             RaiseHero();
+            MakeStills();
         }
     }
     public bool IsShowView => Page == ShowPage.Show;
@@ -956,9 +957,11 @@ public class SeriesDetailViewModel : ViewModelBase
                 Absolute = _absoluteOffset is { } offset ? offset + ep : null,
             });
         }
+        await PreparePicturesAsync(tiles, onDisk, db, ct);
         EpisodeGrid = new ObservableCollection<EpisodeStatusVm>(tiles);
         _filesKnown = true;
         RaiseHero();
+        MakeStills();
     }
 
     private async Task ChangeWatchedAsync(Func<AppDbContext, Task> change, CancellationToken ct)

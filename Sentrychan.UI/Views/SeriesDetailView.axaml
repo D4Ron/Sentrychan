@@ -242,7 +242,11 @@
 
                     <!-- ══ A season: its episodes ══ -->
                     <StackPanel Spacing="14" IsVisible="{Binding IsSeasonView}">
-                        <TextBlock Text="Episodes" Classes="h2" FontSize="20"/>
+                        <StackPanel Orientation="Horizontal" Spacing="14">
+                            <TextBlock Text="Episodes" Classes="h2" FontSize="20"/>
+                            <Button Classes="ghost" FontSize="11" Padding="10,4" VerticalAlignment="Center" Content="{Binding PicturesText}"
+                                    Command="{Binding TogglePicturesCommand}" IsVisible="{Binding CanShowPictures}"/>
+                        </StackPanel>
 
                         <StackPanel Spacing="2">
                             <TextBlock Classes="body" Text="{Binding PlaceText}"/>
@@ -257,7 +261,7 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Button Width="58" Height="58"
+                                    <Button Width="{Binding TileWidth}" Height="{Binding TileHeight}"
                                             Padding="0" Margin="0 0 6 6"
                                             Cursor="Hand"
                                             Opacity="{Binding TileOpacity}"
@@ -275,8 +279,8 @@
                                                         CornerRadius="4" ClipToBounds="True">
                                                     <Panel>
                                                         <ContentPresenter Content="{TemplateBinding Content}"
-                                                                          HorizontalContentAlignment="Center"
-                                                                          VerticalContentAlignment="Center"/>
+                                                                          HorizontalContentAlignment="Stretch"
+                                                                          VerticalContentAlignment="Stretch"/>
                                                         <!-- Its state, along the bottom edge. -->
                                                         <Border Height="4" VerticalAlignment="Bottom" Background="{Binding StatusBrush}"/>
                                                     </Panel>
@@ -311,8 +315,17 @@
                                             </ContextMenu>
                                         </Button.ContextMenu>
 
-                                        <Panel Width="54" Height="50">
-                                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Panel>
+                                            <ctrls:AsyncImage Url="{Binding Still}" DecodeWidth="352" Stretch="UniformToFill" IsVisible="{Binding HasPicture}"/>
+                                            <Border Classes="bar" IsVisible="{Binding HasPicture}" Padding="7,1" Margin="6,0,0,10"
+                                                    HorizontalAlignment="Left" VerticalAlignment="Bottom">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <TextBlock Text="{Binding EpisodeNumber}" FontSize="13" FontWeight="Bold"/>
+                                                    <TextBlock Text="{Binding AbsoluteText}" FontSize="11" Opacity="0.75" VerticalAlignment="Center"
+                                                               IsVisible="{Binding AbsoluteText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                                </StackPanel>
+                                            </Border>
+                                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsPlain}">
                                                 <TextBlock Text="{Binding EpisodeNumber}" FontSize="14" FontWeight="Bold"
                                                            Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
                                                 <!-- The number groups counting straight through give it. -->
@@ -320,8 +333,10 @@
                                                            Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"
                                                            IsVisible="{Binding AbsoluteText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                                             </StackPanel>
-                                            <TextBlock Text="✓" FontSize="11" FontWeight="Bold" IsVisible="{Binding IsWatched}" Margin="0,3,5,0"
-                                                       HorizontalAlignment="Right" VerticalAlignment="Top" Foreground="{DynamicResource StatusGreenBrush}"/>
+                                            <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,3,4,0" Padding="3,0" CornerRadius="3" IsVisible="{Binding IsWatched}"
+                                                    Background="{DynamicResource CardBackgroundBrush}">
+                                                <TextBlock Text="✓" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource StatusGreenBrush}"/>
+                                            </Border>
                                         </Panel>
                                     </Button>
                                 </DataTemplate>

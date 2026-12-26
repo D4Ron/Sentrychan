@@ -12,6 +12,7 @@ using Sentrychan.Core.Data;
 using Sentrychan.Core.Interfaces;
 using Sentrychan.Core.Models;
 using Sentrychan.Core.Services;
+using Sentrychan.UI.Services;
 using Sentrychan.UI.Converters;
 using Sentrychan.UI.ViewModels;
 using Sentrychan.UI.Views;
@@ -58,6 +59,88 @@ public sealed class SeriesDetailSmokeTests : IDisposable
             }
             return type.IsValueType && type != typeof(void) ? Activator.CreateInstance(type) : null;
         }
+    }
+
+    /// <summary>A short clip in the plainest format there is: raw pictures one after the other, four seconds of one colour with a bar moving across.</summary>
+    private static void Clip(string path, byte shade)
+    {
+        const int w = 160, h = 90, fps = 10;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var file = File.Create(path);
+        file.Write(System.Text.Encoding.ASCII.GetBytes($"YUV4MPEG2 W{w} H{h} F{fps}:1 Ip A1:1 C420jpeg\n"));
+        for (var i = 0; i < fps * 4; i++)
+        {
+            file.Write("FRAME\n"u8);
+            var light = new byte[w * h];
+            for (var p = 0; p < light.Length; p++) light[p] = p % w / 8 == i % 20 ? (byte)235 : (byte)120;
+            file.Write(light);
+            file.Write(Enumerable.Repeat(shade, w * h / 4).ToArray());
+            file.Write(Enumerable.Repeat((byte)(255 - shade), w * h / 4).ToArray());
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Episodes_that_are_here_get_a_picture_once_and_only_while_the_page_is_open()
+    {
+        VideoSupport.Initialize();
+        if (!VideoSupport.IsAvailable) return; // Linux without VLC installed
+        SeriesDetailViewModel.ForgetPicturesChoice();
+        Application.Current!.Resources["MonitoringStateToBoolConverter"] = new MonitoringStateToBoolConverter();
+        var factory = new Factory(Path.Combine(_root, "stills.db"));
+        Series series;
+        await using (var db = factory.CreateDbContext())
+        {
+            db.Database.Migrate();
+            series = new Series { Title = "Tide Clock", MalId = 9, TotalEpisodes = 6, LastEpisodeNumber = 3, AiringStatus = "Currently Airing" };
+            db.Series.Add(series);
+            db.AppConfigs.Add(new AppConfig { Key = "LibraryPath", Value = Path.Combine(_root, "lib") });
+            await db.SaveChangesAsync();
+            db.WatchHistory.Add(new WatchHistoryEntry { SeriesId = series.Id, EpisodeNumber = 1, WatchedAt = DateTime.UtcNow, Source = WatchSource.Seen });
+            await db.SaveChangesAsync();
+        }
+        for (var ep = 1; ep <= 3; ep++) Clip(Path.Combine(_root, "lib", "Tide Clock", "Season 01", $"Tide Clock S01E0{ep}.mkv"), (byte)(ep * 60));
+
+        SeriesDetailViewModel Page() => new(series, Stub<ISeriesService>.Create(), Stub<IAnimeApiService>.Create(), factory,
+            Stub<ITitleAliasService>.Create(), Stub<IRssMonitorService>.Create(), new VideoFileLocator(new ConfigService(factory), new EpisodeNormalizer(), factory));
+        static async Task Until(Func<bool> done)
+        {
+            for (var i = 0; i < 1500 && !done(); i++) { await Task.Delay(10); Dispatcher.UIThread.RunJobs(); }
+            Assert.True(done());
+        }
+
+        var vm = Page();
+        await Until(() => vm.EpisodeGrid.Count == 6 && !vm.IsLoading);
+        Assert.True(vm.ShowPictures);
+        Assert.Equal(6, vm.EpisodeGrid.Count(t => Avalonia.Application.Current.TryGetResource(t.EpisodeNumber switch { 1 => "StatusGreenBrush", <= 3 => "AccentBrush", _ => "StatusRedBrush" }, null, out var b) && t.StatusBrush == b));
+        await Task.Delay(100);
+        Assert.False(Directory.Exists(EpisodeStills.Folder)); // nobody is looking yet
+
+        vm.OnScreen = true;
+        await Until(() => vm.EpisodeGrid.Count(t => t.HasPicture) == 3);
+        Assert.Equal(3, Directory.GetFiles(EpisodeStills.Folder, "*.jpg").Length);
+        var window = new Window { Width = 1300, Height = 900, Content = new SeriesDetailView { DataContext = vm } };
+        window.Show();
+        for (var i = 0; i < 20; i++) { await Task.Delay(20); Dispatcher.UIThread.RunJobs(); }
+        if (Environment.GetEnvironmentVariable("SENTRYCHAN_SCREENSHOTS") is { Length: > 0 } dir) window.CaptureRenderedFrame()?.Save(Path.Combine(dir, "series-pictures.png"));
+        window.Close();
+        vm.OnScreen = false;
+
+        // Renamed or moved, it's still the same file: no second look at it.
+        File.Move(Path.Combine(_root, "lib", "Tide Clock", "Season 01", "Tide Clock S01E02.mkv"), Path.Combine(_root, "lib", "Tide Clock", "Season 01", "[Grp] Tide Clock - 02.mkv"));
+        var again = Page();
+        await Until(() => again.EpisodeGrid.Count == 6 && !again.IsLoading);
+        Assert.Equal(3, again.EpisodeGrid.Count(t => t.HasPicture));
+
+        // Numbers only, and it stays that way.
+        again.TogglePicturesCommand.Execute().Subscribe();
+        await Until(() => !again.ShowPictures);
+        Assert.All(again.EpisodeGrid, t => Assert.True(t.IsPlain && t.TileWidth < 60));
+        await Until(() => { using var db = factory.CreateDbContext(); return db.AppConfigs.Any(c => c.Key == SeriesDetailViewModel.PicturesKey && c.Value == "False"); });
+        SeriesDetailViewModel.ForgetPicturesChoice();
+        var third = Page();
+        await Until(() => third.EpisodeGrid.Count == 6 && !third.IsLoading);
+        Assert.False(third.ShowPictures);
+        SeriesDetailViewModel.ForgetPicturesChoice();
     }
 
     [AvaloniaFact]

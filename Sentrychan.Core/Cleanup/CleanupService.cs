@@ -158,13 +158,13 @@ public sealed class CleanupService(IDbContextFactory<AppDbContext> dbFactory, IL
 
     private static Find? UnfinishedPages(string? library) => library == null ? null
         : Files("pages", "Unfinished pages", "Pages whose download was cut off.",
-            Under(Path.Combine(library, "Manga")).Where(f => f.Extension == ".part" && DateTime.UtcNow - f.LastWriteTimeUtc > TimeSpan.FromDays(1)), suggested: true);
+            Under(Path.Combine(library, "Manga")).Concat(Under(Path.Combine(library, "Novels"))).Where(f => f.Extension == ".part" && DateTime.UtcNow - f.LastWriteTimeUtc > TimeSpan.FromDays(1)), suggested: true);
 
     private static Find? EmptyFolders(string? library)
     {
         if (library == null) return null;
         // Kept by the app, or watched by the user, even with nothing in them.
-        string[] keep = ["_Unmatched", "_Standalone", "Manga"];
+        string[] keep = ["_Unmatched", "_Standalone", "Manga", "Novels"];
         var empty = new List<string>();
         foreach (var top in Folders(library).Where(d => !keep.Contains(d.Name, StringComparer.OrdinalIgnoreCase))) Look(top);
         return empty.Count == 0 ? null : new Find(

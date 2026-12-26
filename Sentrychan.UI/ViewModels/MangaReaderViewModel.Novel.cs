@@ -219,7 +219,7 @@ public partial class MangaReaderViewModel
     private async Task FetchAheadAsync()
     {
         if (!IsNovel || NextChapter is not { } next || _ahead?.Id == next.SourceId) return;
-        var text = Task.Run(() => _source.GetChapterTextAsync(next.SourceId));
+        var text = Task.Run(async () => await Core.Services.MangaDownloadService.SavedTextAsync(next) ?? await _source.GetChapterTextAsync(next.SourceId));
         _ahead = (next.SourceId, text);
         try { await text; }
         catch { /* shows when the chapter is opened */ }
@@ -234,7 +234,8 @@ public partial class MangaReaderViewModel
             catch { /* asked again below */ }
             _ahead = null;
         }
-        return await _source.GetChapterTextAsync(chapter.SourceId, ct);
+        // A saved chapter reads without the source, and still does when the source has gone.
+        return await Core.Services.MangaDownloadService.SavedTextAsync(chapter, ct) ?? await _source.GetChapterTextAsync(chapter.SourceId, ct);
     }
 
     private async Task LoadTextAsync(MangaChapter chapter, bool resume, CancellationToken ct)

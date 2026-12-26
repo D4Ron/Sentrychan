@@ -17,11 +17,11 @@ Delete it, and the pointer to it in `.claude/CLAUDE.md`, once the lists below ar
 
 | | |
 |---|---|
-| Work branch | Merged into `main` (`39c43eb`). `claude/vault-chapters-cleanup` came after it and is merged too. `claude/downloads-search-novels` (downloads, search, novels, seasonal, news, website) and `claude/watch-party-plus` are merged as well, and `claude/planned-parties` (core review, planned parties, looks): see the progress log |
+| Work branch | Merged into `main` (`39c43eb`). `claude/vault-chapters-cleanup` came after it and is merged too. `claude/downloads-search-novels` (downloads, search, novels, seasonal, news, website) and `claude/watch-party-plus` are merged as well, and `claude/planned-parties` (core review, planned parties, looks) and `claude/own-character` (own character, episode pictures, offline novels): see the progress log |
 | `main` | Has the one-app work. The developer's everyday app is built from it |
 | `preview` branch | Not used any more |
 | Last public release | v1.1.0 (2026-12-25), Windows, with everything up to the watch party's second round. macOS and Linux packages still only come from CI |
-| Tests | 629 pass, 3 skipped (they need a real keyring or extension server), 0 fail; on Windows |
+| Tests | 650 pass, 3 skipped (they need a real keyring or extension server), 0 fail; on Windows |
 | CI, "Desktop builds" | On `bf84ec6` everything succeeded, the Apple Silicon package included |
 | Windows | Builds, passes its tests, and starts on a copy of a real library (drawn off screen, all four themes). Not yet used day to day, and CI has no Windows job |
 

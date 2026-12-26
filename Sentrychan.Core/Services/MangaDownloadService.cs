@@ -16,7 +16,8 @@ public class MangaDownloadException : Exception
 /// <summary>
 /// Downloads a chapter's page images to disk for offline reading. Files land in
 /// {root}/Manga/{title}/{Chapter n}/001.jpg… — a plain folder of images, which the
-/// reader can then read locally with no network.
+/// reader can then read locally with no network. A novel's chapters are one text file each, in
+/// {root}/Novels/{title}/{Chapter n - name}/.
 /// </summary>
 public class MangaDownloadService : IMangaDownloadService
 {
@@ -284,6 +285,7 @@ public class MangaDownloadService : IMangaDownloadService
         Manga manga, MangaChapter chapter, IProgress<double>? progress, CancellationToken ct)
     {
         var source = _sources.Get(manga.Source);
+        if (manga.IsNovel) return await DownloadTextAsync(source, manga, chapter, progress, ct);
         IReadOnlyList<string> urls;
         try { urls = await source.GetPageUrlsAsync(chapter.SourceId, dataSaver: false, ct); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return null; }
@@ -402,6 +404,76 @@ public class MangaDownloadService : IMangaDownloadService
             _logger.LogWarning("[MangaDL] Failed {Title} {Chapter}: {Error}", logTitle, chapterLbl, ex.Message);
             throw new MangaDownloadException($"Download failed: {ex.Message}", ex);
         }
+    }
+
+    // ── Novels ────────────────────────────────────────────────────────
+
+    /// <summary>What a novel chapter's text is called inside its folder.</summary>
+    public const string TextFile = "chapter.txt";
+
+    /// <summary>A chapter of text is one small request; a whole book of them in a row would look like an attack to its source.</summary>
+    internal static TimeSpan TextPause { get; set; } = TimeSpan.FromMilliseconds(700);
+
+    /// <summary>The saved text of a downloaded novel chapter, or null when it isn't (or no longer) here.</summary>
+    public static async Task<string?> SavedTextAsync(MangaChapter chapter, CancellationToken ct = default)
+    {
+        if (string.IsNullOrEmpty(chapter.DownloadedPath) || chapter.DownloadedPath.StartsWith(VaultPathPrefix)) return null;
+        var file = Path.Combine(chapter.DownloadedPath, TextFile);
+        try { return File.Exists(file) && await File.ReadAllTextAsync(file, ct) is { Length: > 0 } text ? text : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private async Task<string?> DownloadTextAsync(IMangaSourceService source, Manga manga, MangaChapter chapter, IProgress<double>? progress, CancellationToken ct)
+    {
+        // Text goes into plain files; adult titles are never kept that way, and the vault only knows pictures and videos.
+        if (manga.IsCensored) throw new MangaDownloadException("This title can't be saved for reading offline.");
+        try
+        {
+            string? text = null;
+            Exception? last = null;
+            for (var attempt = 1; attempt <= PageAttempts && string.IsNullOrWhiteSpace(text); attempt++)
+            {
+                if (attempt > 1) await Task.Delay(TimeSpan.FromSeconds(attempt * 2), ct);
+                try { text = await source.GetChapterTextAsync(chapter.SourceId, ct); last = null; }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (Exception ex) { last = ex; }
+            }
+            if (string.IsNullOrWhiteSpace(text))
+                throw new MangaDownloadException(last == null ? "The source sent nothing. It may be busy, or the chapter was taken down." : $"The source didn't answer: {last.Message}", last);
+
+            var target = await TextFolderAsync(manga, chapter, ct);
+            Directory.CreateDirectory(target);
+            var file = Path.Combine(target, TextFile);
+            await File.WriteAllTextAsync(file + ".part", text, ct);
+            File.Move(file + ".part", file, overwrite: true);
+            await SetDownloadedPathAsync(chapter.Id, target, ct);
+            chapter.DownloadedPath = target;
+            progress?.Report(1);
+            _logger.LogInformation("[MangaDL] {Title} {Chapter} → {Dir}", manga.Title, ChapterLabel(chapter), target);
+            try { await Task.Delay(TextPause, ct); } catch (OperationCanceledException) { /* it's saved */ }
+            return target;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return null; }
+        catch (MangaDownloadException) { throw; }
+        catch (Exception ex) { throw new MangaDownloadException($"Download failed: {ex.Message}", ex); }
+    }
+
+    /// <summary>The chapter's own folder. Volumes that count from one again share numbers and names, so all but the first of
+    /// those get their id behind it. Decided from the chapter list, not from what's saved: two are fetched at the same time.</summary>
+    private async Task<string> TextFolderAsync(Manga manga, MangaChapter chapter, CancellationToken ct)
+    {
+        var name = TextFolderName(chapter);
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var earlier = await db.MangaChapters.AsNoTracking().Where(c => c.MangaId == manga.Id && c.Id < chapter.Id && c.ChapterNumber == chapter.ChapterNumber).ToListAsync(ct);
+        if (earlier.Any(c => string.Equals(TextFolderName(c), name, StringComparison.OrdinalIgnoreCase))) name += $" ({chapter.Id})";
+        return Path.Combine(await ResolveRootAsync(ct), "Novels", Sanitize(manga.Title), name);
+    }
+
+    private static string TextFolderName(MangaChapter chapter)
+    {
+        var name = Sanitize(string.IsNullOrWhiteSpace(chapter.Title) ? ChapterLabel(chapter)
+            : string.IsNullOrEmpty(chapter.ChapterNumber) ? chapter.Title! : $"{ChapterLabel(chapter)} - {chapter.Title}");
+        return name.Length > 80 ? Sanitize(name[..80]) : name;
     }
 
     /// <summary>A chapter's DownloadedPath when its pages are in the vault: "vault:manga-chapter-&lt;id&gt;".</summary>

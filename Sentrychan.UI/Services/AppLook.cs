@@ -13,6 +13,8 @@ public enum AppLook
     GrownUp,
     /// <summary>No character: plain icons, quiet outlines, an ordinary typeface.</summary>
     Serious,
+    /// <summary>The user's own pictures (<see cref="OwnCharacter"/>).</summary>
+    Own,
 }
 
 public static class AppLooks
@@ -37,5 +39,6 @@ public sealed record LookChoice(AppLook Look, string Name, string About)
         new(AppLook.Edgy, "Edgy", "Undercut, studs, attitude"),
         new(AppLook.GrownUp, "Grown-up", "Older, taller, calmer"),
         new(AppLook.Serious, "Serious", "No character, plain icons"),
+        new(AppLook.Own, "Your own", "Made from your pictures"),
     ];
 }

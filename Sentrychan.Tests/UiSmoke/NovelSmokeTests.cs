@@ -138,6 +138,60 @@ public sealed class NovelSmokeTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Saved_chapters_read_without_the_source()
+    {
+        MangaDownloadService.TextPause = TimeSpan.Zero;
+        await using (var db = _db.CreateDbContext()) { db.AppConfigs.Add(new AppConfig { Key = "LibraryPath", Value = _root }); await db.SaveChangesAsync(); }
+        var book = await BookAsync("The Lighthouse: Above?", 30, read: 5);
+        // A second volume that starts from one again, with the same names.
+        await using (var db = _db.CreateDbContext())
+        {
+            db.MangaChapters.Add(new MangaChapter { MangaId = book.Id, SourceId = "v2-6", ChapterNumber = "6", ChapterSort = 6.0001, Title = "6. What the Tide Left, Part 6" });
+            await db.SaveChangesAsync();
+        }
+        book = (await _books.GetByIdAsync(book.Id))!;
+        var shop = new Shop { Text = id => $"{id}\n\n{Prose(30)}" };
+        var downloads = new MangaDownloadService(new Shelf(shop), _books, _db, NullLogger<MangaDownloadService>.Instance);
+        var vm = new MangaDetailViewModel(book, _books, shop, downloads, () => { }, _ => { });
+        var window = new Window { Width = 1150, Height = 760, Content = new MangaDetailView { DataContext = vm } };
+        window.Show();
+        await vm.InitializeAsync();
+        await Until(() => vm.VisibleChapters.Count == 31);
+        vm.DownloadNextCommand.Execute("10").Subscribe();
+        await Until(() => vm.Chapters.Count(c => c.IsDownloaded) == 10);
+        Assert.Equal("10 of 31 chapters downloaded", vm.DownloadSummary);
+        Capture(window, "novels-offline");
+
+        await using (var db = _db.CreateDbContext())
+        {
+            var saved = await db.MangaChapters.Where(c => c.DownloadedPath != null).ToListAsync();
+            Assert.Equal(10, saved.Select(c => c.DownloadedPath).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            Assert.All(saved, c => Assert.StartsWith(Path.Combine(_root, "Novels", "The Lighthouse_ Above_"), c.DownloadedPath));
+            Assert.StartsWith("v2-6", await MangaDownloadService.SavedTextAsync(saved.Single(c => c.SourceId == "v2-6")));
+        }
+
+        // The source is gone: what was saved still opens, the rest says why not.
+        shop.Asked.Clear();
+        shop.Text = _ => throw new HttpRequestException("no such host");
+        book = (await _books.GetByIdAsync(book.Id))!;
+        var chapters = book.Chapters.OrderBy(c => c.ChapterSort).ToList();
+        var reader = new MangaReaderViewModel(book, chapters, chapters.FindIndex(c => c.SourceId.EndsWith("Above?-7")), _books, shop, () => { });
+        await reader.InitializeAsync();
+        Assert.True(reader.HasText);
+        Assert.Contains("The lamp turned", reader.ChapterText);
+        Assert.Empty(shop.Asked);
+
+        // Taking it away again removes the file.
+        var row = vm.Chapters.First(c => c.IsDownloaded);
+        var folder = row.Chapter.DownloadedPath!;
+        row.RemoveDownloadCommand.Execute().Subscribe();
+        row.RemoveDownloadCommand.Execute().Subscribe();
+        await Until(() => !row.IsDownloaded);
+        Assert.False(Directory.Exists(folder));
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task Without_a_novel_source_nothing_else_is_searched()
     {
         var comics = new Shop { Novel = false };
