@@ -465,6 +465,7 @@
 
                             <ctrls:SettingsSection Title="Look"
                                                    Description="Who keeps you company while the app loads, searches and downloads. Serious goes without, and tones the pages down as well.">
+                                <StackPanel>
                                 <ListBox Classes="looks" ItemsSource="{Binding Looks}" SelectedItem="{Binding Look}">
                                     <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
                                     <ListBox.ItemTemplate>
@@ -479,6 +480,32 @@
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
                                 </ListBox>
+                                <StackPanel IsVisible="{Binding IsOwnLook}" Spacing="8" Margin="0,6,0,0" DragDrop.AllowDrop="True" x:Name="OwnPictures" Background="Transparent">
+                                    <TextBlock TextWrapping="Wrap" Text="{Binding OwnLookStatus}"/>
+                                    <ItemsControl ItemsSource="{Binding OwnPoses}">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:OwnPose">
+                                                <Button Classes="ghost" Padding="6" Command="{Binding Pick}" ToolTip.Tip="{Binding Tip}">
+                                                    <StackPanel Width="92" Spacing="4">
+                                                        <ctrls:PixelSprite Look="Own" Pose="{Binding Pose}" Scale="1" HorizontalAlignment="Center" Opacity="{Binding Strength}"/>
+                                                        <TextBlock Text="{Binding Name}" HorizontalAlignment="Center"/>
+                                                        <TextBlock Classes="hint" Text="{Binding State}" HorizontalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <WrapPanel ItemSpacing="8" LineSpacing="8">
+                                        <Button Classes="accent" Content="Add pictures" Command="{Binding AddOwnPicturesCommand}"/>
+                                        <Button Classes="ghost" Content="Add a folder" Command="{Binding AddOwnFolderCommand}"/>
+                                        <Button Classes="ghost" Content="Save examples to draw from" Command="{Binding SaveOwnExamplesCommand}"/>
+                                        <Button Classes="ghost" Content="Take the pictures out" Command="{Binding RemoveOwnPicturesCommand}" IsVisible="{Binding HasOwnPictures}"/>
+                                    </WrapPanel>
+                                    <TextBlock Classes="hint" TextWrapping="Wrap"
+                                               Text="Animated GIFs, strips of frames, a whole sheet, or the zip a drawing service gives you. Files named after an animation (idle, walk, sleep…) find their place by themselves; click an animation to pick one just for it. You can also drop files here."/>
+                                </StackPanel>
+                                </StackPanel>
                             </ctrls:SettingsSection>
 
                             <ctrls:SettingsSection Title="Manga screens"

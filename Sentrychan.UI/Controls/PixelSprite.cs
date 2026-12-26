@@ -48,7 +48,10 @@ public sealed partial class PixelSprite : Control
     public AppLook? Look { get => GetValue(LookProperty); set => SetValue(LookProperty, value); }
     public bool IsPerson { get => GetValue(IsPersonProperty); set => SetValue(IsPersonProperty, value); }
     private AppLook Wears => Look ?? AppLooks.Current;
-    private int Frames => Wears == AppLook.Serious ? Spokes : FrameCounts[(int)Pose];
+    private int Frames => Wears == AppLook.Serious ? Spokes : Own?.Frames ?? FrameCounts[(int)Pose];
+
+    /// <summary>The user's own pictures. Guests keep their colours, or nobody could be told apart.</summary>
+    private OwnCharacter.Strip? Own => Wears == AppLook.Own && Variant is not (> 0 and <= Guests) ? OwnCharacter.For(Pose) : null;
 
     public static readonly StyledProperty<SentryPose> PoseProperty =
         AvaloniaProperty.Register<PixelSprite, SentryPose>(nameof(Pose));
@@ -123,15 +126,30 @@ public sealed partial class PixelSprite : Control
         if (!Animate || !IsEffectivelyVisible || _window?.Classes.Contains("idle") == true) return;
         if (Wears == AppLook.Serious && (Pose != SentryPose.Patrol || IsPerson)) return; // only waiting moves
         _frame = (_frame + 1) % Frames;
+        var pace = TimeSpan.FromMilliseconds(Own?.Pace ?? 130);
+        if (_timer != null && _timer.Interval != pace) _timer.Interval = pace;
         InvalidateVisual();
     }
 
     public override void Render(DrawingContext context)
     {
         if (Wears == AppLook.Serious) { RenderPlain(context); return; }
+        if (Own is { } own) { RenderOwn(context, own); return; }
         var frame = Animate ? _frame % FrameCounts[(int)Pose] : 0;
         context.DrawImage(Sheet,
             new Rect(frame * FrameWidth, (int)Pose * FrameHeight, FrameWidth, FrameHeight),
             new Rect(0, 0, FrameWidth * Scale, FrameHeight * Scale));
+    }
+
+    /// <summary>As large as fits, standing on the same floor as the built-in ones; whole pixels as long as there's room for them.</summary>
+    private void RenderOwn(DrawingContext context, OwnCharacter.Strip own)
+    {
+        double w = FrameWidth * Scale, h = FrameHeight * Scale;
+        var k = Math.Min(w / own.Used.Width, h / own.Used.Height);
+        if (k >= 1) k = Math.Floor(k);
+        var size = own.Used.Size * k;
+        var frame = Animate ? _frame % own.Frames : 0;
+        using var _ = context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = k >= 1 ? BitmapInterpolationMode.None : BitmapInterpolationMode.HighQuality });
+        context.DrawImage(own.Sheet, own.Used.Translate(new Vector(frame * own.FrameWidth, 0)), new Rect(Math.Round((w - size.Width) / 2), Math.Round(h - size.Height), size.Width, size.Height));
     }
 }
