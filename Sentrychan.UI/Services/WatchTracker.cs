@@ -56,6 +56,10 @@ public static class WatchTracker
         {
             await using var db = await factory.CreateDbContextAsync();
             await WatchProgress.RecordAsync(db, seriesId, episode, seen);
+            // Friends hear what was watched. They used to be told so when an episode had been downloaded.
+            // Never a private show: they would read its name.
+            if (seen && await db.Series.FindAsync(seriesId) is { IsCensored: false, MalId: > 0 } show)
+                _ = App.Services.GetService<Sentrychan.Core.Interfaces.IAccountService>()?.PostActivityAsync("watched_episode", show.Title, show.MalId, episode);
         }
         catch (Exception ex)
         {

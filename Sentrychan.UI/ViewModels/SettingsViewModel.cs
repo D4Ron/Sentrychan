@@ -1256,7 +1256,7 @@ public class SettingsViewModel : ViewModelBase
                     MediaType = Sentrychan.Core.Library.LibraryMetadata.NormalizeType(anime.Type),
                 };
                 
-                if (await _seriesService.AddAsync(series, anime.LargeImageUrl, ct) != null)
+                if (ReferenceEquals(await _seriesService.AddAsync(series, anime.LargeImageUrl, ct), series))
                     imported++;
             }
             MalImportResult = $"Imported {imported} series";

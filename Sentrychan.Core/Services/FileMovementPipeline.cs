@@ -24,12 +24,20 @@ public class FileMovementPipeline : IFileMovementPipeline
     private static readonly Regex InvalidFolderCharsPattern =
         new(@"[<>:""/\\|?*\x00-\x1F]", RegexOptions.Compiled);
 
-    // Retry state for FDM file lock detection
-    private readonly Dictionary<string, int> _retryCount = new();
-    private const int MaxRetries = 10;
+    // Files someone else has open, each with one check to come. Looked at every few seconds at first, for the
+    // program that's just finishing it, then every few minutes: one being watched where it was downloaded
+    // is free an hour later, and nothing would announce that.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _lockedFiles = new(StringComparer.OrdinalIgnoreCase);
+    internal Func<int, TimeSpan> LockedWait { get; set; } = tries => tries <= QuickLooks ? TimeSpan.FromSeconds(3) : TimeSpan.FromMinutes(5);
+    private const int QuickLooks = 10, MostLooks = QuickLooks + 72; // six hours
 
     // Partial files get re-seen on every watcher event and startup scan; warn once each.
-    private readonly HashSet<string> _warnedIncomplete = new(StringComparer.OrdinalIgnoreCase);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _warnedIncomplete = new(StringComparer.OrdinalIgnoreCase);
+
+    // One thing is filed at a time. The watcher announces a file more than once, the look round finds it as
+    // well, and a torrent can finish in the same second: two of them filing one file ended with a record
+    // pointing at the place it had just been moved away from.
+    private readonly SemaphoreSlim _filing = new(1, 1);
 
     private readonly Vault.VaultService? _vault;
 
@@ -52,11 +60,19 @@ public class FileMovementPipeline : IFileMovementPipeline
     // ── Entry point 1: Backend completion (qBit / MonoTorrent) ───
 
     public async Task OnBackendCompletedAsync(
+        string torrentHash, string filePath, string originalTitle, CancellationToken ct = default, bool verified = false)
+    {
+        await _filing.WaitAsync(ct);
+        try { await FileTorrentAsync(torrentHash, filePath, originalTitle, ct, verified); }
+        finally { _filing.Release(); }
+    }
+
+    private async Task FileTorrentAsync(
         string torrentHash,
         string filePath,
         string originalTitle,
-        CancellationToken ct = default,
-        bool verified = false)
+        CancellationToken ct,
+        bool verified)
     {
         // Private (Sentrykun) downloads never reach the library: encrypted into the vault,
         // plaintext removed, and nothing naming them written to the log or the database.
@@ -111,7 +127,7 @@ public class FileMovementPipeline : IFileMovementPipeline
                 "left in the download folder: {Files}",
                 torrentHash, damaged.Count, string.Join(", ", damaged.Select(Path.GetFileName)));
             videoFiles = videoFiles.Except(damaged).ToList();
-            LookAgain(torrentHash, damaged, batchFolder);
+            LookAgain(db => db.DownloadJobs.Where(j => j.TorrentHash == torrentHash), damaged, batchFolder);
             if (videoFiles.Count == 0) return;
             filePath = videoFiles[0];
         }
@@ -133,7 +149,7 @@ public class FileMovementPipeline : IFileMovementPipeline
                 "[Pipeline] No open DownloadJob found for hash {Hash}. " +
                 "Falling through to filesystem path.", torrentHash);
             // Treat as a filesystem event so the fuzzy match can still handle it
-            await OnFileSystemEventAsync(filePath, ct);
+            await FileFoundAsync(filePath, ct);
             return;
         }
 
@@ -180,9 +196,9 @@ public class FileMovementPipeline : IFileMovementPipeline
     /// was busy for that second was left in the download folder for good, with the download marked done —
     /// episodes 9 to 11 of a twelve-episode batch, in one report.
     /// </summary>
-    private void LookAgain(string? torrentHash, IReadOnlyList<string> files, string? batchFolder, int attempt = 0)
+    private void LookAgain(Func<AppDbContext, IQueryable<DownloadJob>> which, IReadOnlyList<string> files, string? batchFolder, int attempt = 0)
     {
-        if (files.Count == 0 || string.IsNullOrEmpty(torrentHash) || attempt >= LookAgainAfter.Length) return;
+        if (files.Count == 0 || attempt >= LookAgainAfter.Length) return;
         _ = Task.Run(async () =>
         {
             try
@@ -193,14 +209,21 @@ public class FileMovementPipeline : IFileMovementPipeline
                 var ready = there.Where(f => IsFileComplete(f) && !VideoIntegrity.LooksIncomplete(f)).ToList();
                 if (ready.Count > 0)
                 {
-                    await using var db = await _dbFactory.CreateDbContextAsync();
-                    var job = await db.DownloadJobs.Include(j => j.Series)
-                        .Where(j => j.TorrentHash == torrentHash).OrderByDescending(j => j.Id).FirstOrDefaultAsync();
-                    if (job?.Series == null) return;   // removed from the list meanwhile, or not a library show
-                    _logger.LogInformation("[Pipeline] Filing {Count} file(s) that stayed behind the first time", ready.Count);
-                    await FinalizeBatchAsync(job, job.Series, ready, batchFolder, db, CancellationToken.None, attempt + 1);
+                    await _filing.WaitAsync();
+                    try
+                    {
+                        await using var db = await _dbFactory.CreateDbContextAsync();
+                        var job = await which(db).Include(j => j.Series).OrderByDescending(j => j.Id).FirstOrDefaultAsync();
+                        if (job == null) return;   // removed from the list meanwhile
+                        _logger.LogInformation("[Pipeline] Filing {Count} file(s) that stayed behind the first time", ready.Count);
+                        if (job.Series == null) await FinalizeStandaloneAsync(job, ready, db, CancellationToken.None, attempt + 1);
+                        else if (ready.Count == 1 && job.EpisodeNumber > 0 && batchFolder == null)
+                            await FinalizeAsync(job, job.Series, ready[0], db, CancellationToken.None, attempt + 1);
+                        else await FinalizeBatchAsync(job, job.Series, ready, batchFolder, db, CancellationToken.None, attempt + 1);
+                    }
+                    finally { _filing.Release(); }
                 }
-                LookAgain(torrentHash, there.Except(ready).ToList(), batchFolder, attempt + 1);
+                LookAgain(which, there.Except(ready).ToList(), batchFolder, attempt + 1);
             }
             catch (Exception ex) { _logger.LogWarning(ex, "[Pipeline] Looking again at files left behind failed"); }
         });
@@ -316,9 +339,12 @@ public class FileMovementPipeline : IFileMovementPipeline
         DownloadJob job,
         List<string> videoFiles,
         AppDbContext db,
-        CancellationToken ct)
+        CancellationToken ct,
+        int attempt = 0)
     {
         var libraryPath = await LibraryPathAsync(db, ct);
+        var busy = new List<string>();
+        string? left = null;
         string finalPath = videoFiles[0];
         string folderName = "Unknown";
 
@@ -336,7 +362,12 @@ public class FileMovementPipeline : IFileMovementPipeline
             foreach (var file in videoFiles)
             {
                 var destPath = Path.Combine(destDir, Path.GetFileName(file));
-                if (File.Exists(destPath) && destPath != file) continue;
+                if (File.Exists(destPath) && destPath != file)
+                {
+                    var collision = ResolveCollision(file, destPath);
+                    if (collision == Collision.SameRelease) { finalPath = destPath; continue; }
+                    if (collision == Collision.KeepBoth) destPath = FreeName(destPath);
+                }
                 try
                 {
                     if (file != destPath) await MoveAsync(file, destPath, ct);
@@ -345,6 +376,8 @@ public class FileMovementPipeline : IFileMovementPipeline
                 catch (Exception ex)
                 {
                     _logger.LogWarning(ex, "[Pipeline] Standalone move failed for '{File}'", file);
+                    busy.Add(file);
+                    left = $"{Path.GetFileName(file)} stayed in the download folder: it was in use, or the anime folder couldn't be written to.";
                 }
             }
 
@@ -361,7 +394,9 @@ public class FileMovementPipeline : IFileMovementPipeline
         job.Status        = JobStatus.Completed;
         job.CompletedAt   = DateTime.UtcNow;
         job.FinalFilePath = finalPath;
+        job.FailureReason = left;
         await db.SaveChangesAsync(ct);
+        LookAgain(d => d.DownloadJobs.Where(j => j.Id == job.Id), busy, null, attempt);
 
         // SeriesId 0 signals "standalone" to the UI handler (different toast).
         await _mediator.Publish(new NewFileArrivedEvent(
@@ -521,7 +556,7 @@ public class FileMovementPipeline : IFileMovementPipeline
         // Shown on the download's row: a file that stays behind shouldn't have to be noticed by chance.
         job.FailureReason = leftCount == 0 ? null
             : $"{leftCount} file{(leftCount == 1 ? "" : "s")} stayed in the download folder: {leftWhy}.";
-        LookAgain(job.TorrentHash, busy, batchRoot, attempt);
+        LookAgain(d => d.DownloadJobs.Where(j => j.Id == job.Id), busy, batchRoot, attempt);
 
         bool episodeUpdated = maxEpisode > previousEpisode;
         if (episodeUpdated) series.LastEpisodeNumber = maxEpisode;
@@ -555,27 +590,41 @@ public class FileMovementPipeline : IFileMovementPipeline
         // If we can't open with FileShare.None, the file is still being written.
         if (!IsFileComplete(filePath))
         {
-            _retryCount.TryGetValue(filePath, out var retries);
-            if (retries >= MaxRetries)
-            {
-                _logger.LogWarning(
-                    "[Pipeline] File still locked after {Max} retries, giving up: {Path}",
-                    MaxRetries, filePath);
-                _retryCount.Remove(filePath);
-                return;
-            }
-            _retryCount[filePath] = retries + 1;
-            _logger.LogDebug("[Pipeline] File locked, retry {Retry}/{Max}: {Path}",
-                retries + 1, MaxRetries, filePath);
-
-            // Schedule a retry via fire-and-forget after 3 seconds
-            _ = Task.Delay(3000, ct).ContinueWith(
-                async _ => await OnFileSystemEventAsync(filePath, ct),
-                TaskContinuationOptions.OnlyOnRanToCompletion);
+            // A look is already coming: more events for the same file don't use its chances up.
+            if (_lockedFiles.TryAdd(filePath, 0)) _ = WaitForItAsync(filePath, ct);
             return;
         }
 
-        _retryCount.Remove(filePath);
+        await _filing.WaitAsync(ct);
+        try { await FileFoundAsync(filePath, ct); }
+        finally { _filing.Release(); }
+    }
+
+    private async Task WaitForItAsync(string filePath, CancellationToken ct)
+    {
+        try
+        {
+            for (var tries = 1; tries <= MostLooks; tries++)
+            {
+                await Task.Delay(LockedWait(tries), ct);
+                if (!File.Exists(filePath)) return;
+                if (tries == QuickLooks) _logger.LogInformation("[Pipeline] Still in use, looking again later: {Path}", filePath);
+                if (!IsFileComplete(filePath)) continue;
+                _lockedFiles.TryRemove(filePath, out _);
+                await OnFileSystemEventAsync(filePath, ct);
+                return;
+            }
+            _logger.LogWarning("[Pipeline] Still in use after hours, left for the next start: {Path}", filePath);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { _logger.LogWarning(ex, "[Pipeline] Filing failed for '{File}'", filePath); }
+        finally { _lockedFiles.TryRemove(filePath, out _); }
+    }
+
+    /// <summary>Files something found in the download folder. Its turn has come: <see cref="_filing"/> is held.</summary>
+    private async Task FileFoundAsync(string filePath, CancellationToken ct)
+    {
+        if (!File.Exists(filePath)) return;   // filed by whoever was before us
 
         var fileName = Path.GetFileNameWithoutExtension(filePath);
         var exactName = Path.GetFileName(filePath);
@@ -595,7 +644,7 @@ public class FileMovementPipeline : IFileMovementPipeline
         // a zero-filled region means data that never arrived.
         if (VideoIntegrity.LooksIncomplete(filePath, ct))
         {
-            if (_warnedIncomplete.Add(filePath))
+            if (_warnedIncomplete.TryAdd(filePath, 0))
                 _logger.LogWarning("[Pipeline] '{File}' has unwritten regions — not moving an unfinished download.", exactName);
             return;
         }
@@ -836,7 +885,7 @@ public class FileMovementPipeline : IFileMovementPipeline
 
         try
         {
-            File.Move(file, destPath);
+            await MoveAsync(file, destPath, ct);
             if (item.Renamed) await Library.TidyRecords.MoveOriginAsync(db, file, destPath, ct);
             await db.SaveChangesAsync(ct);
             _logger.LogInformation("[Pipeline] {Title}: '{File}' → '{Dest}' ({Why})",
@@ -897,7 +946,8 @@ public class FileMovementPipeline : IFileMovementPipeline
         Series series,
         string sourcePath,
         AppDbContext db,
-        CancellationToken ct)
+        CancellationToken ct,
+        int attempt = 0)
     {
         // Guard: the folder-watcher can reach here with an unmatched file (no series).
         // Route it to the unmatched flow instead of NRE-ing on series.Title.
@@ -947,9 +997,10 @@ public class FileMovementPipeline : IFileMovementPipeline
                     alreadyFiled = true;
                     break;
                 default:
-                    var name = Path.GetFileNameWithoutExtension(sourcePath);
-                    var ext2 = Path.GetExtension(sourcePath);
-                    destPath = Path.Combine(destDir, $"{name}_dup{DateTime.Now.Ticks}{ext2}");
+                    if (await ReplacesOlderVersionAsync(sourcePath, destPath, db, ct)) break;
+                    // Under the name it was released as, beside the one that's there.
+                    destPath = FreeName(Path.Combine(destDir, Path.GetFileName(sourcePath)));
+                    renamed = false;
                     break;
             }
         }
@@ -972,7 +1023,7 @@ public class FileMovementPipeline : IFileMovementPipeline
             _logger.LogError(ex, "[Pipeline] Move failed for '{Source}'", sourcePath);
             // Mark complete at the source location rather than failing entirely
             destPath = sourcePath;
-            LookAgain(job.TorrentHash, [sourcePath], null);
+            LookAgain(d => d.DownloadJobs.Where(j => j.Id == job.Id), [sourcePath], null, attempt);
         }
 
         await CompleteJobAsync(job, series, destPath, db, ct);
@@ -1013,18 +1064,6 @@ public class FileMovementPipeline : IFileMovementPipeline
             EpisodeNumber: job.EpisodeNumber,
             FinalFilePath: finalPath,
             WasLastEpisodeUpdated: episodeUpdated), ct);
-
-        // ── Publish undo event if episode number changed ──────────
-        if (episodeUpdated)
-        {
-            await _mediator.Publish(new UndoableEpisodeUpdateEvent(
-                SeriesId: series.Id,
-                MalId: series.MalId,
-                SeriesTitle: series.Title,
-                NewEpisodeNumber: job.EpisodeNumber,
-                PreviousEpisodeNumber: previousEpisode,
-                ExpiresAt: DateTime.UtcNow.AddSeconds(10)), ct);
-        }
     }
 
     /// <summary>
@@ -1060,7 +1099,7 @@ public class FileMovementPipeline : IFileMovementPipeline
                 return;
             }
 
-            if (filePath != destPath) File.Move(filePath, destPath);
+            if (filePath != destPath) await MoveAsync(filePath, destPath, ct);
 
             _logger.LogInformation(
                 "[Pipeline] Identified but not in library: '{File}' → _Standalone/{Folder}",
@@ -1091,8 +1130,9 @@ public class FileMovementPipeline : IFileMovementPipeline
 
             var unmatchedDir = Path.Combine(libraryPath, "_Unmatched");
             Directory.CreateDirectory(unmatchedDir);
-            var dest = Path.Combine(unmatchedDir, Path.GetFileName(filePath));
-            File.Move(filePath, dest, overwrite: true);
+            // Never over another file: nothing is known about either, so nothing says they're the same.
+            var dest = FreeName(Path.Combine(unmatchedDir, Path.GetFileName(filePath)));
+            await MoveAsync(filePath, dest, ct);
 
             var fileName = Path.GetFileName(filePath);
             long fileSize = 0;
@@ -1134,6 +1174,27 @@ public class FileMovementPipeline : IFileMovementPipeline
             j.ExpectedFileName == fileName &&
             (j.Backend == DownloadBackend.MonoTorrent || j.Backend == DownloadBackend.QBittorrent) &&
             (j.Status == JobStatus.Downloading || j.Status == JobStatus.Pending), ct);
+
+    /// <summary>The path itself, or with a number behind the name when that's taken.</summary>
+    internal static string FreeName(string path)
+    {
+        if (!File.Exists(path)) return path;
+        var stem = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path));
+        for (var i = 2; ; i++)
+            if ($"{stem} ({i}){Path.GetExtension(path)}" is var other && !File.Exists(other)) return other;
+    }
+
+    /// <summary>
+    /// A corrected version ("- 03v2") of the very release that's in the library takes its place; the old one
+    /// goes to the Recycle Bin. Only within one group, and only when both names say so.
+    /// </summary>
+    private async Task<bool> ReplacesOlderVersionAsync(string incoming, string existing, AppDbContext db, CancellationToken ct)
+    {
+        var before = await Library.TidyRecords.OriginalNameAsync(db, existing, ct);
+        if (!ReleaseVersion.IsNewer(Path.GetFileName(incoming), before) || !RecycleBin.Send(existing)) return false;
+        _logger.LogInformation("[Pipeline] '{File}' is a corrected version — it replaces '{Old}'", Path.GetFileName(incoming), before);
+        return true;
+    }
 
     private enum Collision { KeepBoth, ReplaceDamaged, SameRelease }
 

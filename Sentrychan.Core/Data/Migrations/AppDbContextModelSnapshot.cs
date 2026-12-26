@@ -88,6 +88,9 @@ namespace Sentrychan.Core.Data.Migrations
                     b.Property<bool>("IsPaused")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("MovedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<double>("Progress")
                         .HasColumnType("REAL");
 
@@ -345,6 +348,70 @@ namespace Sentrychan.Core.Data.Migrations
                     b.ToTable("MangaReadingHistory");
                 });
 
+            modelBuilder.Entity("Sentrychan.Core.Models.PartyPlan", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Fetch")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("FirstEpisode")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("HostName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsMine")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsPrivate")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("LastEpisode")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("MalId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PlanId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Release")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("StartsAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Told")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlanId")
+                        .IsUnique();
+
+                    b.ToTable("PartyPlans");
+                });
+
             modelBuilder.Entity("Sentrychan.Core.Models.RssFeed", b =>
                 {
                     b.Property<int>("Id")
@@ -438,6 +505,12 @@ namespace Sentrychan.Core.Data.Migrations
 
                     b.Property<int>("MonitoringState")
                         .HasColumnType("INTEGER");
+
+                    b.Property<int?>("NextEpisode")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("NextEpisodeAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("OriginalTitle")
                         .IsRequired()

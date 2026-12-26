@@ -36,7 +36,6 @@ public partial class MainWindowViewModel : ViewModelBase,
     INotificationHandler<NewEpisodeFoundEvent>,
     INotificationHandler<MonitorStatusEvent>,
     INotificationHandler<NewFileArrivedEvent>,
-    INotificationHandler<UndoableEpisodeUpdateEvent>,
     INotificationHandler<UnmatchedFileEvent>,
     INotificationHandler<DownloadConfirmationEvent>
 {

@@ -44,13 +44,12 @@ public class SeriesService : ISeriesService
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
 
-        var exists = await db.Series
-            .AnyAsync(s => s.MalId == series.MalId, ct);
-
-        if (exists)
+        // The row that's there, not the one offered: that one has no id, and whatever the caller did next
+        // (download an episode of it) went to no show at all.
+        if (await db.Series.FirstOrDefaultAsync(s => s.MalId == series.MalId, ct) is { } known)
         {
             _logger.LogWarning("Series {MalId} already exists", series.MalId);
-            return series;
+            return known;
         }
 
         // SeasonNumber was never being populated by any caller, leaving every entry at

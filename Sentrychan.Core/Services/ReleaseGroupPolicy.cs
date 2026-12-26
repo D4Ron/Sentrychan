@@ -79,6 +79,16 @@ public static class ReleaseGroupPolicy
         };
     }
 
+    /// <summary>
+    /// When the wait counts from: a release's own age, when that's known. Something out for weeks has
+    /// had its 12 hours; only counting from the moment it was noticed made every search wait anew.
+    /// </summary>
+    public static DateTime WaitsFrom(DateTime? firstSeen, DateTime? published, DateTime nowUtc)
+    {
+        var seen = firstSeen ?? nowUtc;
+        return published is { Year: > 2000 } p && p.ToUniversalTime() < seen ? p.ToUniversalTime() : seen;
+    }
+
     /// <summary>When the "Prefer" wait for an episode ends, for log lines and the UI.</summary>
     public static DateTime WaitEnds(DateTime firstSeen) => firstSeen + PreferWait;
 

@@ -40,6 +40,8 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
     private readonly IVideoFileLocator? _locator;
     private Task _familyRefresh = Task.CompletedTask;
 
+    private readonly EpisodeFinder _finder;
+
     /// <summary>Asks the site whether a release seen hours ago is still there. Replaced in tests.</summary>
     internal Func<string, CancellationToken, Task<bool>> IsGone { get; set; } = ReleaseLink.IsGoneAsync;
 
@@ -61,6 +63,7 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
         _normalizer = normalizer;
         _titleResolver = titleResolver;
         _releases = releases;
+        _finder = new EpisodeFinder(releases, titleResolver, normalizer);
         _logger = logger;
         _families = families;
     }
@@ -286,29 +289,15 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
                 foreach (var ep in found)
                 {
                     var key = (ep.MalId, ep.EpisodeNumber);
-                    if (!foundKeys.Contains(key))
+                    if (!ep.Replaces && !foundKeys.Contains(key))
                         pendingEpisodes.Add(ep with { IsSecondary = true });
                 }
             }
 
-            // Targeted search for fresh series (LastEpisodeNumber <= 0)
-            // Normal RSS only has the latest ~75 items. If a series started weeks ago, Ep 1 is gone.
-            var freshSeries = seriesList.Where(s => s.LastEpisodeNumber <= 0 && s.AiringStatus != "Finished Airing" && s.AiringStatus != "Completed").ToList();
-            foreach (var series in freshSeries)
-            {
-                // Skip if we already found Episode 1 for this series in the normal feeds
-                if (foundKeys.Any(k => k.MalId == series.MalId && k.EpisodeNumber <= 1)) continue;
-
-                var earlyEp = await SearchForEarlyEpisodeAsync(series, qualityPreference, groupRule, ct);
-                if (earlyEp != null && !await owned.HasAsync(series, earlyEp.EpisodeNumber, ct))
-                {
-                    var key = (earlyEp.MalId, earlyEp.EpisodeNumber);
-                    if (foundKeys.Add(key))
-                    {
-                        newEpisodes.Add(earlyEp);
-                    }
-                }
-            }
+            // What's out but not in the feeds any more. One feed asked by hand is about that feed only.
+            if (!singleFeedId.HasValue && (!_paused || isManual))
+                newEpisodes.AddRange(await CatchUpAsync(seriesList, foundKeys,
+                    pendingEpisodes.Select(e => (e.MalId, e.EpisodeNumber)).ToHashSet(), qualityPreference, groupRule, owned, ct));
 
             // "Prefer my groups": episodes no preferred group released within the wait. Their
             // release was kept when first seen — the feed has long moved past it by now.
@@ -322,7 +311,7 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
                 // Hours have gone by since it was seen, and uploads do get taken down (mislabelled, replaced).
                 if (await IsGone(sighting.Link, ct))
                 {
-                    var other = await SearchForEpisodeAsync(series, episode, exactly: true, qualityPreference, groupRule, ct, except: sighting.Link);
+                    var other = await SearchForEpisodeAsync(series, episode, qualityPreference, groupRule, owned, ct, except: sighting.Link);
                     if (other == null)
                     {
                         // What was seen may never have been the episode, so the wait starts afresh with the next release.
@@ -480,11 +469,22 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
                     // is a single episode, not a batch.
                     bool isBatch = TitleResolverService.IsBatchRelease(title, 0);
 
-                    if (isCompleted && !isBatch) continue; // Only accept batches for completed series
-
                     // A real batch with no parseable number starts the series at ep 1.
                     if (isBatch && episodeNum == null) episodeNum = 1;
                     if (episodeNum == null) continue;
+
+                    // Of a show that's over only batches are taken: single episodes of it are re-releases. Not
+                    // its last ones, when it was being followed: it counts as over from the day the final
+                    // episode is broadcast, and that one was then never taken.
+                    if (isCompleted && !isBatch && !IsStillComing(series, episodeNum.Value)) continue;
+
+                    if (series.AutoDownload && ReleaseVersion.Of(title) > 1 && !globalFoundKeys.Contains((series.MalId, episodeNum.Value))
+                        && await owned.IsCorrectionAsync(series, episodeNum.Value, title, link, ct))
+                    {
+                        candidates[(series.MalId, episodeNum.Value)] = (new NewEpisodeFoundEvent(series.MalId, series.Title, episodeNum.Value,
+                            link, title, IsSecondary: false) { Replaces = true }, 0);
+                        break;
+                    }
 
                     if (episodeNum <= series.LastEpisodeNumber)
                     {
@@ -497,7 +497,7 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
                     if (await owned.HasAsync(series, episodeNum.Value, ct, link)) break;
 
                     // The series' group rule: take it, wait for a preferred group, or leave it.
-                    var decision = groupRule.Decide(series, episodeNum.Value, title, link, out var rank);
+                    var decision = groupRule.Decide(series, episodeNum.Value, title, link, out var rank, item.PublishingDate);
                     if (decision != GroupDecision.Take) break;
                     var evt = new NewEpisodeFoundEvent(
                         MalId: series.MalId,
@@ -531,11 +531,74 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
             await UpdateFeedHealthAsync(feed.Id, success: false, error: ex.Message, ct);
         }
 
-        // One download per series per interval — the earliest unwatched episode
+        // A few per show and check, in order. It used to be one: the queue had no limit then, and three
+        // episodes out on one day took three checks to arrive.
         return results
             .GroupBy(r => r.MalId)
-            .Select(g => g.OrderBy(r => r.EpisodeNumber).First())
+            .SelectMany(g => g.OrderBy(r => r.EpisodeNumber).Take(PerShow))
             .ToList();
+    }
+
+    private const int PerShow = 3;
+
+    private static bool IsStillComing(Series series, int episode) =>
+        series.LastEpisodeNumber > 0 && episode > series.LastEpisodeNumber &&
+        !(series.TotalEpisodes is > 0 and var total && episode > total) &&
+        (Library.AirInfo.JustFinished(series, DateTime.UtcNow) || (series.NextEpisodeAt == null && episode == series.LastEpisodeNumber + 1));
+
+    /// <summary>
+    /// Looks for episodes that aired but are neither here nor in the feeds: missed while the computer was
+    /// off, or out before the show was added. See <see cref="Library.CatchUp"/>.
+    /// </summary>
+    private async Task<List<NewEpisodeFoundEvent>> CatchUpAsync(
+        List<Series> seriesList, HashSet<(int MalId, int EpisodeNumber)> foundKeys, HashSet<(int, int)> offered, string quality,
+        GroupRule groupRule, OwnedEpisodes owned, CancellationToken ct)
+    {
+        var results = new List<NewEpisodeFoundEvent>();
+        if (!_releases.HasSearch || !await GetConfigValueAsync(Library.CatchUp.EnabledKey, true, ct)) return results;
+
+        var now = DateTime.UtcNow;
+        var list = new Library.CatchUp(await GetConfigValueAsync(Library.CatchUp.ListKey, "", ct));
+        list.KeepOnly(seriesList.Select(s => s.MalId));
+
+        foreach (var series in seriesList.Where(s => s.MalId > 0))
+        {
+            var last = Math.Max(0, series.LastEpisodeNumber);
+            var finished = AiringStatusNormalizer.Normalize(series.AiringStatus) == AiringStatusNormalizer.Finished;
+            // Of a show that ended long ago nothing is missed: it was added as it is, and Fill Gaps gets the rest.
+            if (finished && !(last > 0 && Library.AirInfo.JustFinished(series, now))) continue;
+
+            if (Library.AirInfo.LastAired(series, now - Library.AirInfo.Grace) is { } aired)
+            {
+                if (aired - last <= Library.CatchUp.MostBehind)
+                    for (var e = last + 1; e <= aired; e++) list.Note(series.MalId, e, now);
+                else if (last == 0) list.Note(series.MalId, 1, now);
+            }
+            else if (last == 0) list.Note(series.MalId, 1, now); // no dates known: at least its beginning
+
+            // The feeds jumped ahead: what lies between was never offered, and won't be.
+            if (last > 0)
+                foreach (var (_, ep) in foundKeys.Where(k => k.MalId == series.MalId).ToList())
+                    for (var e = last + 1; e < ep && ep - last <= Library.CatchUp.MostBehind; e++) list.Note(series.MalId, e, now);
+        }
+
+        var searched = 0;
+        foreach (var (malId, episode) in list.Due(now))
+        {
+            if (ct.IsCancellationRequested || searched >= Library.CatchUp.PerCheck) break;
+            if (seriesList.FirstOrDefault(s => s.MalId == malId) is not { } series) continue;
+            if (foundKeys.Contains((malId, episode)) || offered.Contains((malId, episode)) || await owned.HasAsync(series, episode, ct)) { list.Done(malId, episode); continue; }
+
+            searched++;
+            list.Tried(malId, episode, now);
+            if (await SearchForEpisodeAsync(series, episode, quality, groupRule, owned, ct) is not { } found) continue;
+            foundKeys.Add((malId, episode));
+            results.Add(found);
+        }
+        if (list.Changed) await SetConfigValueAsync(Library.CatchUp.ListKey, list.Save(), ct);
+        if (results.Count > 0)
+            _logger.LogInformation("Caught up on {Count} episode(s) the feeds no longer had", results.Count);
+        return results;
     }
 
     /// <summary>
@@ -551,14 +614,32 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
         /// <param name="link">The release on offer: one already found to be taken down is no use either.</param>
         public async Task<bool> HasAsync(Series series, int episode, CancellationToken ct, string? link = null)
         {
-            if (!_ledgers.TryGetValue(series.Id, out var ledger))
-                _ledgers[series.Id] = ledger = await Library.EpisodeLedger.LoadAsync(db, series, ct);
+            var ledger = await LedgerAsync(series, ct);
             if (ledger.Settled(episode) || (link != null && ledger.IsGone(link))) return true;
             if (locator == null) return false;
             if (_onDisk.TryGetValue((series.Id, episode), out var known)) return known;
             var file = await locator.FindVideoFileAsync(series.Title, episode, ct);
             return _onDisk[(series.Id, episode)] = file != null && !VideoIntegrity.LooksIncomplete(file, ct);
         }
+
+        /// <summary>
+        /// A group's corrected version of the release this episode was taken from, within two weeks. After
+        /// that it has been watched, and a new copy is only traffic.
+        /// </summary>
+        public async Task<bool> IsCorrectionAsync(Series series, int episode, string title, string link, CancellationToken ct)
+        {
+            var since = DateTime.UtcNow.AddDays(-14);
+            var jobs = await db.DownloadJobs.AsNoTracking().Where(j => j.SeriesId == series.Id && j.EpisodeNumber == episode).ToListAsync(ct);
+            return jobs.All(j => j.Status == JobStatus.Completed) && !await IsGoneAsync(series, link, ct)
+                && jobs.OrderByDescending(j => j.CompletedAt).FirstOrDefault() is { } had && had.CompletedAt > since
+                && ReleaseVersion.IsNewer(title, had.RssTitle);
+        }
+
+        public async Task<bool> IsGoneAsync(Series series, string link, CancellationToken ct) => (await LedgerAsync(series, ct)).IsGone(link);
+
+        private async Task<Library.EpisodeLedger> LedgerAsync(Series series, CancellationToken ct) =>
+            _ledgers.TryGetValue(series.Id, out var ledger) ? ledger
+                : _ledgers[series.Id] = await Library.EpisodeLedger.LoadAsync(db, series, ct);
     }
 
     /// <summary>
@@ -572,14 +653,16 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
 
         public (List<string> Groups, GroupMode Mode) For(Series series) => ReleaseGroupPolicy.For(series, groups, mode);
 
-        public GroupDecision Decide(Series series, int episode, string title, string link, out int rank)
+        /// <param name="published">When the release came out, if its source says.</param>
+        public GroupDecision Decide(Series series, int episode, string title, string link, out int rank, DateTime? published = null)
         {
             var (seriesGroups, seriesMode) = For(series);
             var group = ExtractSourceGroup(title);
             rank = ReleaseGroupPolicy.Rank(group, seriesGroups);
             var key = ReleaseGroupPolicy.Key(series.MalId, episode);
             sightings.TryGetValue(key, out var seen);
-            var decision = ReleaseGroupPolicy.Decide(seriesMode, group, seriesGroups, seen?.FirstSeen, _now);
+            var decision = ReleaseGroupPolicy.Decide(seriesMode, group, seriesGroups,
+                ReleaseGroupPolicy.WaitsFrom(seen?.FirstSeen, published, _now), _now);
             if (decision == GroupDecision.Wait && seen == null)
             {
                 sightings[key] = new GroupSighting(_now, title, link);
@@ -622,61 +705,28 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
         public string SaveSightings() => ReleaseGroupPolicy.WriteSightings(sightings, _now);
     }
 
-    // We look for 1 if it's -1 or 0
-    private Task<NewEpisodeFoundEvent?> SearchForEarlyEpisodeAsync(Series series, string qualityPreference, GroupRule groupRule, CancellationToken ct) =>
-        SearchForEpisodeAsync(series, Math.Max(1, series.LastEpisodeNumber + 1), exactly: false, qualityPreference, groupRule, ct);
-
-    /// <param name="exactly">Only that episode; otherwise any the series doesn't have yet will do.</param>
     /// <param name="except">A link known to be dead.</param>
     private async Task<NewEpisodeFoundEvent?> SearchForEpisodeAsync(
-        Series series, int targetEp, bool exactly, string qualityPreference, GroupRule groupRule, CancellationToken ct, string? except = null)
+        Series series, int episode, string quality, GroupRule groupRule, OwnedEpisodes owned, CancellationToken ct, string? except = null)
     {
         // Needs a release provider, which only a loaded source pack supplies.
-        if (!_releases.HasSearch) return null;
-
         try
         {
-            var queries = new List<string> { $"{series.Title} {targetEp:D2}" };
-            // A later season is often released under an earlier title, numbered straight through
-            // ("Jujutsu Kaisen - 50", "Bleach - Sennen Kessen Hen - 48").
-            foreach (var (title, absolute) in ReleaseMatcher.AbsoluteForms(_titleResolver, series, targetEp))
-                queries.Insert(0, $"{title} {absolute:D2}");
-
-            _logger.LogInformation("Performing targeted search for {Title} Ep {Ep}", series.Title, targetEp);
-            var results = new List<ReleaseResult>();
-            foreach (var query in queries)
-                results.AddRange(await _releases.SearchAsync(query, quality: null, secretMode: false, ct));
-
-            // Preferred groups first, then the rule decides (a non-preferred one may have to wait).
-            var seriesGroups = groupRule.For(series).Groups;
-            foreach (var result in results.OrderBy(r => ReleaseGroupPolicy.Rank(ExtractSourceGroup(r.Title), seriesGroups)))
+            foreach (var release in await _finder.FindAsync(series, episode, quality, groupRule.For(series).Groups, ct))
             {
-                var title = result.Title;
-                var link = result.DownloadLink;
+                var link = release.DownloadLink;
+                if (link == except || await owned.IsGoneAsync(series, link, ct)) continue;
+                // Preferred groups come first, then the rule decides (another one may have to wait).
+                if (groupRule.Decide(series, episode, release.Title, link, out _, release.PublishedAt) != GroupDecision.Take) continue;
 
-                if (!MatchesQuality(title, qualityPreference)) continue;
-                var (matched, episodeNum) = MatchRelease(title, series);
-                if (!matched) continue;
-                if (episodeNum == null || episodeNum <= series.LastEpisodeNumber || link == except) continue;
-                if (exactly && episodeNum != targetEp) continue;
-                if (groupRule.Decide(series, episodeNum.Value, title, link, out _) != GroupDecision.Take) continue;
-
-                _logger.LogInformation("Targeted search found {Title} Ep {Ep} from {Source}", series.Title, episodeNum.Value, ExtractSourceGroup(title));
-
-                return new NewEpisodeFoundEvent(
-                    MalId: series.MalId,
-                    SeriesTitle: series.Title,
-                    EpisodeNumber: episodeNum.Value,
-                    DownloadLink: link,
-                    RssTitle: title,
-                    IsSecondary: false);
+                _logger.LogInformation("Search found {Title} Ep {Ep} from {Source}", series.Title, episode, ExtractSourceGroup(release.Title));
+                return new NewEpisodeFoundEvent(series.MalId, series.Title, episode, link, release.Title, IsSecondary: false);
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "Targeted search failed for {Title}", series.Title);
+            _logger.LogWarning(ex, "Searching for {Title} Ep {Ep} failed", series.Title, episode);
         }
-
         return null;
     }
 
@@ -723,45 +773,7 @@ public class RssMonitorService : BackgroundService, IRssMonitorService
         }
     }
 
-    /// <summary>
-    /// Whether a release is an episode of the series, and which one in the series' own numbering.
-    /// Primary: the offline database's MAL ids, cour-aware (<see cref="ReleaseMatcher"/>) — a
-    /// release resolving to a different show is a definite no, which is what stops "Season 2"
-    /// releases matching the Season 1 entry. Fallback when the release can't be identified: titles.
-    /// </summary>
-    private (bool Matched, int? Episode) MatchRelease(string rssTitle, Series series)
-    {
-        var (verdict, episode) = ReleaseMatcher.Match(_titleResolver, rssTitle, series);
-        return verdict switch
-        {
-            ReleaseVerdict.Yes => (true, episode),
-            ReleaseVerdict.No => (false, null),
-            _ => (TitleMatchesSeries(rssTitle, series), ReleaseMatcher.WithUserOffset(series, ExtractEpisodeNumber(rssTitle))),
-        };
-    }
-
-    private bool TitleMatchesSeries(string rssTitle, Series series)
-    {
-        var allTitles = new List<string> { series.Title };
-
-        if (!string.IsNullOrEmpty(series.OriginalTitle))
-            allTitles.Add(series.OriginalTitle);
-
-        if (!string.IsNullOrEmpty(series.AlternativeTitlesJson))
-        {
-            var alts = System.Text.Json.JsonSerializer
-                .Deserialize<List<string>>(series.AlternativeTitlesJson);
-            if (alts != null) allTitles.AddRange(alts);
-        }
-
-        return allTitles.Any(t => _normalizer.MatchesTitle(rssTitle, t));
-    }
-
-    private string NormalizeTitle(string title) => _normalizer.NormalizeTitle(title);
-
-    private int? ExtractEpisodeNumber(string title) =>
-        (_titleResolver.IsReady ? _titleResolver.ParseRelease(title).Episode : null)
-        ?? _normalizer.ExtractEpisodeNumber(title);
+    private (bool Matched, int? Episode) MatchRelease(string rssTitle, Series series) => _finder.Match(rssTitle, series);
 
     private bool MatchesQuality(string title, string preference) => _normalizer.MatchesQuality(title, preference);
 

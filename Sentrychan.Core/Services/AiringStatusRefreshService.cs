@@ -81,6 +81,8 @@ public class AiringStatusRefreshService
                 status = AniListMapper.JikanStatus(media.Status);
                 episodes = media.Episodes;
                 fixedInfo = Fill(s, media);
+                Library.AirInfo.Note(s, media.NextAiringEpisode?.Episode,
+                    media.NextAiringEpisode is { } next ? DateTimeOffset.FromUnixTimeSeconds(next.AiringAt) : null);
             }
             else
             {
@@ -91,6 +93,7 @@ public class AiringStatusRefreshService
                     var anime = await _api.GetAnimeByIdAsync(s.MalId, ct);
                     status = anime?.Status;
                     episodes = anime?.Episodes;
+                    Library.AirInfo.Note(s, anime?.NextEpisode, anime?.NextEpisodeAt);
                 }
                 catch (Exception ex)
                 {
@@ -142,6 +145,15 @@ public class AiringStatusRefreshService
                     && s.TotalEpisodes is > 0
                     && s.LastEpisodeNumber >= s.TotalEpisodes)
                 .ToList();
+
+            // The number says how far it got, not that everything before it is there or has been seen. A
+            // season in the middle of being watched, still downloading or planned for a party isn't done.
+            var watched = await Library.WatchProgress.LoadAsync(db, ct);
+            var busy = (await db.DownloadJobs.Where(j => j.SeriesId != null && (j.Status == JobStatus.Pending || j.Status == JobStatus.Downloading))
+                .Select(j => j.SeriesId!.Value).ToListAsync(ct)).ToHashSet();
+            var planned = (await db.PartyPlans.Where(p => p.State == PartyPlanState.Open).Select(p => p.MalId).ToListAsync(ct)).ToHashSet();
+            done = done.Where(s => !busy.Contains(s.Id) && !planned.Contains(s.MalId)
+                && !(watched.GetValueOrDefault(s.Id) is { } w && w.Left(s.TotalEpisodes) > 0)).ToList();
 
             foreach (var s in done)
             {

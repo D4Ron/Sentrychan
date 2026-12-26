@@ -24,6 +24,8 @@ public class AppDbContext : DbContext
     public DbSet<MangaChapterBookmark> MangaChapterBookmarks => Set<MangaChapterBookmark>();
     public DbSet<MangaReadingHistory> MangaReadingHistory => Set<MangaReadingHistory>();
 
+    public DbSet<PartyPlan> PartyPlans => Set<PartyPlan>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // Series
@@ -91,6 +93,13 @@ public class AppDbContext : DbContext
             e.HasIndex(h => h.ReadAt);
             e.HasOne(h => h.Manga).WithMany().HasForeignKey(h => h.MangaId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(h => h.Chapter).WithMany().HasForeignKey(h => h.ChapterId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PartyPlan>(e =>
+        {
+            e.HasKey(p => p.Id);
+            e.HasIndex(p => p.PlanId).IsUnique();
+            e.Property(p => p.State).HasConversion<string>();
         });
 
         // SkippedDownload

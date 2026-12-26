@@ -15,16 +15,3 @@ public record NewFileArrivedEvent(
     string FinalFilePath,
     bool WasLastEpisodeUpdated   // true if series.LastEpisodeNumber was changed
 ) : INotification;
-
-/// <summary>
-/// Published alongside NewFileArrivedEvent when LastEpisodeNumber was updated.
-/// The UI shows an undo toast for 10 seconds; after that this event expires.
-/// </summary>
-public record UndoableEpisodeUpdateEvent(
-    int SeriesId,
-    int MalId,
-    string SeriesTitle,
-    int NewEpisodeNumber,
-    int PreviousEpisodeNumber,
-    DateTime ExpiresAt          // 10 seconds from publication
-) : INotification;

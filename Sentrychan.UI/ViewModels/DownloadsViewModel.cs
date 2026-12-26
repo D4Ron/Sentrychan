@@ -79,6 +79,8 @@ public class DownloadJobRowVm : ViewModelBase
                     return string.IsNullOrEmpty(Job.FailureReason) ? "Didn't work." : Job.FailureReason;
                 case DownloadPhase.Paused:
                     return "Paused";
+                case DownloadPhase.Waiting when !string.IsNullOrEmpty(Job.FailureReason):
+                    return Job.FailureReason;
                 case DownloadPhase.Waiting:
                     return _place <= 1 ? "Next in line" : $"Waiting, {Ordinal(_place)} in line";
                 case DownloadPhase.Stuck:

@@ -315,9 +315,17 @@ public sealed class DownloadQueueTests : IDisposable
     public async Task A_download_that_cannot_start_says_why_and_can_be_retried()
     {
         _engine.Refuse = true;
-        Assert.False((await Add(1)).Accepted);
+        // The site may only be down for a minute: it stays in the queue and says when it's tried again.
+        Assert.True((await Add(1)).Accepted);
+        Assert.Equal(JobStatus.Pending, Job(1).Status);
+        Assert.StartsWith("It couldn't be started. Trying again at", Job(1).FailureReason);
+
+        // Not hammered: another look round in the same minute doesn't use a try up.
+        for (var i = 0; i < 9; i++) await _queue.BalanceAsync();
+        Assert.Equal(JobStatus.Pending, Job(1).Status);
+        for (var i = 0; i < DownloadQueueManager.StartAgainAfter.Length; i++) { _queue.ForgetWaits(); await _queue.BalanceAsync(); }
         Assert.Equal(JobStatus.Failed, Job(1).Status);
-        Assert.NotNull(Job(1).FailureReason);
+        Assert.Contains("couldn't start it", Job(1).FailureReason);
 
         _engine.Refuse = false;
         await _queue.RetryAsync([Job(1).Id]);
@@ -344,6 +352,53 @@ public sealed class DownloadQueueTests : IDisposable
         _engine.Gone = false;
         Assert.Equal(EnqueueOutcome.Started, await _queue.EnqueueAsync("magnet:?xt=urn:btih:other", 1, 5, "Show", "[Other] Show - 05.mkv"));
         Assert.Equal(JobStatus.Downloading, Job(5).Status); // in place of the dead one
+    }
+
+    [Fact]
+    public async Task One_that_could_not_start_begins_by_itself_when_the_site_is_back()
+    {
+        _engine.Refuse = true;
+        await Add(1);
+        _engine.Refuse = false;
+        _queue.ForgetWaits();
+        await _queue.BalanceAsync();
+        Assert.Equal((JobStatus.Downloading, null), (Job(1).Status, Job(1).FailureReason));
+    }
+
+    [Fact]
+    public async Task Nothing_new_starts_on_a_full_drive()
+    {
+        long? free = 1;
+        _queue.FreeSpace = _ => free;
+        Assert.True((await Add(1)).Accepted);
+        Assert.Equal(JobStatus.Pending, Job(1).Status);
+        Assert.Contains("nearly full", Job(1).FailureReason);
+
+        free = null; // a network folder doesn't say
+        await _queue.BalanceAsync();
+        Assert.Equal((JobStatus.Downloading, null), (Job(1).Status, Job(1).FailureReason));
+    }
+
+    [Fact]
+    public async Task A_download_nobody_shares_any_more_is_replaced_and_keeps_its_place()
+    {
+        await Add(1);
+        Assert.Null(await _queue.FindDeadAsync("t1", 40)); // it has only just begun
+        using (var db = _factory.CreateDbContext())
+        {
+            db.DownloadJobs.Single().MovedAt = DateTime.UtcNow.AddDays(-2);
+            db.SaveChanges();
+        }
+        Assert.NotNull(await _queue.FindDeadAsync("t1", 40));
+        // Further than it ever was: somebody is sharing it after all.
+        Assert.Null(await _queue.FindDeadAsync("t1", 55));
+
+        await _queue.SwapAsync(Job(1).Id, "magnet:?xt=urn:btih:fresh", "[Other] Show - 01.mkv");
+        var job = Assert.Single(Jobs());
+        Assert.Equal(("fresh", JobStatus.Downloading, "[Other] Show - 01.mkv"), (job.TorrentHash, job.Status, job.RssTitle));
+        Assert.Equal(["t1"], _engine.Removed);
+        using var after = _factory.CreateDbContext();
+        Assert.Empty(after.SkippedDownloads); // it wasn't the user who said no
     }
 
     // ── The ledger ─────────────────────────────────────────────────

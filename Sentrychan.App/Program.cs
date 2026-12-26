@@ -231,6 +231,8 @@ public static class Program
                 // Holds no provider of its own: release-index providers come only from source packs.
                 services.AddSingleton<IReleaseProviders, ReleaseProviders>();
                 services.AddSingleton<IFillGapsService, FillGapsService>();
+                services.AddSingleton<Sentrychan.Core.Services.EpisodeFinder>();
+                services.AddSingleton<Sentrychan.Core.Services.DeadDownloads>();
                 services.AddSingleton<EpisodeRepairService>();
                 services.AddSingleton<Sentrychan.Core.Library.LibraryTidyService>();
                 services.AddSingleton<Sentrychan.Core.Cleanup.CleanupService>();
@@ -268,8 +270,6 @@ public static class Program
                 services.AddSingleton<MediatR.INotificationHandler<Sentrychan.Core.Events.MonitorStatusEvent>>(
                     sp => sp.GetRequiredService<MainWindowViewModel>());
                 services.AddSingleton<MediatR.INotificationHandler<Sentrychan.Core.Events.NewFileArrivedEvent>>(
-                    sp => sp.GetRequiredService<MainWindowViewModel>());
-                services.AddSingleton<MediatR.INotificationHandler<Sentrychan.Core.Events.UndoableEpisodeUpdateEvent>>(
                     sp => sp.GetRequiredService<MainWindowViewModel>());
                 services.AddSingleton<MediatR.INotificationHandler<Sentrychan.Core.Events.UnmatchedFileEvent>>(
                     sp => sp.GetRequiredService<MainWindowViewModel>());
@@ -518,14 +518,15 @@ public static class Program
             var monoTorrent = host.Services.GetRequiredService<Sentrychan.Core.Services.Backends.MonoTorrentBackend>();
             var pipeline    = host.Services.GetRequiredService<IFileMovementPipeline>();
 
-            qbit.DownloadCompleted += async (evt) =>
+            // Nothing awaits an event handler: what it throws ends the app. A busy database or a drive that's
+            // just gone away while an episode is filed must not do that; the download is filed at the next start.
+            async void FileIt(Sentrychan.Core.Interfaces.BackendCompletionEvent evt)
             {
-                await pipeline.OnBackendCompletedAsync(evt.Handle, evt.FilePath, evt.OriginalTitle, CancellationToken.None, evt.Verified);
-            };
-            monoTorrent.DownloadCompleted += async (evt) =>
-            {
-                await pipeline.OnBackendCompletedAsync(evt.Handle, evt.FilePath, evt.OriginalTitle, CancellationToken.None, evt.Verified);
-            };
+                try { await pipeline.OnBackendCompletedAsync(evt.Handle, evt.FilePath, evt.OriginalTitle, CancellationToken.None, evt.Verified); }
+                catch (Exception ex) { Microsoft.Extensions.Logging.LoggerExtensions.LogError(startLog, ex, "Filing a finished download failed"); }
+            }
+            qbit.DownloadCompleted += FileIt;
+            monoTorrent.DownloadCompleted += FileIt;
 
             var downloads = host.Services.GetRequiredService<Sentrychan.Core.Services.DownloadQueueManager>();
             monoTorrent.DownloadFailed += (handle, reason) => _ = downloads.FailAsync(handle, reason);
@@ -533,8 +534,16 @@ public static class Program
             // A stalled torrent lets the next one go first and tries again later. The user hears about
             // it once, when it has been stuck long enough that waiting alone won't do.
             var toldAbout = new System.Collections.Concurrent.ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
-            monoTorrent.DownloadStalled += (evt) =>
+            var dead = host.Services.GetRequiredService<Sentrychan.Core.Services.DeadDownloads>();
+            monoTorrent.DownloadStalled += async (evt) =>
             {
+                // A day at the same percentage: another release of the episode takes its place.
+                if (await dead.OnStalledAsync(evt.Handle, evt.ProgressPercent) is { } swapped)
+                {
+                    host.Services.GetRequiredService<INotificationService>().Notify("Took another release",
+                        $"Nobody shares {Sentrychan.Core.Vault.Privacy.Name(swapped.Old.RssTitle, evt.Handle)} any more. The episode comes from another group now.");
+                    return;
+                }
                 _ = downloads.StepAsideAsync(evt.Handle);
                 if (evt.StalledFor < TimeSpan.FromMinutes(45) || !toldAbout.TryAdd(evt.Handle, 0)) return;
                 host.Services.GetRequiredService<INotificationService>().Notify(

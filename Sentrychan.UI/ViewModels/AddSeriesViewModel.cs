@@ -191,8 +191,8 @@ public class AddSeriesViewModel : ViewModelBase
 
             var addedSeries = await _seriesService.AddAsync(series, SelectedResult.LargeImageUrl, ct);
 
-            // One that was there already comes back as it went in, without a row of its own.
-            if (addedSeries is { Id: > 0 })
+            // One that was there already comes back instead of the new one.
+            if (ReferenceEquals(addedSeries, series))
             {
                 AddedSeries = addedSeries;
                 StatusMessage = $"Added: {series.Title}";

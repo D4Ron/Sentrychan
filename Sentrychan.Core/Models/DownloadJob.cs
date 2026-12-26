@@ -32,6 +32,12 @@ public class DownloadJob
     /// <summary>How far it had got when it was last held or paused, 0–100. The live figure comes from the engine.</summary>
     public double Progress { get; set; }
 
+    /// <summary>
+    /// When it was last seen to have got further. A torrent that nobody shares stays at the same percentage
+    /// through every restart, and this is what says for how long.
+    /// </summary>
+    public DateTime? MovedAt { get; set; }
+
     /// <summary>Why it failed, in words for the user.</summary>
     public string? FailureReason { get; set; }
 
