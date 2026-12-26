@@ -21,7 +21,7 @@ Delete it, and the pointer to it in `.claude/CLAUDE.md`, once the lists below ar
 | `main` | Has the one-app work. The developer's everyday app is built from it |
 | `preview` branch | Not used any more |
 | Last public release | v1.1.0 (2026-12-25), Windows, with everything up to the watch party's second round. macOS and Linux packages still only come from CI |
-| Tests | 582 pass, 3 skipped (they need a real keyring or extension server), 0 fail; on Windows |
+| Tests | 629 pass, 3 skipped (they need a real keyring or extension server), 0 fail; on Windows |
 | CI, "Desktop builds" | On `bf84ec6` everything succeeded, the Apple Silicon package included |
 | Windows | Builds, passes its tests, and starts on a copy of a real library (drawn off screen, all four themes). Not yet used day to day, and CI has no Windows job |
 
