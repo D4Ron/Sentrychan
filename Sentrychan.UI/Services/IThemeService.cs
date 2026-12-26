@@ -16,4 +16,7 @@ public interface IThemeService
 
     /// <summary>Applies a named colour theme (Yoru/Shiro/Sakura/Neon) live.</summary>
     void ApplyNamedTheme(string themeName);
+
+    /// <summary>The character, or none, and what the pages are drawn with.</summary>
+    void ApplyLook(AppLook look);
 }

@@ -32,7 +32,7 @@
                     <TextBlock Text="{Binding ShowBadge}"/>
                 </Border>
                 <Border Name="CensorBar" Background="Black" VerticalAlignment="Center" Height="26" IsVisible="False">
-                    <TextBlock Text="CENSORED" FontFamily="{StaticResource DisplayFont}" FontSize="13" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <TextBlock Text="CENSORED" FontFamily="{DynamicResource DisplayFont}" FontSize="13" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
             </Panel>
             <ProgressBar Classes="edge" Minimum="0" Maximum="{Binding TotalEpisodes, TargetNullValue=1}" Value="{Binding SeenCount}"/>

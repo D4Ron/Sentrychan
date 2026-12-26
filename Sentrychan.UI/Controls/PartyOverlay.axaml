@@ -20,7 +20,7 @@
             </Style.Animations>
         </Style>
         <Style Selector="Button.sfx">
-            <Setter Property="FontFamily" Value="{StaticResource DisplayFont}"/><Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontFamily" Value="{DynamicResource DisplayFont}"/><Setter Property="FontSize" Value="13"/>
             <Setter Property="Padding" Value="10,5"/><Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
         </Style>
     </UserControl.Styles>

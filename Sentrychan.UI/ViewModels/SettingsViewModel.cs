@@ -207,6 +207,19 @@ public class SettingsViewModel : ViewModelBase
         }
     }
 
+    public static Services.LookChoice[] Looks => Services.LookChoice.All;
+    private Services.LookChoice _look = Services.LookChoice.All[0];
+    public Services.LookChoice Look
+    {
+        get => _look;
+        set
+        {
+            if (value == null) return; // the list lets go of it for a moment while it's drawn anew
+            this.RaiseAndSetIfChanged(ref _look, value);
+            _themeService?.ApplyLook(value.Look);
+        }
+    }
+
     private string _backgroundImagePath = string.Empty;
     public string BackgroundImagePath
     {
@@ -641,6 +654,7 @@ public class SettingsViewModel : ViewModelBase
             await LoadAsync();
             // Theme and layout preview live while picked; put the saved ones back.
             _themeService?.ApplyNamedTheme(SelectedTheme);
+            _themeService?.ApplyLook(Look.Look);
             LayoutMode = _layoutMode;
             IsDirty = false;
             Succeed("Changes discarded");
@@ -742,6 +756,9 @@ public class SettingsViewModel : ViewModelBase
         _layoutMode = await GetConfig(db, "LayoutMode", "Sidebar", ct);
         this.RaisePropertyChanged(nameof(LayoutMode));
         this.RaisePropertyChanged(nameof(SelectedTheme));
+        var look = Services.AppLooks.Parse(await GetConfig(db, Services.AppLooks.Key, "", ct));
+        _look = Looks.First(l => l.Look == look);
+        this.RaisePropertyChanged(nameof(Look));
         BackgroundImagePath = await GetConfig(db, "BackgroundImagePath", "", ct);
         MangaUiStyle = await GetConfig(db, MainWindowViewModel.MangaUiStyleKey, "Classic", ct) == "Mihon" ? "Mihon" : "Classic";
     }
@@ -1075,6 +1092,7 @@ public class SettingsViewModel : ViewModelBase
             // Appearance
             await SetConfig(db, "SelectedTheme",       SelectedTheme,       ct);
             await SetConfig(db, "LayoutMode",          LayoutMode,          ct);
+            await SetConfig(db, Services.AppLooks.Key, Look.Look.ToString(), ct);
             await SetConfig(db, "BackgroundImagePath", BackgroundImagePath, ct);
             await SetConfig(db, MainWindowViewModel.MangaUiStyleKey, MangaUiStyle, ct);
 

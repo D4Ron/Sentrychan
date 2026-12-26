@@ -104,7 +104,7 @@
                             <StackPanel Grid.Column="1" Margin="32,6,0,0" Spacing="10" VerticalAlignment="Top">
                                 <TextBlock Text="{Binding HeroEyebrow}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"
                                            Foreground="{DynamicResource AccentLightBrush}" IsVisible="{Binding HasEyebrow}"/>
-                                <TextBlock Text="{Binding HeroTitle}" FontSize="28" FontFamily="{StaticResource DisplayFont}" TextWrapping="Wrap"
+                                <TextBlock Text="{Binding HeroTitle}" FontSize="28" FontFamily="{DynamicResource DisplayFont}" TextWrapping="Wrap"
                                            Foreground="{DynamicResource TextPrimaryBrush}"/>
                                 <TextBlock Text="{Binding HeroMeta}" FontSize="13" FontWeight="SemiBold" Opacity="0.85" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                 <TextBlock Text="{Binding FamilyLine}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource AccentLightBrush}"

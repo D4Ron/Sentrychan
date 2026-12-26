@@ -96,7 +96,7 @@ public sealed partial record PartyInvite
         return s.Length > max ? s[..max].TrimEnd() : s;
     }
 
-    // Chats like to break long words over lines; the rest of it follows after nothing but a line break.
+    // Found wherever it stands in a pasted message.
     [GeneratedRegex(@"SENTRYPLAN\.([A-Za-z0-9_-]{20,4000})")]
     private static partial Regex Blob();
 }

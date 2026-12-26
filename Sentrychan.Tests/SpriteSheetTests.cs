@@ -16,7 +16,12 @@ public class SpriteSheetTests
     [InlineData("guest3")]
     [InlineData("guest4")]
     [InlineData("guest5")]
-    public unsafe void Every_pose_has_all_its_frames(string who)
+    public void Every_pose_has_all_its_frames(string who)
+    {
+        foreach (var look in Enum.GetValues<Sentrychan.UI.Services.AppLook>().Select(Sentrychan.UI.Services.AppLooks.SheetSuffix).Distinct()) Check(who + look);
+    }
+
+    private static unsafe void Check(string who)
     {
         const int w = PixelSprite.FrameWidth, h = PixelSprite.FrameHeight;
         using var file = AssetLoader.Open(new Uri($"avares://Sentrychan.UI/Assets/Sprites/{who}.png"));

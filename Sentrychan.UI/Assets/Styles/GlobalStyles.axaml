@@ -21,6 +21,7 @@
                  All under the SIL Open Font License (Assets/Fonts/LICENSE.txt). -->
             <FontFamily x:Key="DisplayFont">avares://Sentrychan.UI/Assets/Fonts#Dela Gothic One, $Default</FontFamily>
             <FontFamily x:Key="BodyFont">avares://Sentrychan.UI/Assets/Fonts#Rounded Mplus 1c, $Default</FontFamily>
+            <FontWeight x:Key="DisplayWeight">Normal</FontWeight>
             <FontFamily x:Key="PixelFont">avares://Sentrychan.UI/Assets/Fonts#Pixelify Sans, $Default</FontFamily>
 
             <!-- Corners: barely rounded, like a panel cut out of a page. -->
@@ -226,7 +227,7 @@
     <Style Selector="Button.nav.active TextBlock.navlabel, Button.nav.active:pointerover TextBlock.navlabel"><Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/><Setter Property="FontWeight" Value="ExtraBold"/></Style>
     <Style Selector="Button.nav.active Path.navicon, Button.nav.active:pointerover Path.navicon"><Setter Property="Fill" Value="{DynamicResource OnAccentBrush}"/></Style>
     <Style Selector="TextBlock.navgroup">
-        <Setter Property="FontFamily" Value="{StaticResource PixelFont}"/><Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontFamily" Value="{DynamicResource PixelFont}"/><Setter Property="FontSize" Value="12"/>
         <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}"/><Setter Property="Margin" Value="12,12,0,2"/>
     </Style>
     <Style Selector="Border.count">
@@ -294,7 +295,7 @@
 
     <!-- ── Headings ── -->
     <Style Selector="TextBlock.h1, TextBlock.h2">
-        <Setter Property="FontFamily" Value="{StaticResource DisplayFont}"/><Setter Property="FontWeight" Value="Normal"/>
+        <Setter Property="FontFamily" Value="{DynamicResource DisplayFont}"/><Setter Property="FontWeight" Value="{DynamicResource DisplayWeight}"/>
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
     </Style>
     <Style Selector="TextBlock.h1"><Setter Property="FontSize" Value="23"/></Style>
@@ -308,7 +309,7 @@
         <Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
     <Style Selector="Border.bar > TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource DisplayFont}"/><Setter Property="FontWeight" Value="Normal"/>
+        <Setter Property="FontFamily" Value="{DynamicResource DisplayFont}"/><Setter Property="FontWeight" Value="{DynamicResource DisplayWeight}"/>
         <Setter Property="FontSize" Value="15"/><Setter Property="Foreground" Value="{DynamicResource BarTextBrush}"/>
     </Style>
 
@@ -327,16 +328,16 @@
 
     <!-- Speech bubble -->
     <Style Selector="Border.bubble">
-        <Setter Property="Background" Value="{DynamicResource BubbleBrush}"/><Setter Property="BorderBrush" Value="#0A0812"/>
+        <Setter Property="Background" Value="{DynamicResource BubbleBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource BubbleInkBrush}"/>
         <Setter Property="BorderThickness" Value="2.5"/><Setter Property="CornerRadius" Value="18"/><Setter Property="Padding" Value="22,13"/>
     </Style>
     <Style Selector="Border.bubble TextBlock.title">
-        <Setter Property="FontFamily" Value="{StaticResource DisplayFont}"/><Setter Property="FontWeight" Value="Normal"/><Setter Property="FontSize" Value="16"/><Setter Property="Foreground" Value="{DynamicResource BubbleTextBrush}"/>
+        <Setter Property="FontFamily" Value="{DynamicResource DisplayFont}"/><Setter Property="FontWeight" Value="{DynamicResource DisplayWeight}"/><Setter Property="FontSize" Value="16"/><Setter Property="Foreground" Value="{DynamicResource BubbleTextBrush}"/>
     </Style>
     <Style Selector="Border.bubble TextBlock.body"><Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="Medium"/><Setter Property="Foreground" Value="{DynamicResource BubbleText2Brush}"/></Style>
     <Style Selector="Path.bubbletail">
-        <Setter Property="Data" Value="M0,0 L6,15 L20,0"/><Setter Property="Fill" Value="{DynamicResource BubbleBrush}"/>
-        <Setter Property="Stroke" Value="#0A0812"/><Setter Property="StrokeThickness" Value="2.5"/><Setter Property="Margin" Value="0,-2.5,0,0"/><Setter Property="ZIndex" Value="1"/>
+        <Setter Property="Data" Value="M0,0 L6,15 L20,0"/><Setter Property="Fill" Value="{DynamicResource BubbleTailBrush}"/>
+        <Setter Property="Stroke" Value="{DynamicResource BubbleTailInkBrush}"/><Setter Property="StrokeThickness" Value="2.5"/><Setter Property="Margin" Value="0,-2.5,0,0"/><Setter Property="ZIndex" Value="1"/>
     </Style>
 
     <!-- ── Pop-ups ── -->
@@ -355,8 +356,8 @@
                         <Border DockPanel.Dock="Top" Background="{DynamicResource BarBrush}" Height="42" CornerRadius="2,2,0,0" ClipToBounds="True">
                             <Grid ColumnDefinitions="Auto,*,Auto">
                                 <Border Width="8" Background="{DynamicResource AccentBrush}"/>
-                                <controls:Halftone Grid.Column="1" Width="190" HorizontalAlignment="Right" Fill="#2B2440" Pitch="9"/>
-                                <TextBlock Grid.Column="1" Text="{TemplateBinding Title}" FontFamily="{StaticResource DisplayFont}" FontSize="15" FontWeight="Normal"
+                                <controls:Halftone Grid.Column="1" Width="190" HorizontalAlignment="Right" Fill="{DynamicResource BarDotsBrush}" Pitch="9"/>
+                                <TextBlock Grid.Column="1" Text="{TemplateBinding Title}" FontFamily="{DynamicResource DisplayFont}" FontSize="15" FontWeight="{DynamicResource DisplayWeight}"
                                            Foreground="{DynamicResource BarTextBrush}" VerticalAlignment="Center" Margin="13,0,8,0" TextTrimming="CharacterEllipsis"/>
                                 <Button Grid.Column="2" x:Name="PART_Close" Classes="iconx" Width="42" Height="42" Foreground="{DynamicResource BarTextBrush}"
                                         IsVisible="{TemplateBinding CanDismiss}" ToolTip.Tip="Close" AutomationProperties.Name="Close"/>
@@ -492,6 +493,11 @@
         <Setter Property="Background" Value="#18FFFFFF"/>
     </Style>
 
+    <!-- Pictures to pick one of -->
+    <Style Selector="ListBox.looks ListBoxItem"><Setter Property="Padding" Value="8,8,8,11"/><Setter Property="Margin" Value="0,0,8,8"/></Style>
+    <Style Selector="ListBox.looks ListBoxItem /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="BorderThickness" Value="2"/><Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/><Setter Property="CornerRadius" Value="4"/></Style>
+    <Style Selector="ListBox.looks ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></Style>
+
     <!-- DataGrid -->
     <Style Selector="DataGrid">
         <Setter Property="Background"               Value="Transparent"/>
@@ -554,10 +560,10 @@
     <Style Selector="Window">
         <Setter Property="Background" Value="{DynamicResource AppBackgroundBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-        <Setter Property="FontFamily" Value="{StaticResource BodyFont}"/>
+        <Setter Property="FontFamily" Value="{DynamicResource BodyFont}"/>
     </Style>
     <!-- Menus, drop-downs and tooltips are windows of their own and inherit nothing. -->
-    <Style Selector="PopupRoot"><Setter Property="FontFamily" Value="{StaticResource BodyFont}"/></Style>
+    <Style Selector="PopupRoot"><Setter Property="FontFamily" Value="{DynamicResource BodyFont}"/></Style>
     <Style Selector="ToolTip"><Setter Property="BorderThickness" Value="2"/><Setter Property="CornerRadius" Value="3"/><Setter Property="FontSize" Value="12.5"/></Style>
 
     <!-- TextBlock default foreground -->

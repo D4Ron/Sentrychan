@@ -9,7 +9,7 @@
              x:Name="Root" Focusable="True">
     <UserControl.Styles>
         <Style Selector="Button.sfx">
-            <Setter Property="FontFamily" Value="{StaticResource DisplayFont}"/><Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontFamily" Value="{DynamicResource DisplayFont}"/><Setter Property="FontSize" Value="13"/>
             <Setter Property="Padding" Value="10,5"/><Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
         </Style>
     </UserControl.Styles>
@@ -269,7 +269,7 @@
                                             <DataTemplate x:DataType="vm:PartyMomentVm">
                                                 <Grid ColumnDefinitions="64,*,Auto" ColumnSpacing="10" Margin="0,2" MinWidth="250">
                                                     <TextBlock Classes="pixel" Text="{Binding At}" VerticalAlignment="Center"/>
-                                                    <TextBlock Grid.Column="1" Text="{Binding Reaction}" FontFamily="{StaticResource DisplayFont}" FontSize="16" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Reaction}" FontFamily="{DynamicResource DisplayFont}" FontSize="16" VerticalAlignment="Center"/>
                                                     <TextBlock Grid.Column="2" Classes="pixel" Text="{Binding Count}" Foreground="{DynamicResource AccentLightBrush}" VerticalAlignment="Center"/>
                                                 </Grid>
                                             </DataTemplate>
@@ -286,7 +286,7 @@
                             </StackPanel>
                         </StackPanel>
                         <StackPanel IsVisible="{Binding IsCountdown}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding CountdownText}" FontFamily="{StaticResource DisplayFont}" FontSize="150" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="{Binding CountdownText}" FontFamily="{DynamicResource DisplayFont}" FontSize="150" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center"/>
                             <controls:PixelSprite Pose="Cheer" Scale="3" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Panel>
@@ -326,9 +326,9 @@
                                                 </ContextMenu>
                                             </Grid.ContextMenu>
                                             <Border Classes="bubble" Classes.shout="{Binding IsExcited}" Padding="8,2" HorizontalAlignment="Center" VerticalAlignment="Bottom" IsVisible="{Binding IsExcited}">
-                                                <TextBlock Text="{Binding Bubble}" FontFamily="{StaticResource DisplayFont}" FontSize="14" Foreground="{DynamicResource BubbleTextBrush}"/>
+                                                <TextBlock Text="{Binding Bubble}" FontFamily="{DynamicResource DisplayFont}" FontSize="14" Foreground="{DynamicResource BubbleTextBrush}"/>
                                             </Border>
-                                            <controls:PixelSprite Grid.Row="1" Pose="{Binding Pose}" Variant="{Binding Variant}" Scale="2" HorizontalAlignment="Center"/>
+                                            <controls:PixelSprite Grid.Row="1" Pose="{Binding Pose}" Variant="{Binding Variant}" IsPerson="True" Scale="2" HorizontalAlignment="Center"/>
                                             <TextBlock Grid.Row="2" Text="{Binding Name}" FontWeight="ExtraBold" FontSize="12.5" Foreground="{DynamicResource BarTextBrush}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                             <Panel Grid.Row="3" Height="17">
                                                 <TextBlock Text="{Binding Note}" FontSize="11.5" Foreground="{DynamicResource BarTextBrush}" Opacity="0.7" HorizontalAlignment="Center"/>
