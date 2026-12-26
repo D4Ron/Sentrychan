@@ -147,6 +147,12 @@
                                                   HorizontalAlignment="Left" MinWidth="260"/>
                                         <TextBlock Classes="hint" Text="{Binding GroupModeHint}"/>
                                     </StackPanel>
+                                    <StackPanel>
+                                        <ToggleSwitch IsChecked="{Binding CatchUpMissed}"
+                                                      OnContent="Search for missed episodes" OffContent="Search for missed episodes"/>
+                                        <TextBlock Classes="hint"
+                                                   Text="Feeds only list the latest releases. Episodes that came out while the app was off are looked up by name."/>
+                                    </StackPanel>
                                 </StackPanel>
                             </ctrls:SettingsSection>
                         </StackPanel>

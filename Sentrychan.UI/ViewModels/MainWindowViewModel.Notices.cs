@@ -271,13 +271,13 @@ public partial class MainWindowViewModel
                 // Remove first so the card always disappears on click.
                 RemovePendingConfirm(card);
 
-                // Also drop any OTHER pending cards for this series — the user
-                // just said "always download this show", so no more asking.
-                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                // "Always download this show" answers for its other waiting episodes as well.
+                var wanted = await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
                 {
-                    foreach (var other in PendingConfirms.Where(c => c.SeriesId == card.SeriesId).ToList())
-                        PendingConfirms.Remove(other);
+                    var others = PendingConfirms.Where(c => c.SeriesId == card.SeriesId && c != card).ToList();
+                    foreach (var other in others) PendingConfirms.Remove(other);
                     this.RaisePropertyChanged(nameof(HasPendingConfirms));
+                    return others.Prepend(card).DistinctBy(c => c.EpisodeNumber).OrderBy(c => c.EpisodeNumber).ToList();
                 });
 
                 if (_dbContextFactory != null)
@@ -302,10 +302,16 @@ public partial class MainWindowViewModel
                 {
                     try
                     {
-                        await _downloadQueue.EnqueueAsync(
-                            card.DownloadLink, card.SeriesId, card.EpisodeNumber,
-                            card.SeriesTitle, card.RssTitle, CancellationToken.None);
-                        ShowToast("Auto-download on", $"{card.SeriesTitle} — future episodes download automatically");
+                        var problems = new List<string>();
+                        foreach (var c in wanted)
+                        {
+                            var outcome = await _downloadQueue.EnqueueAsync(c.DownloadLink, c.SeriesId, c.EpisodeNumber,
+                                c.SeriesTitle, c.RssTitle, CancellationToken.None);
+                            if (!outcome.Accepted && !outcome.IsDuplicate) problems.Add($"Episode {c.EpisodeNumber}: {outcome.Reason}.");
+                        }
+                        ShowToast("Auto-download on", problems.Count == 0
+                            ? $"{card.SeriesTitle}: new episodes download by themselves from now on."
+                            : $"{card.SeriesTitle}. {string.Join(" ", problems)}");
                     }
                     catch (Exception ex)
                     {
