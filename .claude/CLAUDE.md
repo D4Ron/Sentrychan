@@ -227,6 +227,10 @@ checks on Windows, filter support inside the external source pack, and a visual 
 
 _Newest first. Date, phase, what's done, what's next, and anything that needs checking on Windows._
 
+- 2026-12-26 — **v1.2.0 is public** (Windows), and Mac test build 20 of it went to the tester. Started off screen on a library from
+  the 1.0 days and on an empty folder first; the delta from 1.1.0 gives the same files as the full package. Next: 1.2.1 or 1.3.0.
+  Two tests had kept CI from packing since the planned parties: look at "Desktop builds" after each push to `main`.
+
 - 2026-12-26 — **Your own character, episode pictures, offline novels.**
   - `Services/OwnCharacter` (look `Own`): takes GIF/WebP, strips, a 9 x 8 sheet, numbered frames, folders, zips; names decide the pose
     (`PoseOf`), "south/front/down" wins among eight sides, a plain background is cleared from the edges in. Kept as one strip per pose in

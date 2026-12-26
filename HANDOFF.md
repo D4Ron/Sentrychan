@@ -20,9 +20,9 @@ Delete it, and the pointer to it in `.claude/CLAUDE.md`, once the lists below ar
 | Work branch | Merged into `main` (`39c43eb`). `claude/vault-chapters-cleanup` came after it and is merged too. `claude/downloads-search-novels` (downloads, search, novels, seasonal, news, website) and `claude/watch-party-plus` are merged as well, and `claude/planned-parties` (core review, planned parties, looks) and `claude/own-character` (own character, episode pictures, offline novels): see the progress log |
 | `main` | Has the one-app work. The developer's everyday app is built from it |
 | `preview` branch | Not used any more |
-| Last public release | v1.1.0 (2026-12-25), Windows, with everything up to the watch party's second round. macOS and Linux packages still only come from CI |
+| Last public release | v1.2.0 (2026-12-26), Windows, with everything up to the built-in downloader's return. macOS and Linux packages still only come from CI |
 | Tests | 653 pass, 3 skipped (they need a real keyring or extension server), 0 fail; on Windows |
-| CI, "Desktop builds" | On `bf84ec6` everything succeeded, the Apple Silicon package included |
+| CI, "Desktop builds" | On `536b834` everything succeeded (test build 20 of 1.2.0): both Mac packages install, start and play a video |
 | Windows | Builds, passes its tests, and starts on a copy of a real library (drawn off screen, all four themes). Not yet used day to day, and CI has no Windows job |
 
 ## What was done, and why
@@ -119,7 +119,7 @@ Done on Windows, 2026-12-25: the branch, backups of both data folders, build and
   the Preview. An app installed as `SentrychanPreview` stays on its own update channel for good, so sending it one
   last update would leave it without any after that.
 - **Packaging:** `pack.ps1` packs one app. A version with a dash (`1.1.0-beta.1`) is an early one: publish it as a pre-release.
-- **Website** (`docs/index.html`): redone in the app's look, and it describes the app as it is in v1.1.0.
+- **Website** (`docs/index.html`): redone in the app's look, and it describes the app as it was in v1.1.0; planned parties, looks and episode pictures aren't on it yet.
 - **Release notes** are in `Sentrychan.UI/Assets/changelog.json` (`2026-12-24` to `2026-12-25`). Fixes made
   from here on need a line of their own.
 - **Tell users** about the two things above they have to do themselves: the downloader setting and "Watched up to here".
