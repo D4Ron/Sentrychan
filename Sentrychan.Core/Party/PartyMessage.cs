@@ -61,6 +61,8 @@ public sealed record PartyMessage
     public bool Over { get; init; }
     /// <summary>Seconds until the room starts by itself. Null when somebody has to start it.</summary>
     public double? StartsIn { get; init; }
+    /// <summary>From the host: its copy can be watched, and where.</summary>
+    public PartyOffer? Offer { get; init; }
     /// <summary>How long the sender's copy runs, in seconds. Another release can have a longer opening card.</summary>
     public double Length { get; init; }
 }
