@@ -52,6 +52,30 @@ public class EpisodeStatusVm : ViewModelBase
 
     public string SeenText => IsWatched ? "Not watched" : "Watched";
 
+    private string? _still;
+    /// <summary>A picture out of the episode, once one has been made.</summary>
+    public string? Still
+    {
+        get => _still;
+        set { this.RaiseAndSetIfChanged(ref _still, value); this.RaisePropertyChanged(nameof(HasPicture)); this.RaisePropertyChanged(nameof(IsPlain)); }
+    }
+
+    private bool _asPicture;
+    /// <summary>Wide tiles with the still on them, instead of small ones with the number.</summary>
+    public bool AsPicture
+    {
+        get => _asPicture;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _asPicture, value);
+            foreach (var p in new[] { nameof(TileWidth), nameof(TileHeight), nameof(HasPicture), nameof(IsPlain) }) this.RaisePropertyChanged(p);
+        }
+    }
+    public bool HasPicture => AsPicture && Still != null;
+    public bool IsPlain => !HasPicture;
+    public double TileWidth => AsPicture ? 176 : 58;
+    public double TileHeight => AsPicture ? 99 : 58;
+
     /// <summary>What isn't on disk recedes, so the tiles you can play stand out.</summary>
     public double TileOpacity => Status is EpisodeStatus.NotOnDisk or EpisodeStatus.Missing ? 0.55 : 1;
 
@@ -63,7 +87,8 @@ public class EpisodeStatusVm : ViewModelBase
 
     private string Label => Absolute is { } a ? $"Episode {EpisodeNumber} (#{a})" : $"Episode {EpisodeNumber}";
 
-    public IBrush StatusBrush => (Application.Current!.Styles.TryGetResource(Status switch
+    // Asked of the app, not of its styles: the themes bring some of these colours, and what isn't found there would show as missing.
+    public IBrush StatusBrush => (Application.Current!.TryGetResource(Status switch
     {
         EpisodeStatus.Watched    => "StatusGreenBrush",
         EpisodeStatus.Downloaded => "AccentBrush",
@@ -71,7 +96,7 @@ public class EpisodeStatusVm : ViewModelBase
         EpisodeStatus.NotOnDisk  => "TextMutedBrush",
         EpisodeStatus.Missing when IsSkipped => "BorderSubtleBrush",
         _                        => "StatusRedBrush"
-    }, null, out var res) ? (IBrush)res! : Status == EpisodeStatus.NotOnDisk ? Brushes.Gray : Brushes.Red);
+    }, Application.Current.ActualThemeVariant, out var res) ? (IBrush)res! : Status == EpisodeStatus.NotOnDisk ? Brushes.Gray : Brushes.Red);
 
     public string TooltipText => Status switch
     {
