@@ -312,7 +312,7 @@ public sealed class PartyScreensSmokeTests : IDisposable
         host.GoCommand.Execute(host.Plans[0]).Subscribe();
         await Until(() => host.InRoom && guest.Seats.Count == 2 && !guest.ShowEarly, "they meet: " + host.Notice);
         Assert.Equal("Night Patrol, episode 3", guest.RoomTitle);
-        Assert.StartsWith($"Starts at {at.ToUniversalTime().ToLocalTime():HH:mm}, in 1", host.LobbyHint);
+        Assert.Matches($"^Starts at {at.ToUniversalTime().ToLocalTime():HH:mm}, in (20:00|19:|1[0-8]:)", host.LobbyHint); // a quick machine is still at the full twenty
         Capture(window, "party-planned-room");
 
         window.Close(); other.Close();

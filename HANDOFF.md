@@ -21,7 +21,7 @@ Delete it, and the pointer to it in `.claude/CLAUDE.md`, once the lists below ar
 | `main` | Has the one-app work. The developer's everyday app is built from it |
 | `preview` branch | Not used any more |
 | Last public release | v1.1.0 (2026-12-25), Windows, with everything up to the watch party's second round. macOS and Linux packages still only come from CI |
-| Tests | 650 pass, 3 skipped (they need a real keyring or extension server), 0 fail; on Windows |
+| Tests | 653 pass, 3 skipped (they need a real keyring or extension server), 0 fail; on Windows |
 | CI, "Desktop builds" | On `bf84ec6` everything succeeded, the Apple Silicon package included |
 | Windows | Builds, passes its tests, and starts on a copy of a real library (drawn off screen, all four themes). Not yet used day to day, and CI has no Windows job |
 
@@ -41,8 +41,8 @@ Reports: the limit did nothing, nine downloads ran at once, some stalled for goo
 - There were five ways past the limit. `DownloadQueueManager` is now the only thing that starts, holds and
   orders downloads. **Don't start a torrent any other way.** Default 3 at once; a stalled one steps aside.
 - The second cause: the settings page began from `SystemDefault`, so saving *any* setting handed downloads to
-  another program. Fixed, but a wrong value already saved can't be told from a deliberate choice, so affected
-  users have to pick the built-in downloader again in Settings → Downloads.
+  another program. Fixed. A wrong value already saved can't be told from a deliberate choice, so everyone on it is
+  switched back once (`DownloadBackendRouter.ReturnToBuiltInOnceAsync`); choosing it again sticks. qBittorrent is left alone.
 - Batches leave nothing behind in the download folder, and episodes already here no longer notify.
 - "Delete all", and the user's own torrents and magnets sorted into an existing or new entry (`Core/Library/OwnTorrents`).
 

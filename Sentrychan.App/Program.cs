@@ -410,6 +410,9 @@ public static class Program
                 db.SaveChanges();
             }
 
+            if (Sentrychan.Core.Services.DownloadBackendRouter.ReturnToBuiltInOnceAsync(db).GetAwaiter().GetResult())
+                Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(startLog, "[Startup] Downloads went to another program; back to the built-in downloader, once");
+
             // "Auto-download only from" was a second list beside the preferred groups, saying nearly
             // the same thing. Its groups join the preferred list (after the ones already there, so the
             // order — the priority — is kept) and the release-group mode does its job from now on.

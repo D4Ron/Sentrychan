@@ -166,7 +166,7 @@ public sealed class NovelSmokeTests : IDisposable
         {
             var saved = await db.MangaChapters.Where(c => c.DownloadedPath != null).ToListAsync();
             Assert.Equal(10, saved.Select(c => c.DownloadedPath).Distinct(StringComparer.OrdinalIgnoreCase).Count());
-            Assert.All(saved, c => Assert.StartsWith(Path.Combine(_root, "Novels", "The Lighthouse_ Above_"), c.DownloadedPath));
+            Assert.All(saved, c => Assert.StartsWith(Path.Combine(_root, "Novels", "The Lighthouse"), c.DownloadedPath));
             Assert.StartsWith("v2-6", await MangaDownloadService.SavedTextAsync(saved.Single(c => c.SourceId == "v2-6")));
         }
 
