@@ -70,6 +70,24 @@ public class DownloadBackendRouter : IDownloadBackendRouter
         }
     }
 
+    public const string ReturnedKey = "ReturnedToBuiltInDownloader";
+
+    /// <summary>
+    /// Once per library: whoever hands downloads to the system's torrent program gets the built-in downloader back.
+    /// Up to 1.0.6 the settings page began from that choice, so saving anything there made it without being asked, and it can't be
+    /// told from a deliberate one. Choosing it again afterwards sticks. qBittorrent was never set that way and stays.
+    /// </summary>
+    public static async Task<bool> ReturnToBuiltInOnceAsync(AppDbContext db, CancellationToken ct = default)
+    {
+        if (await db.AppConfigs.AnyAsync(c => c.Key == ReturnedKey, ct)) return false;
+        // The "remember this" of the download question counts too: it had the same choice ticked beforehand.
+        var handed = await db.AppConfigs.Where(c => (c.Key == "SelectedDownloadBackend" || c.Key.StartsWith("RememberedBackend_")) && c.Value == "SystemDefault").ToListAsync(ct);
+        foreach (var row in handed) row.Value = "MonoTorrent";
+        db.AppConfigs.Add(new Models.AppConfig { Key = ReturnedKey, Value = "true" });
+        await db.SaveChangesAsync(ct);
+        return handed.Count > 0;
+    }
+
     public async Task SetActiveAsync(string backend, CancellationToken ct = default)
     {
         var match = _all.FirstOrDefault(b => b.BackendType == backend);

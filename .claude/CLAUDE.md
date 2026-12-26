@@ -234,6 +234,7 @@ _Newest first. Date, phase, what's done, what's next, and anything that needs ch
   - `Services/EpisodeStills` + `SeriesDetailViewModel.Stills.cs`: made one at a time while the page is open (`OnScreen`, set by the main
     window), cached in `cache/stills` under size and time, so tidying doesn't make them anew. Never for censored series. Up to 60 episodes by default.
   - Novels: `MangaDownloadService.DownloadTextAsync`, `Novels/<title>/<chapter>/chapter.txt`, same queue; 0.7 s between chapters. Not for adult titles.
+  - Whoever's downloads went to `SystemDefault` gets the built-in downloader back, once per library (`ReturnedToBuiltInDownloader`).
   - Colours a view-model needs: `Application.Current.TryGetResource`, not `.Styles.TryGetResource`. The palette lives in the app's resources.
   - **Needs checking in the app:** real exports of drawing services, stills over a big season, a whole book from a real source.
 
