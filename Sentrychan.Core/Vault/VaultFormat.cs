@@ -39,8 +39,10 @@ public static class VaultFormat
         await output.WriteAsync(header, ct);
 
         using var gcm = new AesGcm(key, TagSize);
-        var plain  = new byte[DefaultChunkSize];
-        var cipher = new byte[DefaultChunkSize];
+        // Never more than there is: small pictures are written and read by the hundred.
+        var buffer = (int)Math.Clamp(length, 1, DefaultChunkSize);
+        var plain  = new byte[buffer];
+        var cipher = new byte[buffer];
         var tag    = new byte[TagSize];
         var nonce  = new byte[12];
         long done = 0;
@@ -118,8 +120,9 @@ public sealed class VaultReadStream : Stream
         if (_chunkSize <= 0 || _chunkSize > 64 << 20 || _length < 0)
             throw new CryptographicException("Corrupt vault header.");
 
-        _plain  = new byte[_chunkSize];
-        _cipher = new byte[_chunkSize];
+        var buffer = (int)Math.Clamp(_length, 1, _chunkSize);
+        _plain  = new byte[buffer];
+        _cipher = new byte[buffer];
         _gcm    = new AesGcm(key, VaultFormat.TagSize);
     }
 

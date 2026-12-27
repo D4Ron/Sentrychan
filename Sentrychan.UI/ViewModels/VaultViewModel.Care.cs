@@ -94,7 +94,7 @@ public sealed partial class VaultViewModel
             : "Nothing you've finished is taking up room.";
     }
 
-    private static string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
+    private static string Count(int n, string what) => $"{n:N0} {what}{(n == 1 ? "" : "s")}";
 
     // ── Names and progress ────────────────────────────────────────────
 
@@ -127,7 +127,11 @@ public sealed partial class VaultViewModel
     public ReactiveCommand<VaultAlbumVm, Unit> MarkAlbumCommand => _markAlbum ??= ReactiveCommand.CreateFromTask<VaultAlbumVm>(album =>
         ChangeAsync(() => _vault!.MarkReadAsync([album.Key], !album.IsFinished)));
 
-    public ReactiveCommand<VaultGroupVm, Unit> ToggleGroupCommand => _toggleGroup ??= ReactiveCommand.Create<VaultGroupVm>(g => g.ShowsAll = !g.ShowsAll);
+    public ReactiveCommand<VaultGroupVm, Unit> ToggleGroupCommand => _toggleGroup ??= ReactiveCommand.Create<VaultGroupVm>(g =>
+    {
+        if (!_openGroups.Remove(g.Name)) _openGroups.Add(g.Name);
+        LayRows();
+    });
 
     // ── Copies out ────────────────────────────────────────────────────
 
