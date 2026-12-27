@@ -227,6 +227,18 @@ checks on Windows, filter support inside the external source pack, and a visual 
 
 _Newest first. Date, phase, what's done, what's next, and anything that needs checking on Windows._
 
+- 2026-12-27 — **The vault's pictures, two ways, and a manga reader that keeps up.**
+  - **Reader:** the black pages were time-outs, "too many requests" and expired addresses, shown as nothing. `AsyncImage` waits 120 ms when
+    pages fly by, drops loads nobody waits for, shares one fetch between display and `Prefetch`, tries again (`Retries`) and says `HasFailed`.
+    `RetryPageCommand` asks the source for the page list again. The place is saved behind (`KeepPlaceSoon`), the latest only.
+  - **Vault pictures:** Shelves (a row per title, opened on request) and Wall (every picture, `VaultViewModel.Pictures.cs`), with one set of filters;
+    the viewer over the page is `VaultViewModel.Viewer.cs`. `RowsPanel` builds only the rows near the screen and needs each row's `Height` up front.
+  - Small copies: `VaultService.Shrink` (set in `Program.cs`), made at first sight, encrypted in `thumbs`, never written readable.
+  - Measured on 420 made-up albums, 12,600 pictures: first layout 9.9 s to 1.3 s, controls 9,178 to 714, memory 812 to 158 MB.
+  - `PartyPlanner` dates a new plan with its own clock: a test with a fixed date failed from the 27th on.
+  - In tests, a command that awaits in the background needs `RxApp.MainThreadScheduler = AvaloniaScheduler.Instance`, or it finishes off the UI thread.
+  - **Needs checking in the app:** a real vault of thousands of pictures (first scroll makes the small copies), a source that limits requests.
+
 - 2026-12-26 — **v1.2.0 is public** (Windows), and Mac test build 20 of it went to the tester. Started off screen on a library from
   the 1.0 days and on an empty folder first; the delta from 1.1.0 gives the same files as the full package. Next: 1.2.1 or 1.3.0.
   Two tests had kept CI from packing since the planned parties: look at "Desktop builds" after each push to `main`.
