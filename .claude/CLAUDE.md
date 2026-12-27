@@ -234,7 +234,7 @@ _Newest first. Date, phase, what's done, what's next, and anything that needs ch
   - **Vault pictures:** Shelves (a row per title, opened on request) and Wall (every picture, `VaultViewModel.Pictures.cs`), with one set of filters;
     the viewer over the page is `VaultViewModel.Viewer.cs`. `RowsPanel` builds only the rows near the screen and needs each row's `Height` up front.
   - Small copies: `VaultService.Shrink` (set in `Program.cs`), made at first sight, encrypted in `thumbs`, never written readable.
-  - Measured on 420 made-up albums, 12,600 pictures: first layout 9.9 s to 1.3 s, controls 9,178 to 714, memory 812 to 158 MB.
+  - Measured on 420 made-up albums, 12,600 pictures: first layout 9.9 s to 2.8 s (1.5 s of both is the test starting up), controls 9,178 to 714, memory 812 to 148 MB.
   - `PartyPlanner` dates a new plan with its own clock: a test with a fixed date failed from the 27th on.
   - In tests, a command that awaits in the background needs `RxApp.MainThreadScheduler = AvaloniaScheduler.Instance`, or it finishes off the UI thread.
   - **Needs checking in the app:** a real vault of thousands of pictures (first scroll makes the small copies), a source that limits requests.
