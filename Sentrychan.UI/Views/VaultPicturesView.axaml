@@ -1,0 +1,179 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Sentrychan.UI.ViewModels"
+             xmlns:controls="using:Sentrychan.UI.Controls"
+             x:Class="Sentrychan.UI.Views.VaultPicturesView"
+             x:DataType="vm:VaultViewModel">
+    <UserControl.Styles>
+        <Style Selector="Button.pick"><Setter Property="Padding" Value="11,4"/><Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="BorderThickness" Value="2"/><Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/><Setter Property="Background" Value="Transparent"/></Style>
+        <Style Selector="Button.pick.on"><Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InkBrush}"/><Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/></Style>
+        <Style Selector="Button.pick.on:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/></Style>
+        <Style Selector="Button.picture"><Setter Property="Padding" Value="0"/><Setter Property="BorderThickness" Value="0"/><Setter Property="CornerRadius" Value="3"/>
+            <Setter Property="Background" Value="{DynamicResource SurfaceBackgroundBrush}"/><Setter Property="ClipToBounds" Value="True"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="VerticalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="VerticalContentAlignment" Value="Stretch"/></Style>
+        <Style Selector="Button.picture Border.frame"><Setter Property="BorderThickness" Value="3"/><Setter Property="CornerRadius" Value="3"/><Setter Property="BorderBrush" Value="Transparent"/></Style>
+        <Style Selector="Button.picture:pointerover Border.frame, Button.picture:focus-visible Border.frame"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></Style>
+    </UserControl.Styles>
+
+    <StackPanel Spacing="10" Margin="0,8,0,0">
+        <controls:SentryState IsVisible="{Binding NoAlbums}" Pose="Sleep" Title="No manga or images yet"
+                              Text="Chapters of adult titles you download land here by themselves. For ones you already have, add their folder: every folder of images becomes an album, and .cbz and .zip comics work too."/>
+
+        <StackPanel Spacing="10" IsVisible="{Binding HasAlbums}">
+            <WrapPanel ItemSpacing="10" LineSpacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <Button Classes="pick" Classes.on="{Binding IsShelves}" Content="Shelves" Command="{Binding ModeCommand}" CommandParameter="shelves" ToolTip.Tip="A title at a time, to read"/>
+                    <Button Classes="pick" Classes.on="{Binding IsWall}" Content="Wall" Command="{Binding ModeCommand}" CommandParameter="wall" ToolTip.Tip="Every picture at once, to look through"/>
+                </StackPanel>
+                <TextBox Text="{Binding Filter}" Watermark="Search titles and chapters" Width="240"/>
+                <ComboBox ItemsSource="{Binding SortChoices}" SelectedItem="{Binding SortBy}" MinWidth="140" IsEnabled="{Binding !IsShuffled}" AutomationProperties.Name="Order"/>
+                <ComboBox ItemsSource="{Binding AddedChoices}" SelectedItem="{Binding Added}" MinWidth="150" AutomationProperties.Name="When it was added"/>
+                <ComboBox ItemsSource="{Binding FromChoices}" SelectedItem="{Binding From}" MinWidth="150" IsVisible="{Binding HasBothKinds}" AutomationProperties.Name="Where it's from"/>
+            </WrapPanel>
+            <ItemsControl ItemsSource="{Binding Shows}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:VaultShowVm">
+                        <Button Classes="pick" Classes.on="{Binding IsOn}" Content="{Binding Text}" IsVisible="{Binding IsOffered}" Margin="0,0,6,4"
+                                Command="{Binding $parent[ItemsControl].((vm:VaultViewModel)DataContext).ShowCommand}" CommandParameter="{Binding Name}"/>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <WrapPanel ItemSpacing="12" LineSpacing="6">
+                <TextBlock Classes="hint" Text="{Binding ShownText}" VerticalAlignment="Center"/>
+                <Button Classes="ghost small" Content="Clear filters" Command="{Binding ClearFiltersCommand}" IsVisible="{Binding IsNarrowed}"/>
+                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsWall}">
+                    <Button Classes="ghost small" Content="Slideshow" Command="{Binding StartSlidesCommand}"/>
+                    <Button Classes="pick" Padding="10,3" FontSize="12" Classes.on="{Binding IsShuffled}" Content="Shuffle" Command="{Binding ToggleShuffleCommand}"/>
+                    <TextBlock Classes="hint" Text="Size" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                    <Slider Minimum="80" Maximum="320" Value="{Binding PictureSize}" Width="130" VerticalAlignment="Center" AutomationProperties.Name="Size of the pictures"/>
+                </StackPanel>
+            </WrapPanel>
+        </StackPanel>
+
+        <controls:SentryState IsVisible="{Binding NoFilterMatch}" Pose="Search" Scale="2" Title="Nothing matches" Text="Try fewer words, or take a filter off."
+                              ActionText="Clear filters" Command="{Binding ClearFiltersCommand}"/>
+
+        <controls:RowsPanel x:Name="RowList" Rows="{Binding Rows}" RowWidth="{Binding RowWidth, Mode=OneWayToSource}">
+            <controls:RowsPanel.DataTemplates>
+                <!-- ── Shelves ── -->
+                <DataTemplate x:DataType="vm:VaultShelfRow">
+                    <Panel>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" VerticalAlignment="Bottom" Margin="0,0,0,10" DataContext="{Binding Group}" x:DataType="vm:VaultGroupVm">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="{Binding Name}" Classes="h2" TextTrimming="CharacterEllipsis" MaxLines="1" ToolTip.Tip="{Binding Name}"/>
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <TextBlock Classes="hint" TextWrapping="NoWrap" Text="{Binding Details}"/>
+                                <TextBlock Classes="hint warn" TextWrapping="NoWrap" Text="{Binding Missing}" IsVisible="{Binding Missing, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Button Classes="accent small" Content="{Binding NextText}" IsVisible="{Binding HasNext}" Command="{Binding Owner.ReadAlbumCommand}" CommandParameter="{Binding Next}"/>
+                            <Button Classes="ghost small" Content="{Binding MoreText}" IsVisible="{Binding HasMore}" Command="{Binding Owner.ToggleGroupCommand}" CommandParameter="{Binding}"/>
+                            <Button Classes="ghost small" Content="More" IsVisible="{Binding IsTitle}">
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <MenuItem Header="Show its pictures on the wall" Command="{Binding Owner.GroupOnWallCommand}" CommandParameter="{Binding}"/>
+                                        <MenuItem Header="Rename this title" IsVisible="{Binding CanRename}" Command="{Binding Owner.RenameGroupCommand}" CommandParameter="{Binding}"/>
+                                        <MenuItem Header="Save copies outside the vault" Command="{Binding Owner.ExportGroupCommand}" CommandParameter="{Binding}"/>
+                                        <Separator/>
+                                        <MenuItem Header="Delete what I've finished" IsVisible="{Binding HasFinished}" Command="{Binding Owner.DeleteFinishedOfCommand}" CommandParameter="{Binding}"/>
+                                        <MenuItem Header="Delete all of these" Command="{Binding Owner.DeleteGroupCommand}" CommandParameter="{Binding}"/>
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                    </Panel>
+                </DataTemplate>
+
+                <DataTemplate x:DataType="vm:VaultCardsRow">
+                    <controls:CellsPanel Cells="{Binding Cards}" CellWidth="{Binding CardWidth}" CellHeight="{Binding CardHeight}" Gap="14" HorizontalAlignment="Left" VerticalAlignment="Top">
+                        <controls:CellsPanel.ItemTemplate>
+                            <DataTemplate x:DataType="vm:VaultAlbumVm">
+                                <Border Classes="tile" ClipToBounds="False">
+                                    <Grid RowDefinitions="*,Auto,Auto">
+                                        <!-- The cover opens the reader -->
+                                        <Button Classes="poster" Cursor="Hand" ToolTip.Tip="{Binding Title}" AutomationProperties.Name="{Binding FullTitle}" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                                Command="{Binding Owner.ReadAlbumCommand}" CommandParameter="{Binding}">
+                                            <Border Background="{DynamicResource SurfaceBackgroundBrush}" ClipToBounds="True" CornerRadius="2,2,0,0">
+                                                <Panel>
+                                                    <controls:AsyncImage Url="{Binding ThumbUrl}" Stretch="UniformToFill" VerticalAlignment="Top"/>
+                                                    <Border Classes="count" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="7" IsVisible="{Binding IsFinished}"><TextBlock Text="Finished"/></Border>
+                                                    <Border Classes="count" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="7" IsVisible="{Binding IsIncomplete}" ToolTip.Tip="{Binding IncompleteText}"><TextBlock Text="Incomplete"/></Border>
+                                                    <Border Classes="count" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="7" Padding="5,4" IsVisible="{Binding IsFavourite}">
+                                                        <PathIcon Data="{DynamicResource HeartFilled}" Width="12" Height="12" Foreground="{DynamicResource StatusRedBrush}"/>
+                                                    </Border>
+                                                </Panel>
+                                            </Border>
+                                        </Button>
+                                        <ProgressBar Grid.Row="1" Classes="edge" Minimum="0" Maximum="100" Value="{Binding Percent}" MinWidth="0" IsVisible="{Binding IsStarted}"/>
+                                        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="6" Margin="10,8,7,8">
+                                            <StackPanel Spacing="2" VerticalAlignment="Center" IsVisible="{Binding !$parent[controls:CellsPanel].((vm:VaultCardsRow)DataContext).Named}">
+                                                <TextBlock Text="{Binding ShownTitle}" FontWeight="Bold" MaxLines="1" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Classes="hint" FontSize="11.5" MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding Place}"/>
+                                            </StackPanel>
+                                            <StackPanel Spacing="2" VerticalAlignment="Center" IsVisible="{Binding $parent[controls:CellsPanel].((vm:VaultCardsRow)DataContext).Named}">
+                                                <TextBlock Text="{Binding Group}" FontWeight="Bold" MaxLines="1" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Classes="hint" FontSize="11.5" MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding NamedPlace}"/>
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Classes="ghost small" Padding="7,6" ToolTip.Tip="More" AutomationProperties.Name="More" VerticalAlignment="Center">
+                                                <PathIcon Data="{DynamicResource MoreRegular}" Width="14" Height="5"/>
+                                                <Button.Flyout>
+                                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                        <MenuItem Header="{Binding ReadText}" Command="{Binding Owner.ReadAlbumCommand}" CommandParameter="{Binding}"/>
+                                                        <MenuItem Header="Look through the pictures" Command="{Binding Owner.LookAlbumCommand}" CommandParameter="{Binding}"/>
+                                                        <MenuItem Header="{Binding FavouriteText}" Command="{Binding Owner.FavouriteAlbumCommand}" CommandParameter="{Binding}"/>
+                                                        <MenuItem Header="{Binding MarkText}" IsVisible="{Binding CanMark}" Command="{Binding Owner.MarkAlbumCommand}" CommandParameter="{Binding}"/>
+                                                        <MenuItem Header="Rename or move" IsVisible="{Binding IsImported}" Command="{Binding Owner.RenameAlbumCommand}" CommandParameter="{Binding}"/>
+                                                        <MenuItem Header="Save a copy outside the vault" Command="{Binding Owner.ExportAlbumCommand}" CommandParameter="{Binding}"/>
+                                                        <Separator/>
+                                                        <MenuItem Header="Delete" Command="{Binding Owner.DeleteAlbumCommand}" CommandParameter="{Binding}"/>
+                                                    </MenuFlyout>
+                                                </Button.Flyout>
+                                            </Button>
+                                        </Grid>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </controls:CellsPanel.ItemTemplate>
+                    </controls:CellsPanel>
+                </DataTemplate>
+
+                <!-- ── Wall ── -->
+                <DataTemplate x:DataType="vm:VaultWallHead">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" VerticalAlignment="Bottom" Margin="0,0,0,7">
+                        <StackPanel Orientation="Horizontal" Spacing="10" ClipToBounds="True">
+                            <TextBlock Text="{Binding Name}" FontWeight="ExtraBold" FontSize="14" MaxWidth="620" TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Center"/>
+                            <TextBlock Classes="hint" Text="{Binding Details}" TextWrapping="NoWrap" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="ghost small" Content="{Binding Album.ReadText}" Command="{Binding Album.Owner.ReadAlbumCommand}" CommandParameter="{Binding Album}"/>
+                    </Grid>
+                </DataTemplate>
+
+                <DataTemplate x:DataType="vm:VaultWallRow">
+                    <controls:CellsPanel Cells="{Binding Pictures}" CellWidth="{Binding CellWidth}" CellHeight="{Binding CellHeight}" Gap="6" HorizontalAlignment="Left" VerticalAlignment="Top">
+                        <controls:CellsPanel.ItemTemplate>
+                            <DataTemplate x:DataType="vm:VaultPictureVm">
+                                <Button Classes="picture" Cursor="Hand" Command="{Binding Album.Owner.LookCommand}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Album.FullTitle}">
+                                    <Panel>
+                                        <controls:AsyncImage Url="{Binding ThumbUrl}" Stretch="UniformToFill" VerticalAlignment="Top"/>
+                                        <Border Classes="count" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="5" Padding="4,3" IsVisible="{Binding IsFavourite}">
+                                            <PathIcon Data="{DynamicResource HeartFilled}" Width="11" Height="11" Foreground="{DynamicResource StatusRedBrush}"/>
+                                        </Border>
+                                        <Border Classes="count" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="5" IsVisible="{Binding IsAnimated}"><TextBlock Text="GIF"/></Border>
+                                        <Border Classes="frame"/>
+                                    </Panel>
+                                </Button>
+                            </DataTemplate>
+                        </controls:CellsPanel.ItemTemplate>
+                    </controls:CellsPanel>
+                </DataTemplate>
+            </controls:RowsPanel.DataTemplates>
+        </controls:RowsPanel>
+    </StackPanel>
+</UserControl>

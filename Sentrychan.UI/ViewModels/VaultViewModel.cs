@@ -110,13 +110,33 @@ public sealed class VaultAlbumVm : ViewModelBase
     public double Percent => PageCount > 1 ? LastPage * 100.0 / (PageCount - 1) : 0;
     public string MarkText => IsFinished ? "Mark as not read" : "Mark as read";
     public string ReadText => IsStarted ? "Go on" : "Read";
-    public int PageCount { get; init; }
+    public int PageCount => Pages.Count;
     public long Size { get; init; }
-    public int LastPage { get; init; }
+    public int LastPage { get; set; }
     public DateTime AddedAt { get; init; }
 
-    /// <summary>First page, decoded small, as the card's cover.</summary>
-    public string? ThumbUrl { get; init; }
+    /// <summary>What's in it, in order.</summary>
+    public required List<VaultEntry> Pages { get; init; }
+
+    private List<VaultPictureVm>? _pictures;
+    public List<VaultPictureVm> Pictures => _pictures ??= Pages.Select(p => new VaultPictureVm(p, this)).ToList();
+
+    /// <summary>First page, made small, as the card's cover.</summary>
+    public string ThumbUrl => Controls.AsyncImage.VaultScheme + VaultService.ThumbnailPrefix + Pages[0].Id + ".jpg";
+
+    private bool _isFavourite;
+    public bool IsFavourite
+    {
+        get => _isFavourite;
+        set { this.RaiseAndSetIfChanged(ref _isFavourite, value); this.RaisePropertyChanged(nameof(FavouriteText)); }
+    }
+    public string FavouriteText => _isFavourite ? "Take out of favourites" : "Add to favourites";
+
+    /// <summary>Alone in its title, or listed among others': a card then has to say whose it is.</summary>
+    public string FullTitle => Group.Equals(ShownTitle, StringComparison.OrdinalIgnoreCase) ? ShownTitle : $"{Group}, {ShownTitle}";
+    public string Place => IsFinished ? "Finished" : IsStarted ? $"Page {LastPage + 1} of {PageCount}" : $"{PageCount} page{(PageCount == 1 ? "" : "s")}";
+
+    public string NamedPlace => Group.Equals(ShownTitle, StringComparison.OrdinalIgnoreCase) ? Place : $"{ShownTitle}  ·  {Place}";
 
     /// <summary>Set for chapters of a library title: those open in the normal reader, with the rest of the series.</summary>
     public int? ChapterId { get; init; }
@@ -150,12 +170,16 @@ public sealed class VaultAlbumVm : ViewModelBase
 /// <summary>The albums of one title (or one imported folder).</summary>
 public sealed class VaultGroupVm : ViewModelBase
 {
-    // Every cover is decrypted to be shown, so a title with hundreds of chapters starts with a few.
-    private const int First = 12;
-
     public required VaultViewModel Owner { get; init; }
     public required string Name { get; init; }
     public List<VaultAlbumVm> Albums { get; init; } = [];
+
+    /// <summary>Put together by the page from several titles, so nothing can be done to it as one.</summary>
+    public bool IsMixed { get; init; }
+    public bool IsTitle => !IsMixed;
+
+    /// <summary>How many fit in a row. A title takes one until it's opened.</summary>
+    public int Columns { get; set; } = 6;
     public string Details
     {
         get
@@ -167,32 +191,28 @@ public sealed class VaultGroupVm : ViewModelBase
     }
 
     /// <summary>Chapters missing between the first and the last.</summary>
-    public string? Missing => ChapterOrder.Missing(Albums.Where(a => !a.IsImported || a.Read.IsMarked)
+    public string? Missing => IsMixed ? null : ChapterOrder.Missing(Albums.Where(a => !a.IsImported || a.Read.IsMarked)
         .Select(a => (a.Volume, a.Sort < 0 ? null : a.Sort, a.Read.ChapterEnd))) is { } gaps ? $"Missing chapters {gaps}" : null;
 
     public bool CanRename => Albums.Any(a => a.IsImported);
     public bool HasFinished => Albums.Any(a => a.IsFinished);
 
-    private bool _showsAll;
-    public bool ShowsAll
-    {
-        get => _showsAll;
-        set
-        {
-            this.RaiseAndSetIfChanged(ref _showsAll, value);
-            this.RaisePropertyChanged(nameof(Shown));
-            this.RaisePropertyChanged(nameof(MoreText));
-        }
-    }
-    public IReadOnlyList<VaultAlbumVm> Shown => _showsAll || Albums.Count <= First ? Albums : FromPlace();
-    public bool HasMore => Albums.Count > First;
-    public string MoreText => _showsAll ? "Show fewer" : $"Show all {Albums.Count}";
+    /// <summary>The one to read now: what was begun last, else the first not read.</summary>
+    public VaultAlbumVm? Next => IsMixed ? null
+        : Albums.Where(a => a.IsStarted).MaxBy(a => a.OpenedAt ?? DateTime.MinValue) ?? Albums.FirstOrDefault(a => !a.IsFinished);
+    public bool HasNext => Next != null && Albums.Count > 1;
+    public string NextText => Next is not { } next ? "" : $"{(next.IsStarted ? "Go on with" : "Read")} {(next.ShownTitle.Length > 28 ? "the next one" : next.ShownTitle)}";
+
+    public bool ShowsAll => Owner.IsOpen(Name);
+    public IReadOnlyList<VaultAlbumVm> Shown => ShowsAll || !HasMore ? Albums : FromPlace();
+    public bool HasMore => Albums.Count > Columns;
+    public string MoreText => ShowsAll ? "Show fewer" : $"Show all {Albums.Count}";
 
     // The few that are shown are the ones to read next, not always the first.
     private List<VaultAlbumVm> FromPlace()
     {
-        var at = Albums.FindLastIndex(a => a.IsStarted || a.IsFinished);
-        return Albums.Skip(Math.Clamp(at, 0, Albums.Count - First)).Take(First).ToList();
+        var at = IsMixed ? 0 : Albums.FindLastIndex(a => a.IsStarted || a.IsFinished);
+        return Albums.Skip(Math.Clamp(at, 0, Albums.Count - Columns)).Take(Columns).ToList();
     }
 }
 
@@ -237,6 +257,7 @@ public sealed partial class VaultViewModel : ViewModelBase
         this.WhenAnyValue(x => x.Filter).Skip(1).Throttle(TimeSpan.FromMilliseconds(200))
             .ObserveOn(RxApp.MainThreadScheduler).Subscribe(_ => ApplyFilter());
         this.WhenAnyValue(x => x.SortBy, x => x.UnfinishedOnly).Skip(1).Subscribe(_ => ApplyFilter());
+        InitPictures();
     }
 
     public ObservableCollection<VaultItemVm> Videos { get; } = new();
@@ -276,6 +297,7 @@ public sealed partial class VaultViewModel : ViewModelBase
         {
             this.RaiseAndSetIfChanged(ref _unavailable, value);
             this.RaisePropertyChanged(nameof(IsUnavailable));
+            this.RaisePropertyChanged(nameof(IsListed));
         }
     }
     public bool IsUnavailable => _unavailable != null;
@@ -317,17 +339,67 @@ public sealed partial class VaultViewModel : ViewModelBase
 
     // ── Loading ───────────────────────────────────────────────────────
 
+    private int _loads;
+
+    private bool _isOpening;
+    /// <summary>The first time only: after that what was there stays until the new list is.</summary>
+    public bool IsOpening
+    {
+        get => _isOpening;
+        private set { this.RaiseAndSetIfChanged(ref _isOpening, value); this.RaisePropertyChanged(nameof(IsListed)); }
+    }
+    public bool IsListed => !IsUnavailable && !IsOpening;
+
+    private sealed record Contents(List<VaultItemVm> Videos, List<VaultGroupVm> Groups, int Albums, int Entries, string Summary);
+
+    // Thousands of entries to group, name and look up: none of it on the UI's thread.
+    private async Task<Contents> ReadContentsAsync()
+    {
+        await _vault!.EnsureReadyAsync();
+        _vault.CheckReachable();
+        var all = _vault.Entries;
+
+        var videos = all.Where(e => e.Kind == VaultKind.Video && !AiContent.Hides(e.Title)).Select(e => new VaultItemVm(e, this)).ToList();
+        foreach (var v in videos)
+        {
+            _ = v.Show; // reads its name, which takes a moment the first time
+            if (_vault.HasThumbnail(v.Entry.Id)) v.StillMade();
+        }
+
+        var albums = await BuildAlbumsAsync(all);
+        var groups = albums
+            .Where(a => !AiContent.Hides(a.Title) && !AiContent.Hides(a.Group))
+            .GroupBy(a => a.Group, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new VaultGroupVm
+            {
+                Owner = this,
+                Name = g.Key,
+                Albums = ChapterOrder.Sort(g, a => a.Volume, a => a.Sort, a => a.Title),
+            })
+            .ToList();
+        return new Contents(videos, groups, albums.Count, all.Count,
+            $"{VaultService.FormatSize(all.Sum(e => e.Size))} encrypted"
+            + (_vault.FreeBytes() is { } free ? $"  ·  {VaultService.FormatSize(free)} free on its drive" : "")
+            + "  ·  opens only on this PC, for this account");
+    }
+
     public async Task LoadAsync()
     {
         if (_vault == null) { Summary = "The vault isn't available."; return; }
+        var load = ++_loads;
+        IsOpening = !_tabChosen;
+        await ReadLookAsync();
+        Contents contents;
         try
         {
-            await _vault.EnsureReadyAsync();
-            _vault.CheckReachable();
+            contents = await Task.Run(ReadContentsAsync);
+            if (load != _loads) return; // asked again meanwhile: that one shows it
             Unavailable = null;
         }
         catch (Exception ex)
         {
+            if (load != _loads) return;
+            IsOpening = false;
             // Empty lists here would read as "everything is gone" — say why nothing can be shown.
             Unavailable = ex is VaultUnavailableException ? ex.Message : $"The vault couldn't be opened: {ex.Message}";
             Summary = string.Empty;
@@ -343,28 +415,10 @@ public sealed partial class VaultViewModel : ViewModelBase
             return;
         }
 
-        var all = _vault.Entries;
+        _allVideos = contents.Videos;
+        _allGroups = contents.Groups;
 
-        _allVideos = all.Where(e => e.Kind == VaultKind.Video && !AiContent.Hides(e.Title))
-            .Select(e => new VaultItemVm(e, this)).ToList();
-
-        foreach (var v in _allVideos.Where(v => _vault.HasThumbnail(v.Entry.Id))) v.StillMade();
-
-        // Loading again (after a delete, or coming back from the reader) keeps open what was open.
-        var open = _allGroups.Where(g => g.ShowsAll).Select(g => g.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var albums = await BuildAlbumsAsync(all);
-        _allGroups = albums
-            .Where(a => !AiContent.Hides(a.Title) && !AiContent.Hides(a.Group))
-            .GroupBy(a => a.Group, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new VaultGroupVm
-            {
-                Owner = this,
-                Name = g.Key,
-                Albums = ChapterOrder.Sort(g, a => a.Volume, a => a.Sort, a => a.Title),
-                ShowsAll = open.Contains(g.Key),
-            })
-            .ToList();
-
+        IsOpening = false;
         ApplyFilter();
         this.RaisePropertyChanged(nameof(NoVideos));
         this.RaisePropertyChanged(nameof(NoAlbums));
@@ -373,16 +427,15 @@ public sealed partial class VaultViewModel : ViewModelBase
         this.RaisePropertyChanged(nameof(UsingBuiltInCode));
 
         VideosHeader = _allVideos.Count > 0 ? $"Videos · {_allVideos.Count}" : "Videos";
-        MangaHeader = albums.Count > 0 ? $"Manga & images · {albums.Count}" : "Manga & images";
-        Summary = $"{VaultService.FormatSize(all.Sum(e => e.Size))} encrypted"
-                  + (_vault.FreeBytes() is { } free ? $"  ·  {VaultService.FormatSize(free)} free on its drive" : "")
-                  + "  ·  opens only on this PC, for this account";
-        NeedsKeyBackup = all.Count > 0 && _vault.KeyBackedUpAt == null;
+        MangaHeader = contents.Albums > 0 ? $"Manga & images · {contents.Albums}" : "Manga & images";
+        Summary = contents.Summary;
+        NeedsKeyBackup = contents.Entries > 0 && _vault.KeyBackedUpAt == null;
         UpdatePlaces();
         StartThumbnails();
+        StartCovers();
 
         // Land on whatever has content, the first time.
-        if (!_tabChosen && _allVideos.Count == 0 && albums.Count > 0) SelectedTab = 1;
+        if (!_tabChosen && _allVideos.Count == 0 && contents.Albums > 0) SelectedTab = 1;
         _tabChosen = true;
     }
 
@@ -467,7 +520,6 @@ public sealed partial class VaultViewModel : ViewModelBase
                 named = true;
             }
 
-            var first = pages[0];
             var read = ChapterName.Parse(info?.Title);
             var imported = keyId == null;
             list.Add(new VaultAlbumVm
@@ -482,13 +534,13 @@ public sealed partial class VaultViewModel : ViewModelBase
                 Volume = read.Volume ?? info?.Volume,
                 OpenedAt = info?.OpenedAt,
                 IsRead = lib?.Chapter.IsRead == true,
-                PageCount = pages.Count,
                 ExpectedPages = info?.ExpectedPages ?? (lib is { Chapter.Pages: > 0 } lp ? lp.Chapter.Pages : null),
                 DownloadUnfinished = lib is { } lc && string.IsNullOrEmpty(lc.Chapter.DownloadedPath),
                 Size = pages.Sum(p => p.Size),
                 LastPage = lib?.Chapter.LastReadPage ?? info?.LastPage ?? 0,
                 AddedAt = info?.AddedAt is { } at && at != default ? at : pages.Max(p => p.AddedAt),
-                ThumbUrl = Controls.AsyncImage.VaultScheme + first.Id + first.Extension,
+                Pages = pages,
+                IsFavourite = info?.Favourite == true,
                 ChapterId = chapterId,
                 MangaId = lib?.MangaId,
             });
@@ -504,16 +556,8 @@ public sealed partial class VaultViewModel : ViewModelBase
 
         ShowVideos(_allVideos.Where(v => Match(v.Title) && !(UnfinishedOnly && v.IsFinished)).ToList());
 
-        Groups.Clear();
-        foreach (var g in Sorted(_allGroups, g => g.Name, g => g.Albums.Max(a => a.AddedAt), g => g.Albums.Max(a => a.OpenedAt), g => g.Albums.Sum(a => a.Size)))
-        {
-            // The title's name counts for each of its chapters: "saga 12" finds chapter 12 of Saga.
-            var hits = g.Albums.Where(a => (Match(g.Name) || Match($"{g.Name} {a.Title} {a.ShownTitle}")) && !(UnfinishedOnly && a.IsFinished)).ToList();
-            if (hits.Count == g.Albums.Count) Groups.Add(g);
-            else if (hits.Count > 0) Groups.Add(new VaultGroupVm { Owner = this, Name = g.Name, Albums = hits });
-        }
         this.RaisePropertyChanged(nameof(NoVideoMatch));
-        this.RaisePropertyChanged(nameof(NoFilterMatch));
+        ShowPictures();
     }
 
     private IEnumerable<T> Sorted<T>(IEnumerable<T> items, Func<T, string> name, Func<T, DateTime> added, Func<T, DateTime?> opened, Func<T, long> size)
@@ -548,7 +592,7 @@ public sealed partial class VaultViewModel : ViewModelBase
 
     private async Task ReadAlbumAsync(VaultAlbumVm album)
     {
-        if (_vault != null) await _vault.TouchAsync(album.Key);
+        if (_vault != null) _ = _vault.TouchAsync(album.Key); // the reader needn't wait for that to be written
         // A chapter of a title still in the library opens like any chapter: progress is
         // tracked and the reader flows on into the next one.
         if (album.MangaId is { } mangaId && album.ChapterId is { } chapterId && OpenLibraryChapter != null

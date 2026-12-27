@@ -83,7 +83,7 @@ public sealed class VaultAndCleanupSmokeTests : IDisposable
         vm.SortBy = VaultViewModel.SortName;
         Assert.Equal(["Pictures", "Saga"], vm.Groups.Select(g => g.Name));
         var saga = vm.Groups[1];
-        Assert.Equal(12, saga.Shown.Count);
+        Assert.Equal(6, saga.Shown.Count); // a row of it, until it's opened
         Assert.Equal("Show all 14", saga.MoreText);
         Assert.Equal("Missing chapters 4–5", saga.Missing);
         Assert.Equal("Volume 1, Chapter 1", saga.Albums[0].ShownTitle);
@@ -101,9 +101,10 @@ public sealed class VaultAndCleanupSmokeTests : IDisposable
         // Marked as read, a chapter leaves the "haven't finished" view and shows up as finished.
         await vm.MarkAlbumCommand.Execute(saga.Albums[0]);
         Assert.True(vm.HasFinished);
-        vm.UnfinishedOnly = true;
+        await vm.ShowCommand.Execute(VaultViewModel.ShowUnfinished);
+        for (var i = 0; i < 20 && vm.Groups.Single(g => g.Name == "Saga").Albums.Count != 13; i++) { await Task.Delay(20); Dispatcher.UIThread.RunJobs(); }
         Assert.Equal(13, vm.Groups.Single(g => g.Name == "Saga").Albums.Count);
-        vm.UnfinishedOnly = false;
+        await vm.ClearFiltersCommand.Execute();
 
         await vm.DeleteAlbumCommand.Execute(vm.Groups.Single(g => g.Name == "Pictures").Albums[0]);
         Assert.Contains("Holiday", asked);

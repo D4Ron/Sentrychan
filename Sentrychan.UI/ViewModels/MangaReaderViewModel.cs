@@ -86,9 +86,8 @@ public partial class MangaReaderViewModel : ViewModelBase
     private void PrefetchAround()
     {
         if (IsLongStrip) return; // long-strip renders all pages already
-        foreach (var i in new[] { _pageIndex + 1, _pageIndex + 2, _pageIndex - 1 })
-            if (i >= 0 && i < Pages.Count)
-                Sentrychan.UI.Controls.AsyncImage.Prefetch(Pages[i], SourceName);
+        Sentrychan.UI.Controls.AsyncImage.Prefetch(
+            new[] { _pageIndex + 1, _pageIndex + 2, _pageIndex - 1 }.Where(i => i >= 0 && i < Pages.Count).Select(i => Pages[i]).ToList(), SourceName);
     }
 
     public string? CurrentPageUrl =>
@@ -144,6 +143,14 @@ public partial class MangaReaderViewModel : ViewModelBase
     public string ChapterHeading { get => _chapterHeading; set => this.RaiseAndSetIfChanged(ref _chapterHeading, value); }
 
     public string PageIndicator => Pages.Count == 0 ? "" : $"{_pageIndex + 1} / {Pages.Count}";
+
+    private ReactiveCommand<Unit, Unit>? _retryPage;
+    /// <summary>A page that didn't come: asks the source where the pages are again, as addresses can run out.</summary>
+    public ReactiveCommand<Unit, Unit> RetryPageCommand => _retryPage ??= ReactiveCommand.CreateFromTask(async () =>
+    {
+        var page = _pageIndex;
+        await LoadChapterAsync(_chapterIndex, resume: false, startAt: page);
+    });
 
     public ReactiveCommand<Unit, Unit> NextPageCommand { get; }
     public ReactiveCommand<Unit, Unit> PrevPageCommand { get; }
@@ -235,7 +242,7 @@ public partial class MangaReaderViewModel : ViewModelBase
         await LoadChapterAsync(_chapterIndex, resume: true);
     }
 
-    private async Task LoadChapterAsync(int index, bool resume)
+    private async Task LoadChapterAsync(int index, bool resume, int startAt = 0)
     {
         if (index < 0 || index >= _chapters.Count) return;
 
@@ -278,13 +285,13 @@ public partial class MangaReaderViewModel : ViewModelBase
 
             foreach (var u in urls) Pages.Add(u);
 
-            var start = resume ? Math.Clamp(chapter.LastReadPage, 0, urls.Count - 1) : 0;
+            var start = resume ? Math.Clamp(chapter.LastReadPage, 0, urls.Count - 1) : Math.Clamp(startAt, 0, urls.Count - 1);
             PageIndex = start;
             this.RaisePropertyChanged(nameof(PageIndicator));
             this.RaisePropertyChanged(nameof(CurrentPageUrl));
 
             // Landing directly on the final page (or a 1-page chapter) counts as read.
-            await PersistAsync(markRead: PageIndex >= urls.Count - 1);
+            KeepPlaceSoon(markRead: PageIndex >= urls.Count - 1);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { /* superseded */ }
         // It used to end as an empty page that never said why.
@@ -346,12 +353,12 @@ public partial class MangaReaderViewModel : ViewModelBase
         if (_pageIndex < Pages.Count - 1)
         {
             PageIndex++;
-            await PersistAsync(markRead: _pageIndex >= Pages.Count - 1);
+            KeepPlaceSoon(markRead: _pageIndex >= Pages.Count - 1);
         }
         else
         {
             // Past the last page → mark read and roll into the next chapter.
-            await PersistAsync(markRead: true);
+            KeepPlaceSoon(markRead: true);
             await GoToChapterAsync(Step(+1), fromStart: true);
         }
     }
@@ -360,7 +367,7 @@ public partial class MangaReaderViewModel : ViewModelBase
     {
         if (IsNovel) { await GoToChapterAsync(Step(-1), fromStart: true); return; }
 
-        if (_pageIndex > 0) { PageIndex--; await PersistAsync(markRead: false); }
+        if (_pageIndex > 0) { PageIndex--; KeepPlaceSoon(markRead: false); }
         else await GoToChapterAsync(Step(-1), fromStart: false);
     }
 
@@ -381,16 +388,50 @@ public partial class MangaReaderViewModel : ViewModelBase
     }
 
     /// <summary>Called by the view when the long strip scrolls to the bottom.</summary>
-    public async void OnReachedEnd()
+    public void OnReachedEnd()
     {
-        if (IsLongStrip && Pages.Count > 0)
-            await PersistAsync(markRead: true);
+        if (IsLongStrip && Pages.Count > 0) KeepPlaceSoon(markRead: true);
     }
 
-    private async Task PersistAsync(bool markRead)
+    // Turning a page waited for the last one to be written down: several database steps on the UI's
+    // thread, during which a click did nothing. Now they follow behind, and pages passed quickly are
+    // written once.
+    private readonly object _placeLock = new();
+    private readonly List<(MangaChapter Chapter, int Position, bool MarkRead)> _places = [];
+    private Task _keepingPlace = Task.CompletedTask;
+
+    private void KeepPlaceSoon(bool markRead)
     {
-        var chapter = Current;
-        var position = Position;
+        var (chapter, position) = (Current, Position);
+        if (_savePosition != null) chapter.LastReadPage = position;
+        lock (_placeLock)
+        {
+            var at = _places.FindIndex(p => p.Chapter == chapter);
+            if (at >= 0) _places[at] = (chapter, position, markRead || _places[at].MarkRead);
+            else _places.Add((chapter, position, markRead));
+            if (_places.Count == 1 && at < 0 && _keepingPlace.IsCompleted) _keepingPlace = Task.Run(KeepPlacesAsync);
+        }
+    }
+
+    private async Task KeepPlacesAsync()
+    {
+        while (true)
+        {
+            (MangaChapter Chapter, int Position, bool MarkRead) next;
+            lock (_placeLock)
+            {
+                if (_places.Count == 0) { _keepingPlace = Task.CompletedTask; return; }
+                next = _places[0];
+                _places.RemoveAt(0);
+            }
+            await PersistAsync(next.Chapter, next.Position, next.MarkRead);
+        }
+    }
+
+    private Task PersistAsync(bool markRead) => PersistAsync(Current, Position, markRead);
+
+    private async Task PersistAsync(MangaChapter chapter, int position, bool markRead)
+    {
         if (_savePosition != null)
         {
             chapter.LastReadPage = position;
@@ -457,6 +498,7 @@ public partial class MangaReaderViewModel : ViewModelBase
     private async Task CloseAsync()
     {
         _loadCts?.Cancel();
+        await _keepingPlace; // the page behind this one shows how far it's read
         await KeepPlaceAsync();
         _onClose();
     }

@@ -90,7 +90,7 @@
                     </LayoutTransformControl.LayoutTransform>
                     <controls:AsyncImage x:Name="PagedImage"
                                          Url="{Binding CurrentPageUrl}" SourceName="{Binding SourceName}"
-                                         Stretch="Uniform"
+                                         Stretch="Uniform" Retries="2"
                                          MaxWidth="{Binding #PageScroll.Bounds.Width}"
                                          MaxHeight="{Binding #PageScroll.Bounds.Height}"/>
                 </LayoutTransformControl>
@@ -110,6 +110,10 @@
                 <Button Grid.Column="1" Background="Transparent" BorderThickness="0"
                         Command="{Binding NextPageCommand}" Cursor="Hand" ToolTip.Tip="Next page"/>
             </Grid>
+            <!-- It used to stay an empty black page. The arrows still turn it. -->
+            <controls:SentryState Pose="Error" Title="This page didn't come through." Text="The source may be busy. You can go on to the next one, or ask for it again."
+                                  ActionText="Try again" Command="{Binding RetryPageCommand}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  IsVisible="{Binding #PagedImage.HasFailed}"/>
         </Grid>
 
         <!-- Long-strip / webtoon mode -->
@@ -120,7 +124,7 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <controls:AsyncImage Url="{Binding}" SourceName="{Binding $parent[ItemsControl].DataContext.SourceName}" Stretch="Uniform"
-                                             MaxWidth="900" HorizontalAlignment="Center"/>
+                                             Retries="2" IsQueued="True" MaxWidth="900" HorizontalAlignment="Center"/>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>

@@ -2,10 +2,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Sentrychan.UI.ViewModels"
              xmlns:controls="using:Sentrychan.UI.Controls"
+             xmlns:views="using:Sentrychan.UI.Views"
              x:Class="Sentrychan.UI.Views.VaultView"
              x:DataType="vm:VaultViewModel">
 
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <Panel>
+    <ScrollViewer x:Name="Page" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding !IsViewing}">
         <StackPanel Margin="20,4,28,28" Spacing="14">
 
             <!-- What's here, and what can be put in. Things can also be dropped on the page. -->
@@ -74,7 +76,9 @@
             <controls:SentryState IsVisible="{Binding IsUnavailable}" Pose="Error" Title="I can't open the vault right now"
                                   Text="{Binding Unavailable}" ActionText="Try again" Command="{Binding RetryCommand}"/>
 
-            <TabControl Classes="pills" SelectedIndex="{Binding SelectedTab}" IsVisible="{Binding !IsUnavailable}">
+            <controls:SentryState IsVisible="{Binding IsOpening}" Pose="Read" Title="Opening the vault…"/>
+
+            <TabControl Classes="pills" SelectedIndex="{Binding SelectedTab}" IsVisible="{Binding IsListed}">
                 <!-- ── Videos ── -->
                 <TabItem Name="VideosTab" Header="{Binding VideosHeader}">
                     <StackPanel Spacing="8" Margin="0,8,0,0">
@@ -171,89 +175,7 @@
 
                 <!-- ── Manga & images ── -->
                 <TabItem Name="MangaTab" Header="{Binding MangaHeader}">
-                    <StackPanel Spacing="8" Margin="0,8,0,0">
-                        <WrapPanel ItemSpacing="10" LineSpacing="8" IsVisible="{Binding HasAlbums}">
-                            <TextBox Text="{Binding Filter}" Watermark="Search the vault" Width="280"/>
-                            <ComboBox ItemsSource="{Binding SortChoices}" SelectedItem="{Binding SortBy}" MinWidth="150"/>
-                            <CheckBox IsChecked="{Binding UnfinishedOnly}" Content="Only what I haven't finished"/>
-                        </WrapPanel>
-                        <controls:SentryState IsVisible="{Binding NoAlbums}" Pose="Sleep" Title="No manga or images yet"
-                                              Text="Chapters of adult titles you download land here by themselves. For ones you already have, add their folder: every folder of images becomes an album, and .cbz and .zip comics work too."/>
-                        <controls:SentryState IsVisible="{Binding NoFilterMatch}" Pose="Search" Scale="2" Title="Nothing matches" Text="Try fewer words, or show finished ones too."/>
-
-                        <ItemsControl ItemsSource="{Binding Groups}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:VaultGroupVm">
-                                    <StackPanel Spacing="10" Margin="0,12,0,6">
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                            <StackPanel Spacing="2">
-                                                <TextBlock Text="{Binding Name}" Classes="h2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/>
-                                                <WrapPanel ItemSpacing="12">
-                                                    <TextBlock Classes="hint" Text="{Binding Details}"/>
-                                                    <TextBlock Classes="hint warn" Text="{Binding Missing}" IsVisible="{Binding Missing, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-                                                </WrapPanel>
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                <Button Classes="ghost small" Content="{Binding MoreText}" IsVisible="{Binding HasMore}" Command="{Binding Owner.ToggleGroupCommand}" CommandParameter="{Binding}"/>
-                                                <Button Classes="ghost small" Content="More">
-                                                    <Button.Flyout>
-                                                        <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                                            <MenuItem Header="Rename this title" IsVisible="{Binding CanRename}" Command="{Binding Owner.RenameGroupCommand}" CommandParameter="{Binding}"/>
-                                                            <MenuItem Header="Save copies outside the vault" Command="{Binding Owner.ExportGroupCommand}" CommandParameter="{Binding}"/>
-                                                            <Separator/>
-                                                            <MenuItem Header="Delete what I've finished" IsVisible="{Binding HasFinished}" Command="{Binding Owner.DeleteFinishedOfCommand}" CommandParameter="{Binding}"/>
-                                                            <MenuItem Header="Delete all of these" Command="{Binding Owner.DeleteGroupCommand}" CommandParameter="{Binding}"/>
-                                                        </MenuFlyout>
-                                                    </Button.Flyout>
-                                                </Button>
-                                            </StackPanel>
-                                        </Grid>
-
-                                        <ItemsControl ItemsSource="{Binding Shown}">
-                                            <ItemsControl.ItemsPanel>
-                                                <ItemsPanelTemplate><WrapPanel ItemSpacing="14" LineSpacing="14"/></ItemsPanelTemplate>
-                                            </ItemsControl.ItemsPanel>
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate x:DataType="vm:VaultAlbumVm">
-                                                    <Border Classes="tile" Width="168" ClipToBounds="False">
-                                                        <StackPanel>
-                                                            <!-- The cover opens the reader -->
-                                                            <Button Classes="poster" Cursor="Hand" ToolTip.Tip="{Binding Title}"
-                                                                    Command="{Binding Owner.ReadAlbumCommand}" CommandParameter="{Binding}">
-                                                                <Border Height="220" Background="{DynamicResource SurfaceBackgroundBrush}" ClipToBounds="True" CornerRadius="2,2,0,0">
-                                                                    <controls:AsyncImage DecodeWidth="336" Url="{Binding ThumbUrl}" Stretch="UniformToFill" VerticalAlignment="Top"/>
-                                                                </Border>
-                                                            </Button>
-                                                            <ProgressBar Classes="edge" Minimum="0" Maximum="100" Value="{Binding Percent}" MinWidth="0" IsVisible="{Binding IsStarted}"/>
-                                                            <StackPanel Margin="10,8,10,10" Spacing="4">
-                                                                <TextBlock Text="{Binding ShownTitle}" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}"/>
-                                                                <TextBlock Classes="hint" FontSize="11.5" Text="{Binding Details}"/>
-                                                                <TextBlock Classes="hint warn" FontSize="11.5" Text="Incomplete" IsVisible="{Binding IsIncomplete}" ToolTip.Tip="{Binding IncompleteText}"/>
-                                                                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
-                                                                    <Button Classes="accent small" Content="{Binding ReadText}" Command="{Binding Owner.ReadAlbumCommand}" CommandParameter="{Binding}"/>
-                                                                    <Button Classes="ghost small" Content="More">
-                                                                        <Button.Flyout>
-                                                                            <MenuFlyout>
-                                                                                <MenuItem Header="{Binding MarkText}" IsVisible="{Binding CanMark}" Command="{Binding Owner.MarkAlbumCommand}" CommandParameter="{Binding}"/>
-                                                                                <MenuItem Header="Rename or move" IsVisible="{Binding IsImported}" Command="{Binding Owner.RenameAlbumCommand}" CommandParameter="{Binding}"/>
-                                                                                <MenuItem Header="Save a copy outside the vault" Command="{Binding Owner.ExportAlbumCommand}" CommandParameter="{Binding}"/>
-                                                                                <Separator/>
-                                                                                <MenuItem Header="Delete" Command="{Binding Owner.DeleteAlbumCommand}" CommandParameter="{Binding}"/>
-                                                                            </MenuFlyout>
-                                                                        </Button.Flyout>
-                                                                    </Button>
-                                                                </StackPanel>
-                                                            </StackPanel>
-                                                        </StackPanel>
-                                                    </Border>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
+                    <views:VaultPicturesView/>
                 </TabItem>
 
                 <!-- ── Upkeep ── -->
@@ -354,4 +276,7 @@
             </TabControl>
         </StackPanel>
     </ScrollViewer>
+    <Button x:Name="ToTop" Classes="accent" Content="Back to top" IsVisible="False" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,36,22"/>
+    <views:VaultViewerView IsVisible="{Binding IsViewing}"/>
+    </Panel>
 </UserControl>

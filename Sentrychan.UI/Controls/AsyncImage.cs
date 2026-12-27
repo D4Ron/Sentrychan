@@ -125,6 +125,12 @@ public class AsyncImage : Image
 
     public const string VaultScheme = "vault:";
 
+    // A wall of small vault pictures asks for a screenful at once, and scrolling on asks for the next
+    // before those are in. A few at a time, and what was scrolled past in the meantime isn't read at all.
+    private static readonly SemaphoreSlim _smallSlots = new(Math.Clamp(Environment.ProcessorCount - 2, 2, 6));
+    private static bool IsSmallVaultPicture(string url) =>
+        url.StartsWith(VaultScheme + Sentrychan.Core.Vault.VaultService.ThumbnailPrefix, StringComparison.Ordinal);
+
     /// <summary>
     /// Turns a url with an app-specific scheme into an http one when it's loaded, or null when it
     /// can't be (the Mihon bridge's covers, which point at a local server whose port can change).
@@ -150,6 +156,7 @@ public class AsyncImage : Image
     public static void ClearMemoryCache()
     {
         _cache.Clear();
+        lock (_gifs) _gifs.Clear();
         Interlocked.Exchange(ref _cacheBytes, 0);
     }
 
@@ -197,7 +204,12 @@ public class AsyncImage : Image
     {
         // A User-Agent is REQUIRED by some image CDNs — MangaDex's cover host returns
         // HTTP 400 without one, which was silently blanking every manga thumbnail.
-        var c = new HttpClient();
+        // Connections are renewed: after a sleep or a change of network the old ones answer nothing.
+        var c = new HttpClient(new SocketsHttpHandler
+        {
+            ConnectTimeout = TimeSpan.FromSeconds(10),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+        }) { Timeout = TimeSpan.FromSeconds(30) };
         c.DefaultRequestHeaders.UserAgent.ParseAdd("Sentrychan/1.0");
         return c;
     }
@@ -259,9 +271,15 @@ public class AsyncImage : Image
     static AsyncImage()
     {
         UrlProperty.Changed.AddClassHandler<AsyncImage>((img, e) =>
-            img.LoadImageAsync(e.NewValue as string));
+        {
+            var now = Environment.TickCount64;
+            img._isSkipping = !string.IsNullOrEmpty(e.OldValue as string) && now - img._changedAt < 300;
+            img._changedAt = now;
+            img.LoadImageAsync(e.NewValue as string);
+        });
         DecodeWidthProperty.Changed.AddClassHandler<AsyncImage>((img, _) =>
         {
+            img._isSkipping = false;
             if (!string.IsNullOrEmpty(img.Url)) img.LoadImageAsync(img.Url);
         });
     }
@@ -271,9 +289,31 @@ public class AsyncImage : Image
             ? url.Substring(7).Replace("/", "\\")
             : url;
 
+    /// <summary>How often a page that doesn't come through is asked for again before it counts as failed.</summary>
+    public static readonly StyledProperty<int> RetriesProperty = AvaloniaProperty.Register<AsyncImage, int>(nameof(Retries));
+    public int Retries { get => GetValue(RetriesProperty); set => SetValue(RetriesProperty, value); }
+
+    /// <summary>For a strip of many pages: they're fetched a few at a time, in order. A page looked at by itself never waits.</summary>
+    public static readonly StyledProperty<bool> IsQueuedProperty = AvaloniaProperty.Register<AsyncImage, bool>(nameof(IsQueued));
+    public bool IsQueued { get => GetValue(IsQueuedProperty); set => SetValue(IsQueuedProperty, value); }
+
+    /// <summary>The picture couldn't be had: to say so, where there would be an empty space otherwise.</summary>
+    public static readonly StyledProperty<bool> HasFailedProperty = AvaloniaProperty.Register<AsyncImage, bool>(nameof(HasFailed));
+    public bool HasFailed { get => GetValue(HasFailedProperty); private set => SetValue(HasFailedProperty, value); }
+
+    private static readonly SemaphoreSlim _queueSlots = new(4);
+    private static readonly SemaphoreSlim _gifSlot = new(1);
+
+    private int _load;         // which load the control is on; an older one that comes in late is dropped
+    private long _changedAt;
+    private bool _isSkipping;  // the picture changed again right after the last change
+
     private async void LoadImageAsync(string? url)
     {
         StopGif(); // stop any animation owned by the previous url
+        var load = ++_load;
+        bool Stale() => load != Volatile.Read(ref _load);
+        HasFailed = false;
 
         if (string.IsNullOrEmpty(url))
         {
@@ -288,52 +328,164 @@ public class AsyncImage : Image
         var isGif = decodeWidth <= 0 && LooksLikeGif(normalizedUrl);
         var cacheKey = decodeWidth > 0 ? $"{normalizedUrl}#w{decodeWidth}" : normalizedUrl;
 
-        // Cache hit → show instantly. GIFs skip the still-frame cache so they can animate.
-        if (!isGif && TryGetCached(cacheKey, out var cached))
-        {
-            Source = cached;
-            IsLoading = false;
-            return;
-        }
+        // Cache hit → show instantly. A GIF only has its first frame there, which will do until it moves.
+        var known = TryGetCached(cacheKey, out var cached);
+        Source = known ? cached : null;
+        IsLoading = !known;
+        if (known && !isGif) return;
 
-        // Not cached: clear the old image and show the loader immediately so a page
-        // flip feels responsive instead of lingering on the previous page.
-        Source = null;
-        IsLoading = true;
-
+        var (sourceName, retries, queued) = (SourceName, Retries, IsQueued);
         try
         {
+            // Going through pages quickly, only the one stopped at is worth getting. Each used to be
+            // fetched and decoded to the end, and the one wanted waited behind all of them.
+            if (_isSkipping)
+            {
+                await Task.Delay(120);
+                if (Stale()) return;
+            }
+
             if (isGif)
             {
-                var frames = await DecodeGifFramesAsync(normalizedUrl, SourceName);
-                if (Url != url) { DisposeFrames(frames); return; } // stale
-                if (frames is { Count: > 1 }) StartGif(frames);
-                else if (frames is { Count: 1 }) Source = frames[0].Bitmap;
-                else Source = await LoadBitmapAsync(normalizedUrl, SourceName); // not really animated
-                IsLoading = false;
+                await LoadGifAsync(normalizedUrl, sourceName, retries, known, Stale);
                 return;
             }
 
-            var bitmap = await LoadBitmapAsync(normalizedUrl, SourceName, decodeWidth);
+            var slots = IsSmallVaultPicture(normalizedUrl) ? _smallSlots : queued ? _queueSlots : null;
+            if (slots != null) await slots.WaitAsync();
+            Bitmap? bitmap;
+            try
+            {
+                if (Stale()) return;
+                bitmap = await TryAgainAsync(() => SharedBitmapAsync(cacheKey, normalizedUrl, sourceName, decodeWidth), normalizedUrl, retries, Stale);
+            }
+            finally { slots?.Release(); }
 
             // Stale-load guard: if the Url changed while we were loading (fast page
             // flipping), a newer request owns the control now — drop this result.
-            if (Url != url) return;
-
-            if (bitmap != null)
-            {
-                AddCached(cacheKey, bitmap);
-                Source = bitmap;
-            }
+            if (Stale()) return;
+            Source = bitmap;
             IsLoading = false;
+            HasFailed = bitmap == null;
         }
         catch (Exception ex)
         {
             if (Log != null)
                 Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(Log,
-                    "[AsyncImage] failed to load {Url}: {Error}", LogUrl(url, SourceName), ex.Message);
-            if (Url == url) { Source = null; IsLoading = false; }
+                    "[AsyncImage] failed to load {Url}: {Error}", LogUrl(url, sourceName), ex.Message);
+            if (Stale()) return;
+            if (!known) Source = null;
+            IsLoading = false;
+            HasFailed = !known;
         }
+    }
+
+    // The first frame at once, and the rest when they're ready: unpacking a long one takes seconds.
+    private async Task LoadGifAsync(string url, string? sourceName, int retries, bool isShown, Func<bool> stale)
+    {
+        var bytes = await TryAgainAsync(() => SharedGifBytesAsync(url, sourceName), url, retries, stale);
+        if (stale()) return;
+        if (bytes != null && !isShown)
+        {
+            var still = await TryDecodeAsync(bytes);
+            if (still != null) AddCached(url, still);
+            if (stale()) return;
+            Source = still;
+            isShown = still != null;
+        }
+        IsLoading = false;
+        HasFailed = !isShown;
+        if (bytes == null || !isShown) return;
+
+        List<GifFrame>? frames;
+        await _gifSlot.WaitAsync();
+        try { frames = stale() ? null : await Task.Run(() => DecodeGifFrames(bytes, stale)); }
+        finally { _gifSlot.Release(); }
+        if (frames is { Count: > 1 } && !stale() && TopLevel.GetTopLevel(this) != null) StartGif(frames);
+        else DisposeFrames(frames);
+    }
+
+    /// <summary>Asks again after a moment when a picture didn't come for a reason that passes.</summary>
+    private static async Task<T?> TryAgainAsync<T>(Func<Task<T?>> get, string url, int retries, Func<bool> stale) where T : class
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            var wait = TimeSpan.FromMilliseconds(500 * (attempt + 1));
+            try
+            {
+                var got = await get();
+                // From a source, half a picture is as likely as a broken one.
+                if (got != null || attempt >= retries || !url.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return got;
+            }
+            catch (Exception ex) when (attempt < retries && MayPass(ex))
+            {
+                if (ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests }) wait = TimeSpan.FromSeconds(2 * (attempt + 1));
+            }
+            await Task.Delay(wait);
+            if (stale()) return null;
+        }
+    }
+
+    private static bool MayPass(Exception ex) => ex switch
+    {
+        HttpRequestException { StatusCode: { } code } => (int)code is 408 or 429 or >= 500,
+        HttpRequestException or OperationCanceledException or IOException => true,
+        _ => false,
+    };
+
+    // Two that want the same picture (a page and its being fetched ahead, a card and the strip) get
+    // the same load. Each used to start its own.
+    private static readonly ConcurrentDictionary<string, Lazy<Task<Bitmap?>>> _shared = new();
+
+    private static async Task<Bitmap?> SharedBitmapAsync(string cacheKey, string url, string? sourceName, int decodeWidth)
+    {
+        if (TryGetCached(cacheKey, out var cached)) return cached;
+        var made = _shared.GetOrAdd(cacheKey, key => new Lazy<Task<Bitmap?>>(() => Task.Run(async () =>
+        {
+            var bitmap = await LoadBitmapAsync(url, sourceName, decodeWidth);
+            if (bitmap != null) AddCached(key, bitmap);
+            return bitmap;
+        })));
+        try { return await made.Value; }
+        finally { _shared.TryRemove(KeyValuePair.Create(cacheKey, made)); }
+    }
+
+    // The last few GIFs as they came, so one fetched ahead (or gone back to) isn't fetched again.
+    private const long MaxGifBytes = 96L * 1024 * 1024;
+    private static readonly LinkedList<(string Url, byte[] Bytes)> _gifs = new();
+    private static readonly ConcurrentDictionary<string, Lazy<Task<byte[]?>>> _sharedGifs = new();
+
+    private static async Task<byte[]?> SharedGifBytesAsync(string url, string? sourceName)
+    {
+        lock (_gifs) if (_gifs.FirstOrDefault(g => g.Url == url).Bytes is { } kept) return kept;
+        var made = _sharedGifs.GetOrAdd(url, _ => new Lazy<Task<byte[]?>>(() => Task.Run(async () =>
+        {
+            var bytes = await LoadGifBytesAsync(url, sourceName);
+            if (bytes != null)
+                lock (_gifs)
+                {
+                    _gifs.AddFirst((url, bytes));
+                    while (_gifs.Count > 1 && _gifs.Sum(g => (long)g.Bytes.Length) > MaxGifBytes) _gifs.RemoveLast();
+                }
+            return bytes;
+        })));
+        try { return await made.Value; }
+        finally { _sharedGifs.TryRemove(KeyValuePair.Create(url, made)); }
+    }
+
+    private static async Task<byte[]?> LoadGifBytesAsync(string url, string? sourceName)
+    {
+        if (await LoadBytesAsync(url, sourceName) is not { } img) return null;
+        if (img.FromDisk && !LooksLikeImage(img.Bytes))
+        {
+            // Poisoned disk entry — evict and fetch fresh (see LoadBitmapAsync).
+            EvictDisk(url);
+            if (await LoadBytesAsync(url, sourceName, bypassDisk: true) is not { } fresh) return null;
+            img = fresh;
+        }
+        if (!LooksLikeImage(img.Bytes)) { LogUndecodable(url, img.Bytes); return null; }
+        if (img.FromNetwork) _ = WriteDiskCacheAsync(url, img.Bytes, sourceName);
+        return img.Bytes;
     }
 
     // Failures used to go to Debug.WriteLine, which a release build never shows — so a page
@@ -475,26 +627,29 @@ public class AsyncImage : Image
         return new ImageBytes(await resp.Content.ReadAsByteArrayAsync(), FromDisk: false, FromNetwork: true);
     }
 
-    /// <summary>
-    /// Warms the cache for a URL without any display target — used by the reader to
-    /// preload upcoming pages so forward navigation is instant. No-op if already cached.
-    /// </summary>
-    public static void Prefetch(string? url, string? sourceName)
-    {
-        if (string.IsNullOrEmpty(url)) return;
-        var normalized = Normalize(url);
-        // GIFs animate from bytes on display and skip the still-frame cache — just warm the disk.
-        if (LooksLikeGif(normalized)) { _ = WarmDiskAsync(normalized, sourceName); return; }
-        if (_cache.ContainsKey(normalized)) return;
+    private static volatile HashSet<string> _ahead = [];
 
+    /// <summary>
+    /// Fetches the pages around the one being read, so turning to them is instant. Asked for others
+    /// (the reader went on), the ones not begun yet are dropped.
+    /// </summary>
+    public static void Prefetch(IEnumerable<string> urls, string? sourceName)
+    {
+        var wanted = urls.Select(Normalize).ToList();
+        var ahead = _ahead = wanted.ToHashSet();
         _ = Task.Run(async () =>
         {
-            try
+            await Task.Delay(150); // the page itself first, and nothing for one that's only passed
+            await Parallel.ForEachAsync(wanted, new ParallelOptions { MaxDegreeOfParallelism = 2 }, async (url, _) =>
             {
-                var bmp = await LoadBitmapAsync(normalized, sourceName);
-                if (bmp != null) AddCached(normalized, bmp);
-            }
-            catch { /* prefetch is best-effort */ }
+                if (!ReferenceEquals(ahead, _ahead)) return;
+                try
+                {
+                    if (LooksLikeGif(url)) await SharedGifBytesAsync(url, sourceName);
+                    else await SharedBitmapAsync(url, url, sourceName, 0);
+                }
+                catch { /* prefetch is best-effort */ }
+            });
         });
     }
 
@@ -512,40 +667,11 @@ public class AsyncImage : Image
     private static bool LooksLikeGif(string url) =>
         url.Split('?')[0].EndsWith(".gif", StringComparison.OrdinalIgnoreCase);
 
-    private static async Task<List<GifFrame>?> DecodeGifFramesAsync(string url, string? sourceName)
-    {
-        var loaded = await LoadBytesAsync(url, sourceName);
-        if (loaded is not { } img) return null;
+    // Every frame is kept unpacked: a long, large one took more than a gigabyte. Frames are made
+    // smaller to stay under this.
+    private const long MaxGifFrameBytes = 192L * 1024 * 1024;
 
-        var frames = await Task.Run(() => DecodeGifFrames(img.Bytes));
-        if (frames == null && img.FromDisk)
-        {
-            // Poisoned disk entry — evict and fetch fresh (see LoadBitmapAsync).
-            EvictDisk(url);
-            loaded = await LoadBytesAsync(url, sourceName, bypassDisk: true);
-            if (loaded is not { } fresh) return null;
-            img = fresh;
-            frames = await Task.Run(() => DecodeGifFrames(img.Bytes));
-        }
-
-        if (frames == null) LogUndecodable(url, img.Bytes);
-        else if (img.FromNetwork) _ = WriteDiskCacheAsync(url, img.Bytes, sourceName);
-        return frames;
-    }
-
-    /// <summary>Fetches bytes ahead of display and keeps them only if they are an image.</summary>
-    private static async Task WarmDiskAsync(string url, string? sourceName)
-    {
-        try
-        {
-            var loaded = await LoadBytesAsync(url, sourceName);
-            if (loaded is { FromNetwork: true } img && LooksLikeImage(img.Bytes))
-                await WriteDiskCacheAsync(url, img.Bytes, sourceName);
-        }
-        catch { /* prefetch is best-effort */ }
-    }
-
-    private static List<GifFrame>? DecodeGifFrames(byte[] bytes)
+    private static List<GifFrame>? DecodeGifFrames(byte[] bytes, Func<bool> stop)
     {
         try
         {
@@ -557,24 +683,30 @@ public class AsyncImage : Image
             var src = codec.Info;
             var info = new SKImageInfo(src.Width, src.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
             var infos = codec.FrameInfo;
-            var len = info.RowBytes * info.Height;
+            if (count <= 1) return null;
+            var scale = Math.Min(1, Math.Sqrt(MaxGifFrameBytes / (4.0 * src.Width * src.Height * Math.Min(count, MaxGifFrames))));
+            var kept = scale < 1 ? new SKImageInfo(Math.Max(1, (int)(src.Width * scale)), Math.Max(1, (int)(src.Height * scale)), info.ColorType, info.AlphaType) : info;
+            using var smaller = scale < 1 ? new SKBitmap(kept) : null;
+            var len = kept.RowBytes * kept.Height;
 
             using var running = new SKBitmap(info); // accumulating canvas (handles frame disposal)
             // Skia doesn't zero new bitmaps: without this, anything frame 0 leaves uncovered
             // (partial frames, transparent pixels) shows whatever memory held — often black.
             running.Erase(SKColors.Transparent);
+            var buffer = new byte[len];
             var frames = new List<GifFrame>(Math.Min(Math.Max(count, 1), MaxGifFrames));
 
             for (int i = 0; i < count && i < MaxGifFrames; i++)
             {
+                if (stop()) { DisposeFrames(frames); return null; }
                 var opts = i == 0 ? new SKCodecOptions(0) : new SKCodecOptions(i, i - 1);
                 var res = codec.GetPixels(info, running.GetPixels(), opts);
                 if (res != SKCodecResult.Success && res != SKCodecResult.IncompleteInput) break;
 
                 // Snapshot the current canvas into an Avalonia bitmap.
-                var buffer = new byte[len];
-                Marshal.Copy(running.GetPixels(), buffer, 0, len);
-                var wb = new WriteableBitmap(new PixelSize(info.Width, info.Height),
+                if (smaller != null) running.ScalePixels(smaller, SKFilterQuality.Medium);
+                Marshal.Copy((smaller ?? running).GetPixels(), buffer, 0, len);
+                var wb = new WriteableBitmap(new PixelSize(kept.Width, kept.Height),
                     new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
                 using (var fb = wb.Lock()) Marshal.Copy(buffer, 0, fb.Address, len);
 

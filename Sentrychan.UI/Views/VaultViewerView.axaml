@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Sentrychan.UI.ViewModels"
+             xmlns:controls="using:Sentrychan.UI.Controls"
+             x:Class="Sentrychan.UI.Views.VaultViewerView"
+             x:DataType="vm:VaultViewModel" Focusable="True">
+    <UserControl.Styles>
+        <Style Selector="Button.side"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="VerticalAlignment" Value="Stretch"/></Style>
+        <Style Selector="Button.side:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
+        <Style Selector="Border.thumb"><Setter Property="BorderThickness" Value="3"/><Setter Property="CornerRadius" Value="3"/><Setter Property="BorderBrush" Value="Transparent"/></Style>
+        <Style Selector="Border.thumb.on"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,*,Auto" Background="#0A0A0F">
+        <Border Background="{DynamicResource SurfaceBackgroundBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="14,8">
+            <DockPanel>
+                <Button DockPanel.Dock="Left" Classes="ghost" Content="Back" Command="{Binding CloseViewerCommand}" ToolTip.Tip="Back to the vault (Esc)" VerticalAlignment="Center"/>
+                <WrapPanel DockPanel.Dock="Right" ItemSpacing="6" LineSpacing="6" VerticalAlignment="Center">
+                    <ComboBox ItemsSource="{Binding SlidePaces}" SelectedItem="{Binding SlidePace}" IsVisible="{Binding IsPlaying}" MinWidth="110" AutomationProperties.Name="How long each picture stays"/>
+                    <Button Classes="ghost small" Content="{Binding SlidesText}" Command="{Binding ToggleSlidesCommand}" ToolTip.Tip="S"/>
+                    <Button Classes="ghost small" Content="{Binding WideText}" Command="{Binding ToggleWideCommand}" ToolTip.Tip="Z"/>
+                    <Button Classes="ghost small" Command="{Binding FavouritePictureCommand}" ToolTip.Tip="F">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{DynamicResource HeartFilled}" Width="11" Height="11" Foreground="{DynamicResource StatusRedBrush}" IsVisible="{Binding Viewing.IsFavourite, FallbackValue=False}"/>
+                            <TextBlock Text="{Binding FavouriteText}"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="ghost small" Content="Delete" Command="{Binding DeletePictureCommand}" IsVisible="{Binding CanDeletePicture}"/>
+                    <Button Classes="accent small" Content="Read from here" Command="{Binding ReadFromHereCommand}" ToolTip.Tip="Opens this album in the reader, on this page (R)"/>
+                </WrapPanel>
+                <StackPanel Margin="16,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ViewTitle}" FontSize="13" FontWeight="Bold" MaxLines="1" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Classes="hint" Text="{Binding ViewPlace}" FontSize="11.5" MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Panel Grid.Row="1" x:Name="Stage" ClipToBounds="True">
+            <!-- The small one is there at once; the picture itself comes over it. -->
+            <controls:AsyncImage Url="{Binding Viewing.ThumbUrl}" Stretch="Uniform" Opacity="0.6" Margin="10"
+                                 IsVisible="{Binding #Full.IsLoading}"/>
+            <ScrollViewer x:Name="Scroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled">
+                <controls:AsyncImage x:Name="Full" Url="{Binding Viewing.Url}" Stretch="Uniform" Margin="10" HorizontalAlignment="Center"/>
+            </ScrollViewer>
+            <Grid ColumnDefinitions="*,2*" x:Name="Sides">
+                <Button Classes="side" Command="{Binding PreviousPictureCommand}" AutomationProperties.Name="Previous picture" Focusable="False"/>
+                <Button Grid.Column="1" Classes="side" Command="{Binding NextPictureCommand}" AutomationProperties.Name="Next picture" Focusable="False"/>
+            </Grid>
+            <controls:SentryState Pose="Error" Title="This picture can't be shown." Text="Its file may be damaged. Upkeep can check the whole vault."
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding #Full.HasFailed}"/>
+        </Panel>
+
+        <Border Grid.Row="2" Background="{DynamicResource SurfaceBackgroundBrush}" Padding="10,6" ClipToBounds="True">
+            <controls:CellsPanel Cells="{Binding Strip}" CellWidth="54" CellHeight="74" Gap="4" HorizontalAlignment="Center">
+                <controls:CellsPanel.ItemTemplate>
+                    <DataTemplate x:DataType="vm:VaultPictureVm">
+                        <Button Classes="side" Padding="0" Cursor="Hand" Command="{Binding Album.Owner.JumpCommand}" CommandParameter="{Binding}" Focusable="False"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                            <Border Classes="thumb" Classes.on="{Binding IsCurrent}" ClipToBounds="True">
+                                <controls:AsyncImage Url="{Binding ThumbUrl}" Stretch="UniformToFill"/>
+                            </Border>
+                        </Button>
+                    </DataTemplate>
+                </controls:CellsPanel.ItemTemplate>
+            </controls:CellsPanel>
+        </Border>
+    </Grid>
+</UserControl>

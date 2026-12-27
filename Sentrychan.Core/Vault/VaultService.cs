@@ -25,6 +25,7 @@ public sealed class VaultEntry
     public double PositionSeconds { get; set; }
     public double DurationSeconds { get; set; }
     public DateTime? OpenedAt { get; set; }
+    public bool Favourite { get; set; }
 }
 
 /// <summary>
@@ -48,6 +49,7 @@ public sealed class VaultCollectionInfo
 
     /// <summary>How many pages a downloaded chapter should have; more than are stored means it's incomplete.</summary>
     public int? ExpectedPages { get; set; }
+    public bool Favourite { get; set; }
 }
 
 /// <summary>
@@ -93,6 +95,13 @@ public sealed partial class VaultService
         _logger = logger;
         Privacy.IsPrivate = key => !string.IsNullOrEmpty(key) && _private.ContainsKey(key);
     }
+
+    // Most entries are pages that never have a position or a length: leaving those out makes the
+    // index a third smaller, and it's written whole at every change.
+    private static readonly JsonSerializerOptions IndexJson = new()
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault,
+    };
 
     private sealed class Index
     {
@@ -148,7 +157,12 @@ public sealed partial class VaultService
         if (save) await SaveIndexAsync(ct);
     }
 
-    /// <summary>Remembers the page a reader stopped on.</summary>
+    private int _pageSaveWaiting;
+
+    /// <summary>
+    /// Remembers the page a reader stopped on. Turning pages quickly doesn't queue a write of the
+    /// whole index for each: one that hasn't started yet will take the newest place with it.
+    /// </summary>
     public async Task SaveCollectionPageAsync(string collection, int page)
     {
         lock (_indexLock)
@@ -157,6 +171,7 @@ public sealed partial class VaultService
             info.LastPage = page;
             info.OpenedAt = DateTime.UtcNow;
         }
+        if (Interlocked.Exchange(ref _pageSaveWaiting, 1) == 1) return;
         try { await SaveIndexAsync(); } catch (Exception ex) { _logger.LogDebug(ex, "[Vault] page save failed"); }
     }
 
@@ -330,13 +345,22 @@ public sealed partial class VaultService
 
     private string BlobPath(string id) => Path.Combine(_root, id[..2], id);
 
+    // Away from the caller's thread: putting thousands of entries into text and encrypting them
+    // takes long enough to be felt when it's the UI's.
     private async Task SaveIndexAsync(CancellationToken ct = default)
+    {
+        await Task.Run(() => WriteIndexAsync(ct), ct);
+        Changed?.Invoke();
+    }
+
+    private async Task WriteIndexAsync(CancellationToken ct)
     {
         var path = Path.Combine(_root, "index");
         var tmp = path + ".tmp";
         await _saveGate.WaitAsync(ct);
         try
         {
+            Interlocked.Exchange(ref _pageSaveWaiting, 0); // a page turned from here on needs a save of its own
             CheckReachable();
             // Taken once it's this save's turn. Taken before, two saves close together (a page
             // downloaded while a video plays) could reach the disk in the wrong order, and the
@@ -345,7 +369,7 @@ public sealed partial class VaultService
             lock (_indexLock)
             {
                 _index.PrivateDownloads = _private.Keys.ToList();
-                json = JsonSerializer.SerializeToUtf8Bytes(_index);
+                json = JsonSerializer.SerializeToUtf8Bytes(_index, IndexJson);
             }
             await WriteDurablyAsync(tmp, s => s.WriteAsync(VaultFormat.Encrypt(json, Key), ct).AsTask());
             // The index before this save stays as index.bak — the way back if this one is ever damaged.
@@ -353,7 +377,6 @@ public sealed partial class VaultService
             else File.Move(tmp, path);
         }
         finally { _saveGate.Release(); }
-        Changed?.Invoke();
     }
 
     /// <summary>
@@ -504,7 +527,7 @@ public sealed partial class VaultService
         foreach (var e in gone)
         {
             try { File.Delete(BlobPath(e.Id)); } catch { /* being read: the vault check finds it */ }
-            if (e.Kind == VaultKind.Video) DeleteThumbnail(e.Id);
+            DeleteThumbnail(e.Id);
         }
     }
 

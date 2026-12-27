@@ -22,7 +22,13 @@ public sealed partial class VaultViewModel
     }
 
     /// <summary>Called when the page is left or locked: nothing here goes on behind it.</summary>
-    public void StopThumbnails() { _stillsAgain = false; _stillsCts?.Cancel(); }
+    public void StopThumbnails()
+    {
+        _stillsAgain = false;
+        _stillsCts?.Cancel();
+        StopCovers();
+        StopSlides();
+    }
 
     // The ones in view order first; the list may have changed since the last one was made.
     private VaultItemVm? NextWithoutStill() =>

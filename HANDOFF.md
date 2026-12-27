@@ -17,11 +17,11 @@ Delete it, and the pointer to it in `.claude/CLAUDE.md`, once the lists below ar
 
 | | |
 |---|---|
-| Work branch | Merged into `main` (`39c43eb`). `claude/vault-chapters-cleanup` came after it and is merged too. `claude/downloads-search-novels` (downloads, search, novels, seasonal, news, website) and `claude/watch-party-plus` are merged as well, and `claude/planned-parties` (core review, planned parties, looks) and `claude/own-character` (own character, episode pictures, offline novels): see the progress log |
+| Work branch | Merged into `main` (`39c43eb`). `claude/vault-chapters-cleanup` came after it and is merged too. `claude/downloads-search-novels` (downloads, search, novels, seasonal, news, website) and `claude/watch-party-plus` are merged as well, and `claude/planned-parties` (core review, planned parties, looks) and `claude/own-character` (own character, episode pictures, offline novels), and `claude/vault-pictures` (vault pictures, manga reader): see the progress log |
 | `main` | Has the one-app work. The developer's everyday app is built from it |
 | `preview` branch | Not used any more |
 | Last public release | v1.2.0 (2026-12-26), Windows, with everything up to the built-in downloader's return. macOS and Linux packages still only come from CI |
-| Tests | 653 pass, 3 skipped (they need a real keyring or extension server), 0 fail; on Windows |
+| Tests | 658 pass, 3 skipped (they need a real keyring or extension server), 0 fail; on Windows |
 | CI, "Desktop builds" | On `536b834` everything succeeded (test build 20 of 1.2.0): both Mac packages install, start and play a video |
 | Windows | Builds, passes its tests, and starts on a copy of a real library (drawn off screen, all four themes). Not yet used day to day, and CI has no Windows job |
 
