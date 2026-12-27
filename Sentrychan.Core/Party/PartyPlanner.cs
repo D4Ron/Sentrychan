@@ -113,7 +113,11 @@ public class PartyPlanner(
             (known.StartsAt, known.Release, known.Fetch, known.State, known.Code) = (plan.StartsAt, plan.Release, plan.Fetch, PartyPlanState.Open, plan.Code);
             plan = known;
         }
-        else db.PartyPlans.Add(plan);
+        else
+        {
+            plan.CreatedAt = Now();
+            db.PartyPlans.Add(plan);
+        }
         await db.SaveChangesAsync(ct);
         foreach (var key in _searched.Keys.Where(k => k.Plan == plan.PlanId).ToList()) _searched.TryRemove(key, out _);
         Changed?.Invoke();
