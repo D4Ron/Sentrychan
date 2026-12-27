@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-27",
+    "title": "A manga reader that keeps up",
+    "changes": [
+      "Skipping through many pages no longer freezes the reader: only the page you stop at is fetched, not every one on the way.",
+      "A page that doesn't come is asked for again by itself. If it still doesn't, the reader says so and offers \"Try again\" instead of staying black.",
+      "Animated pages show their first picture at once.",
+      "Your place in a chapter is saved in the background, so turning a page never waits for it."
+    ]
+  },
+  {
     "id": "2026-12-26c",
     "title": "Your own character, episode pictures, and novels on the go",
     "changes": [
